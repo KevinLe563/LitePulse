@@ -92,7 +92,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement
-      if (target.closest('dialog, [popover], input:not([type="range"])')) return
+      if (target.closest('dialog, [popover], option, input:not([type="range"])')) return
       if (target.matches('[aria-label="Volume"]') && event.key.startsWith('Arrow')) return
       const name = event.key.length === 1 ? event.key.toLowerCase() : event.key
       const action = keys[`${event.ctrlKey ? 'ctrl+' : ''}${event.shiftKey ? 'shift+' : ''}${name}`]
@@ -104,11 +104,13 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   })
   useEffect(() => {
-    // Keys are for the video. If a clicked button kept the focus, the next key would only put
-    // a ring around it.
-    const onClick = ({ detail, target }: MouseEvent) => {
+    // Keys are for the video. If a button or menu kept the focus after a click, the next key
+    // would only put a ring around it.
+    const onClick = ({ detail }: MouseEvent) => {
       const isByMouse = detail > 0
-      if (isByMouse) (target as Element).closest('button')?.blur()
+      const { activeElement } = document
+      if (isByMouse && activeElement?.matches('button, select'))
+        (activeElement as HTMLElement).blur()
     }
     window.addEventListener('click', onClick)
     return () => window.removeEventListener('click', onClick)

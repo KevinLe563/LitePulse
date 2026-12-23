@@ -18,6 +18,7 @@ export function usePlayer(videoId: string, parts: Parts) {
   const position = useRef(0)
   const [isPlaying, setIsPlaying] = useState(false)
   const [volume, setVolume] = useState(() => Number(localStorage.getItem(VOLUME_KEY) ?? 1))
+  const [speed, setSpeed] = useState(1)
 
   useEffect(() => {
     const video = ref.current
@@ -65,6 +66,9 @@ export function usePlayer(videoId: string, parts: Parts) {
     if (ref.current) ref.current.volume = volume
     localStorage.setItem(VOLUME_KEY, `${volume}`)
   }, [volume])
+  useEffect(() => {
+    if (ref.current) ref.current.playbackRate = speed
+  }, [speed])
 
   const play = () => {
     const isAtEnd = Math.abs(position.current - parts[parts.length - 1].end) < 0.05
@@ -73,5 +77,5 @@ export function usePlayer(videoId: string, parts: Parts) {
   }
   const toggle = () => (ref.current?.paused ? play() : ref.current?.pause())
 
-  return { ref, time, isPlaying, volume, setVolume, seek, play, toggle }
+  return { ref, time, isPlaying, volume, setVolume, speed, setSpeed, seek, play, toggle }
 }

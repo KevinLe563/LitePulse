@@ -172,6 +172,27 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
     expect(await app.page.getByTestId('timeline').isVisible()).toBe(true)
   })
 
+  it('plays faster or slower', async () => {
+    const { keyboard } = app.page
+    const speed = app.page.getByRole('combobox', { name: 'Playback speed' })
+    const rate = () => app.page.evaluate(() => document.querySelector('video')?.playbackRate)
+    await app.page.locator('video').hover()
+    await speed.click()
+    // Escape only closes the menu, and not the editor.
+    await keyboard.press('Escape')
+    await app.page.waitForTimeout(300)
+    expect(await app.page.getByTestId('timeline').isVisible()).toBe(true)
+
+    await speed.click()
+    await app.page.getByRole('option', { name: '2×' }).click()
+    await expect.poll(rate).toBe(2)
+    // Keys are for the video again.
+    await keyboard.press('Space')
+    await button('Pause').waitFor()
+    expect(await app.page.locator(':focus-visible').count()).toBe(0)
+    expect(await rate()).toBe(2)
+  })
+
   it('changes a part by dragging its edges', async () => {
     const { mouse } = app.page
     const { at, track } = await timeline()

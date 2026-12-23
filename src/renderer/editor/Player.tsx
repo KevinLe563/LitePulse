@@ -1,11 +1,14 @@
 import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
+import { Select } from '../components/Select.tsx'
 import { formatTime } from '../format.ts'
 import styles from './Player.module.css'
 import type { usePlayer } from './usePlayer.ts'
 
 /** The controls hide when the mouse hasn't moved for this long. In milliseconds. */
 const IDLE_TIME = 2000
+
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4].map((value) => ({ value, name: `${value}×` }))
 
 interface PlayerProps {
   /** What fills the screen in full screen mode. */
@@ -19,7 +22,7 @@ interface PlayerProps {
  * browser would add its own to a video that fills the screen, and then both would react.
  */
 export function Player({ frame, player, duration }: PlayerProps) {
-  const { ref, time, isPlaying, volume, setVolume, seek, toggle } = player
+  const { ref, time, isPlaying, volume, setVolume, speed, setSpeed, seek, toggle } = player
   const isFullscreen = useIsFullscreen()
   const [isIdle, setIsIdle] = useState(true)
   const timer = useRef<number>(undefined)
@@ -81,6 +84,7 @@ export function Player({ frame, player, duration }: PlayerProps) {
           {formatTime(time)} <span className={styles.duration}>/ {formatTime(duration)}</span>
         </span>
         <span className={styles.spacer} />
+        <Select label="Playback speed" value={speed} options={SPEEDS} onChange={setSpeed} />
         <button
           type="button"
           title={volume > 0 ? 'Mute' : 'Unmute'}

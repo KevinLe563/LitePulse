@@ -58,7 +58,24 @@
   cursor: pointer;
 }
 
-.controls button:hover {
+.controls select {
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+}
+
+.controls select::picker-icon {
+  display: none;
+}
+
+.controls select::picker(select) {
+  position-area: top;
+}
+
+.controls :is(button, select):hover {
   background: #ffffff26;
 }
 

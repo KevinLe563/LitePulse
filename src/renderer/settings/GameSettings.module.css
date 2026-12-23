@@ -5,6 +5,10 @@
   margin: -4px 0 16px;
 }
 
+.header h2 {
+  margin-left: 6px;
+}
+
 .notice {
   margin: 28px 16px 0;
   color: var(--muted);

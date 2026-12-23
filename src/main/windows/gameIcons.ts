@@ -1,0 +1,82 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { app, nativeImage } from 'electron'
+import koffi from 'koffi'
+import { GAMES, type GameId } from '../../shared/games.ts'
+
+/** Resolves to a picture in the PNG format, or to nothing if the game isn't installed. */
+export type ReadIcon = (game: GameId) => Promise<Buffer | undefined>
+
+/** Where Windows keeps its list of the programs that this user has installed. */
+const PROGRAMS = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+
+/**
+ * Creates a function that reads the icon of an installed game, which is the one that Windows
+ * shows for it too. LitePulse can't bring these icons along, because the makers of the games
+ * don't allow that.
+ */
+export function createIconReader(): ReadIcon {
+  const registry = loadRegistry()
+
+  return async (game) => {
+    const { name, starter } = GAMES[game]
+    const entry = registry
+      .list(PROGRAMS)
+      .find((entry) => registry.read(entry, 'DisplayName')?.toLowerCase() === name.toLowerCase())
+    if (!entry) return undefined
+    // There can be quotes around the path, and the number of an icon in the file behind it.
+    const [, icon] = registry.read(entry, 'DisplayIcon')?.match(/^"?(.+?)"?(?:,-?\d+)?$/) ?? []
+    const folder = registry.read(entry, 'InstallLocation')
+    for (const file of [icon, folder && join(folder, starter)]) {
+      if (!file || !existsSync(file)) continue
+      const isPicture = file.toLowerCase().endsWith('.ico')
+      const image = isPicture ? nativeImage.createFromPath(file) : await app.getFileIcon(file)
+      if (!image.isEmpty()) return image.toPNG()
+    }
+    return undefined
+  }
+}
+
+const CURRENT_USER = 0x80000001 | 0
+const MAY_READ = 0x20019
+const ONLY_TEXT = 0x2
+
+/** Reads the settings that Windows and its programs keep for this user. */
+function loadRegistry() {
+  const advapi32 = koffi.load('advapi32.dll')
+  const openKey = advapi32.func(
+    'int32_t __stdcall RegOpenKeyExW(intptr_t root, const char16_t *key, uint32_t options, uint32_t access, _Out_ intptr_t *result)',
+  )
+  const nextKey = advapi32.func(
+    'int32_t __stdcall RegEnumKeyExW(intptr_t key, uint32_t index, _Out_ void *name, _Inout_ uint32_t *length, void *reserved, void *class, void *classLength, void *time)',
+  )
+  const closeKey = advapi32.func('int32_t __stdcall RegCloseKey(intptr_t key)')
+  const getValue = advapi32.func(
+    'int32_t __stdcall RegGetValueW(intptr_t root, const char16_t *key, const char16_t *name, uint32_t flags, void *type, _Out_ void *data, _Inout_ uint32_t *size)',
+  )
+
+  /** The keys inside of another one. */
+  function list(key: string): string[] {
+    const handle = [0]
+    if (openKey(CURRENT_USER, key, 0, MAY_READ, handle) !== 0) return []
+    const keys: string[] = []
+    // No name is longer than 255 characters.
+    const name = Buffer.alloc(512)
+    for (let length = [256]; ; length = [256]) {
+      if (nextKey(handle[0], keys.length, name, length, null, null, null, null) !== 0) break
+      keys.push(`${key}\\${name.toString('utf16le', 0, length[0] * 2)}`)
+    }
+    closeKey(handle[0])
+    return keys
+  }
+
+  function read(key: string, name: string): string | undefined {
+    const data = Buffer.alloc(2048)
+    const size = [data.length]
+    if (getValue(CURRENT_USER, key, name, ONLY_TEXT, null, data, size) !== 0) return undefined
+    const [text] = data.toString('utf16le', 0, size[0]).split('\0', 1)
+    return text || undefined
+  }
+
+  return { list, read }
+}

@@ -1,6 +1,7 @@
 import { ChevronRight, Search } from 'lucide-react'
 import { useState } from 'react'
 import { GAME_IDS, GAMES, type GameId } from '../../shared/games.ts'
+import { GameIcon } from '../components/GameIcon.tsx'
 import { formatDaysAgo, formatList, formatSize } from '../format.ts'
 import { call, useAppState } from '../state.tsx'
 import { Description, Group, Row } from './fields.tsx'
@@ -79,10 +80,11 @@ function GameRow({ game, onOpen }: { game: GameId; onOpen: () => void }) {
   const hint = played
     ? `Last played ${formatDaysAgo(played)}`
     : `Finds ${formatList(detects.map((kind) => `${kind}s`))}`
+  const icon = <GameIcon game={game} />
   if (settings.games[game]) {
     return (
       <button type="button" className={styles.game} onClick={onOpen}>
-        <Description title={name} hint={hint} />
+        <Description icon={icon} title={name} hint={hint} />
         <ChevronRight size={17} />
       </button>
     )
@@ -90,7 +92,7 @@ function GameRow({ game, onOpen }: { game: GameId; onOpen: () => void }) {
 
   const { size, percent } = downloads[game]
   return (
-    <Row title={name} hint={hint}>
+    <Row icon={icon} title={name} hint={hint}>
       <div className={styles.download}>
         <span className="quiet number">{formatSize(size)}</span>
         <button

@@ -36,6 +36,9 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
       ...['All games', 'League of Legends', finds, 'Download', 'VALORANT', finds, 'Download'],
     ])
     expect(await files()).toEqual([])
+    // A game that isn't installed has a drawn icon instead of a broken picture.
+    const hasIcons = () => [...document.images].every((image) => image.naturalWidth > 0)
+    await expect.poll(() => page.evaluate(hasIcons)).toBe(true)
 
     await page.getByRole('button', { name: 'Download VALORANT' }).click()
     await page.getByRole('region', { name: 'Downloaded' }).getByText('VALORANT').waitFor()

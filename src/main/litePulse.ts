@@ -38,10 +38,16 @@ import { setStartWithWindows, startsWithWindows } from './startup.ts'
 import { createTestGame } from './testGame.ts'
 import { TrayIcon } from './tray.ts'
 import { releaseAddress, shouldReopen, Updater } from './updater.ts'
+import type { ReadIcon } from './windows/gameIcons.ts'
 
 const UPDATE_INTERVAL = 60 * 60_000
 /** There may be no network yet when Windows has just started. */
 const FIRST_UPDATE = 20_000
+
+export interface WindowsParts {
+  findGames: FindGames
+  readIcon: ReadIcon
+}
 
 /** Ties the parts of the app together. */
 export class LitePulse {
@@ -57,6 +63,7 @@ export class LitePulse {
   private readonly service: RecordingService
   private readonly updater = new Updater(() => this.publish())
   private readonly tray: TrayIcon
+  private readonly readIcon: ReadIcon
   private readonly scalerSearch: Promise<Scaler>
   private readonly encoderSearch: Promise<Encoder>
   private encoder: Encoder | undefined
@@ -71,7 +78,8 @@ export class LitePulse {
   private savingClip: AbortController | undefined
 
   /** @param hasRunBefore Whether any version of LitePulse has been used on this computer. */
-  constructor(findGames: FindGames, hasRunBefore: boolean) {
+  constructor({ findGames, readIcon }: WindowsParts, hasRunBefore: boolean) {
+    this.readIcon = readIcon
     this.settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'), {
       libraryFolder: join(app.getPath('videos'), 'LitePulse'),
       // Version 0.3 and later always save which games there are. The ones before that came
@@ -119,7 +127,7 @@ export class LitePulse {
     void this.settings.update({})
     this.followWindows()
     this.openLibrary()
-    serveMedia(() => this.library)
+    serveMedia(() => this.library, this.readIcon)
     this.handleCalls()
     nativeTheme.on('updated', () => this.window && paintWindow(this.window))
     this.applySettings()

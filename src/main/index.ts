@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { app, session } from 'electron'
-import { LitePulse } from './litePulse.ts'
+import { LitePulse, type WindowsParts } from './litePulse.ts'
 import { LOG_FILE, log, openLog } from './log.ts'
 import { registerMediaProtocol } from './media.ts'
 
@@ -28,7 +28,7 @@ async function start(): Promise<void> {
     allow(permission === 'fullscreen')
   })
 
-  const litePulse = new LitePulse(await createGameFinder(), hasRunBefore)
+  const litePulse = new LitePulse(await loadWindowsParts(), hasRunBefore)
   litePulse.start(process.argv)
 
   app.on('second-instance', () => litePulse.openWindow())
@@ -40,7 +40,10 @@ async function start(): Promise<void> {
   })
 }
 
-async function createGameFinder() {
-  if (process.platform !== 'win32') return () => []
-  return (await import('./windows/findGame.ts')).createGameFinder()
+/** Everything that asks Windows directly. The tests also run without it, on Linux. */
+async function loadWindowsParts(): Promise<WindowsParts> {
+  if (process.platform !== 'win32') return { findGames: () => [], readIcon: async () => undefined }
+  const { createGameFinder } = await import('./windows/findGame.ts')
+  const { createIconReader } = await import('./windows/gameIcons.ts')
+  return { findGames: createGameFinder(), readIcon: createIconReader() }
 }

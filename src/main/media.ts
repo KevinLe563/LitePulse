@@ -2,7 +2,9 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { protocol } from 'electron'
+import { GAME_IDS } from '../shared/games.ts'
 import type { Library } from './library/library.ts'
+import type { ReadIcon } from './windows/gameIcons.ts'
 
 /** Has to run before the app is ready. */
 export function registerMediaProtocol(): void {
@@ -10,11 +12,21 @@ export function registerMediaProtocol(): void {
   protocol.registerSchemesAsPrivileged([{ scheme: 'media', privileges }])
 }
 
-/** Lets the window show `media://video/<id>` and `media://picture/<id>`, and no other files. */
-export function serveMedia(library: () => Library): void {
+/**
+ * Lets the window show `media://video/<id>`, `media://picture/<id>` and `media://icon/<game>`,
+ * and no other files.
+ */
+export function serveMedia(library: () => Library, readIcon: ReadIcon): void {
   protocol.handle('media', async (request) => {
     const { host, pathname } = new URL(request.url)
-    const video = library().get(pathname.slice(1))
+    const id = pathname.slice(1)
+    if (host === 'icon') {
+      const game = GAME_IDS.find((game) => game === id)
+      const icon = game && (await readIcon(game))
+      if (!icon) return new Response(null, { status: 404 })
+      return new Response(new Uint8Array(icon), { headers: { 'Content-Type': 'image/png' } })
+    }
+    const video = library().get(id)
     if (!video) return new Response(null, { status: 404 })
     return host === 'picture'
       ? serveFile(library().picturePathOf(video.id), 'image/jpeg', request)

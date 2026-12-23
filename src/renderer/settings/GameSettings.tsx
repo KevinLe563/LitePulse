@@ -3,6 +3,7 @@ import { planClips } from '../../shared/clips.ts'
 import { GAMES, type GameId } from '../../shared/games.ts'
 import type { AutoClipRules, GameSettings as Settings } from '../../shared/settings.ts'
 import { confirm } from '../components/confirm.tsx'
+import { GameIcon } from '../components/GameIcon.tsx'
 import { count } from '../format.ts'
 import { call, useAppState, useUpdateSettings } from '../state.tsx'
 import { Group, NumberField, Row, SwitchRow, Toggle } from './fields.tsx'
@@ -46,6 +47,7 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
         >
           <ArrowLeft size={17} />
         </button>
+        <GameIcon game={game} />
         <h2>{name}</h2>
       </header>
       <Group title="Recording">

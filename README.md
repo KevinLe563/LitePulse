@@ -95,7 +95,7 @@ Updates and games come from the releases of the repository in `package.json`. If
 | `src/main/ffmpeg`    | Commands for FFmpeg: capture, encoders, cutting, joining            |
 | `src/main/games`     | Finds events, one folder per game                                   |
 | `src/main/library`   | Videos on the disk, the storage cap, saving clips                   |
-| `src/main/windows`   | Finds the game's window through the Windows API                     |
+| `src/main/windows`   | Finds a game's window and its icon through the Windows API          |
 | `src/renderer`       | The window: library, editor, settings                               |
 | `src/shared`         | Used by both sides: settings, rules for clips, the API between them |
 | `site`               | The website, which isn't part of the app                            |
@@ -103,7 +103,8 @@ Updates and games come from the releases of the repository in `package.json`. If
 ### Adding a game
 
 1. Describe it in `src/shared/games.ts`, and add its ID to `src/shared/settings.ts`. It then shows up in the settings.
-2. Give it a folder in `src/main/games`. Its `index.ts` exports a `GamePack` with a detector, which gets the picture a few times a second and returns what has happened.
+2. Choose a drawing for it in `src/renderer/components/GameIcon.tsx`. Players see it until they install the game, which then has its real icon.
+3. Give it a folder in `src/main/games`. Its `index.ts` exports a `GamePack` with a detector, which gets the picture a few times a second and returns what has happened.
 
 The build turns each of these folders into one file in `dist/games`. They aren't part of the app, which only knows their checksums and downloads them from the release of its own version. So a game costs nothing for those who don't play it.
 

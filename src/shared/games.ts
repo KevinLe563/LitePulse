@@ -11,6 +11,8 @@ export interface Game {
   nickname?: string
   /** The program that runs while the game is open. */
   process: string
+  /** The program in its folder that starts it, and has its icon. */
+  starter: string
   /** What LitePulse can find in this game. */
   detects: GameEventKind[]
   hasHeadshots: boolean
@@ -29,6 +31,7 @@ export const GAMES: Record<GameId, Game> = {
   valorant: {
     name: 'VALORANT',
     process: 'VALORANT-Win64-Shipping.exe',
+    starter: 'VALORANT.exe',
     detects: ['kill', 'death', 'assist'],
     hasHeadshots: true,
     overlayCorner: 'bottom right',
@@ -38,6 +41,7 @@ export const GAMES: Record<GameId, Game> = {
     name: 'League of Legends',
     nickname: 'LoL',
     process: 'League of Legends.exe',
+    starter: 'LeagueClient.exe',
     detects: ['kill', 'death', 'assist'],
     hasHeadshots: false,
     streaks: ['Kill', 'Double kill', 'Triple kill', 'Quadra kill', 'Pentakill'],

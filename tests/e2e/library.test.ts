@@ -91,6 +91,63 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     await page.getByRole('heading', { name: 'No clips yet' }).waitFor()
   })
 
+  it('selects several clips and deletes them', async () => {
+    const createdAt = Date.now()
+    const titles = ['Ace', 'Quad kill', 'Triple kill', 'Double kill', 'Kill', 'Death']
+    await app.addVideos(
+      titles.map((title, i) => ({ title, createdAt: createdAt - i * HOUR, starred: i === 2 })),
+    )
+    await app.open()
+    const { page } = app
+    // This Recycle Bin has no room for one of them.
+    await app.evaluate(({ shell }) => {
+      const { rm } = process.getBuiltinModule('node:fs/promises')
+      shell.trashItem = (path) =>
+        path.endsWith('Kill.mp4') ? Promise.reject(new Error('Too large')) : rm(path)
+    })
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const item = (name: string) => page.getByRole('checkbox', { name })
+    const selected = async () => {
+      const names = await page.getByRole('checkbox', { checked: true }).allInnerTexts()
+      return names.map((text) => titles.find((title) => text.includes(title)))
+    }
+
+    await button('Select').click()
+    expect(await button('Delete').isDisabled()).toBe(true)
+    await item('Quad kill').click()
+    await item('Kill')
+      .last()
+      .click({ modifiers: ['Shift'] })
+    expect(await selected()).toEqual(['Quad kill', 'Triple kill', 'Double kill', 'Kill'])
+    await item('Double kill').click()
+    await page.getByRole('heading', { name: '3 selected' }).waitFor()
+
+    await button('Delete').click()
+    await page.getByText("They'll go to the Recycle Bin. 1 of them is starred.").waitFor()
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+    expect(await clipNames()).toHaveLength(6)
+    await page.keyboard.press('Delete')
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await page.getByText("“Kill” can't go to the Recycle Bin").waitFor()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await page.getByText('Moved 2 clips to the Recycle Bin').waitFor()
+    await page.getByRole('heading', { name: 'Clips' }).waitFor()
+    expect(await clipNames()).toEqual(['Ace.mp4', 'Death.mp4', 'Double kill.mp4'])
+
+    // The same way as in the folders of Windows, without any buttons.
+    await clip('Death').click({ modifiers: ['Control'] })
+    expect(await selected()).toEqual(['Death'])
+    await page.keyboard.press('Escape')
+    expect(await page.getByRole('checkbox').count()).toBe(0)
+    await button('Select').click()
+    await button('Select all').click()
+    await page.getByRole('heading', { name: '3 selected' }).waitFor()
+    await button('Delete').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('heading', { name: 'No clips yet' }).waitFor()
+    expect(await clipNames()).toEqual([])
+  })
+
   it('opens a clip from its picture and from its name', async () => {
     await app.addVideos([{ title: 'Ace' }])
     await app.open()

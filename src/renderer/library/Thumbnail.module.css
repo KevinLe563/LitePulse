@@ -27,3 +27,31 @@
   font-size: 12px;
   font-weight: 500;
 }
+
+.thumbnail[data-selected="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--screen) 45%, transparent);
+}
+
+.check svg {
+  stroke-width: 3;
+}
+
+.thumbnail[data-selected="true"] .check {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}

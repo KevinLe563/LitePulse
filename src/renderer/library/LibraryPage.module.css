@@ -8,6 +8,24 @@
   margin-right: auto;
 }
 
+/* Stays in view while the player scrolls. */
+.selection {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  margin: -6px -24px -14px -36px;
+  padding: 6px 24px 14px 36px;
+  background: linear-gradient(var(--page) 70%, transparent);
+}
+
+.selection h1 {
+  margin-right: 8px;
+}
+
+.selection p {
+  margin-right: auto;
+}
+
 .header button {
   color: var(--muted);
 }

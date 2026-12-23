@@ -10,10 +10,14 @@ interface Question {
 type Asked = Question & { answer: (isYes: boolean) => void }
 
 let show: (question: Asked) => void
+let lastAnswer: Promise<unknown> = Promise.resolve()
 
-/** Asks the player before something that can't be undone. */
+/** Asks the player before something important. A question waits for the answer to the last one. */
 export function confirm(question: Question): Promise<boolean> {
-  return new Promise((answer) => show({ ...question, answer }))
+  const ask = () => new Promise<boolean>((answer) => show({ ...question, answer }))
+  const answer = lastAnswer.then(ask)
+  lastAnswer = answer
+  return answer
 }
 
 /** Has to be in the window once, for `confirm` to work. */

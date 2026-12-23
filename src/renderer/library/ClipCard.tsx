@@ -1,16 +1,17 @@
 import { useRef, useState } from 'react'
-import type { Video } from '../../shared/library.ts'
 import { EventCounts } from '../components/events.tsx'
 import { useVideoFile } from '../components/useVideoFile.ts'
 import { formatClock } from '../format.ts'
 import styles from './ClipCard.module.css'
 import { Thumbnail } from './Thumbnail.tsx'
+import { asCheckbox, type VideoItemProps } from './useSelection.ts'
 import { StarButton, VideoMenu } from './VideoActions.tsx'
 
 /** Resting the mouse on a clip for this long plays it. */
 const PREVIEW_DELAY = 350
 
-export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }) {
+export function ClipCard({ video, isSelected, onClick }: VideoItemProps) {
+  const isSelecting = isSelected !== undefined
   const [isPlaying, setIsPlaying] = useState(false)
   const timer = useRef<number>(undefined)
   const startPreview = () => {
@@ -26,14 +27,17 @@ export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }
       <button
         type="button"
         className={styles.open}
-        draggable
+        {...asCheckbox(isSelected)}
+        draggable={!isSelecting}
         onDragStart={(event) => {
           event.preventDefault()
           window.litepulse.call('dragVideo', video.id)
         }}
-        onClick={onOpen}
+        onClick={onClick}
       >
-        <Thumbnail video={video}>{isPlaying && <Preview id={video.id} />}</Thumbnail>
+        <Thumbnail video={video} isSelected={isSelected}>
+          {isPlaying && <Preview id={video.id} />}
+        </Thumbnail>
         <span className={styles.title} title={video.title}>
           {video.title}
         </span>
@@ -42,12 +46,14 @@ export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }
           <EventCounts events={video.events} />
         </span>
       </button>
-      <div className={styles.star}>
+      <div className={styles.star} inert={isSelecting}>
         <StarButton video={video} />
       </div>
-      <div className={styles.menu}>
-        <VideoMenu video={video} />
-      </div>
+      {!isSelecting && (
+        <div className={styles.menu}>
+          <VideoMenu video={video} />
+        </div>
+      )}
     </li>
   )
 }

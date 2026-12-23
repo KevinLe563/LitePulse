@@ -55,3 +55,7 @@
     opacity: 0;
   }
 }
+
+.actions[inert] > button:not([aria-pressed="true"]) {
+  visibility: hidden;
+}

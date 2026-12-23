@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import type { Video } from '../../shared/library.ts'
 import { confirm } from '../components/confirm.tsx'
 import { showToast } from '../components/toasts.tsx'
+import { count } from '../format.ts'
 import { call } from '../state.tsx'
 import styles from './VideoActions.module.css'
 
@@ -50,7 +51,7 @@ export function VideoMenu({ video }: { video: Video }) {
           <FolderSearch size={15} />
           Show in folder
         </button>
-        <button type="button" onClick={pick(() => deleteVideo(video))}>
+        <button type="button" onClick={pick(() => deleteVideos([video]))}>
           <Trash2 size={15} />
           Delete
         </button>
@@ -60,21 +61,41 @@ export function VideoMenu({ video }: { video: Video }) {
   )
 }
 
-/** Returns whether the video is gone. */
-export async function deleteVideo({ id, title }: Video): Promise<boolean> {
-  try {
-    await window.litepulse.call('deleteVideo', id, false)
-    showToast(`Moved “${title}” to the Recycle Bin`)
-    return true
-  } catch {
-    const isSure = await confirm({
-      title: 'Delete permanently?',
-      text: `“${title}” can't go to the Recycle Bin, so you won't be able to get it back.`,
-      action: 'Delete',
-    })
-    if (isSure) await call('deleteVideo', id, true)
-    return isSure
+/** Deletes one or more videos of the same kind, unless the player says no. */
+export async function deleteVideos(videos: Video[]): Promise<boolean> {
+  if (videos.length > 1 && !(await confirm(describeDeletion(videos)))) return false
+
+  const stuck: Video[] = []
+  for (const video of videos) {
+    await window.litepulse.call('deleteVideo', video.id, false).catch(() => stuck.push(video))
   }
+  const moved = videos.filter((video) => !stuck.includes(video))
+  if (moved.length > 0) showToast(`Moved ${nameOf(moved)} to the Recycle Bin`)
+  if (stuck.length === 0) return true
+
+  const them = stuck.length === 1 ? 'it' : 'them'
+  const isSure = await confirm({
+    title: 'Delete permanently?',
+    text: `${nameOf(stuck)} can't go to the Recycle Bin, so you won't be able to get ${them} back.`,
+    action: 'Delete',
+  })
+  if (isSure) for (const { id } of stuck) await call('deleteVideo', id, true)
+  return isSure
+}
+
+function describeDeletion(videos: Video[]) {
+  const starred = videos.filter((video) => video.starred).length
+  const text = "They'll go to the Recycle Bin."
+  return {
+    title: `Delete ${nameOf(videos)}?`,
+    text: starred > 0 ? `${text} ${starred} of them ${starred > 1 ? 'are' : 'is'} starred.` : text,
+    action: 'Delete',
+  }
+}
+
+/** Such as “Ace”, or 3 clips. */
+function nameOf([first, ...others]: Video[]): string {
+  return others.length === 0 ? `“${first.title}”` : count(others.length + 1, first.kind)
 }
 
 function RenameDialog({ video, onClose }: { video: Video; onClose: () => void }) {

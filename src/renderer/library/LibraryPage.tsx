@@ -1,11 +1,13 @@
-import { FolderOpen, Star } from 'lucide-react'
-import { useState } from 'react'
+import { CircleCheck, FolderOpen, Star, Trash2 } from 'lucide-react'
+import { type MouseEvent, useEffect, useState } from 'react'
 import type { Video } from '../../shared/library.ts'
-import { formatDay } from '../format.ts'
+import { formatDay, formatSize } from '../format.ts'
 import { call, useAppState } from '../state.tsx'
 import { ClipCard } from './ClipCard.tsx'
 import styles from './LibraryPage.module.css'
 import { RecordingRow } from './RecordingRow.tsx'
+import { useSelection } from './useSelection.ts'
+import { deleteVideos } from './VideoActions.tsx'
 
 interface LibraryPageProps {
   kind: 'clips' | 'recordings'
@@ -18,31 +20,73 @@ export function LibraryPage({ kind, onOpen }: LibraryPageProps) {
   const all = state.videos.filter((video) => `${video.kind}s` === kind)
   const videos = starredOnly ? all.filter((video) => video.starred) : all
   const Item = kind === 'clips' ? ClipCard : RecordingRow
+  const { isSelecting, chosen, start, stop, chooseAll, toggle } = useSelection(videos)
+  const deleteChosen = async () => {
+    if (chosen.length > 0 && (await deleteVideos(chosen))) stop()
+  }
+
+  const onClick = ({ ctrlKey, shiftKey }: MouseEvent, id: string) => {
+    if (isSelecting || ctrlKey || shiftKey) toggle(id, shiftKey)
+    else onOpen(id)
+  }
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.target as Element).closest('dialog, [popover]')) return
+      if (event.ctrlKey && event.key.toLowerCase() === 'a') chooseAll()
+      else if (isSelecting && event.key === 'Delete') void deleteChosen()
+      else if (isSelecting && event.key === 'Escape') stop()
+      else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
 
   return (
     <>
-      <header className={styles.header}>
-        <h1>{kind === 'clips' ? 'Clips' : 'Recordings'}</h1>
-        <button
-          type="button"
-          className="button plain"
-          aria-pressed={starredOnly}
-          onClick={() => setStarredOnly(!starredOnly)}
-        >
-          <Star size={16} fill={starredOnly ? 'currentColor' : 'none'} />
-          Starred
-        </button>
-        <button type="button" className="button plain" onClick={() => call('openFolder')}>
-          <FolderOpen size={16} />
-          Open folder
-        </button>
-      </header>
+      {isSelecting ? (
+        <SelectionBar
+          kind={kind}
+          chosen={chosen}
+          onChooseAll={chooseAll}
+          onDelete={deleteChosen}
+          onCancel={stop}
+        />
+      ) : (
+        <header className={styles.header}>
+          <h1>{kind === 'clips' ? 'Clips' : 'Recordings'}</h1>
+          <button
+            type="button"
+            className="button plain"
+            aria-pressed={starredOnly}
+            onClick={() => setStarredOnly(!starredOnly)}
+          >
+            <Star size={16} fill={starredOnly ? 'currentColor' : 'none'} />
+            Starred
+          </button>
+          {videos.length > 0 && (
+            <button type="button" className="button plain" onClick={start}>
+              <CircleCheck size={16} />
+              Select
+            </button>
+          )}
+          <button type="button" className="button plain" onClick={() => call('openFolder')}>
+            <FolderOpen size={16} />
+            Open folder
+          </button>
+        </header>
+      )}
       {groupByDay(videos).map(([day, ofDay]) => (
         <section key={day} className={styles.day}>
           <h3>{day}</h3>
           <ul className={kind === 'clips' ? styles.grid : styles.rows}>
             {ofDay.map((video) => (
-              <Item key={video.id} video={video} onOpen={() => onOpen(video.id)} />
+              <Item
+                key={video.id}
+                video={video}
+                isSelected={isSelecting ? chosen.includes(video) : undefined}
+                onClick={(event) => onClick(event, video.id)}
+              />
             ))}
           </ul>
         </section>
@@ -64,6 +108,40 @@ export function LibraryPage({ kind, onOpen }: LibraryPageProps) {
 const EMPTY = {
   clips: 'Play a match and your best moments show up here.',
   recordings: 'Play a match and the full recording shows up here.',
+}
+
+interface SelectionBarProps extends Pick<LibraryPageProps, 'kind'> {
+  chosen: Video[]
+  onChooseAll: () => void
+  onDelete: () => void
+  onCancel: () => void
+}
+
+/** Takes the place of the header while the player is selecting videos. */
+function SelectionBar({ kind, chosen, onChooseAll, onDelete, onCancel }: SelectionBarProps) {
+  const size = chosen.reduce((sum, video) => sum + video.size, 0)
+  return (
+    <header className={`${styles.header} ${styles.selection}`}>
+      <h1>{chosen.length > 0 ? `${chosen.length} selected` : `Select ${kind}`}</h1>
+      <p className="quiet">{chosen.length > 0 && formatSize(size)}</p>
+      <button type="button" className="button plain" onClick={onChooseAll}>
+        <CircleCheck size={16} />
+        Select all
+      </button>
+      <button
+        type="button"
+        className="button plain"
+        disabled={chosen.length === 0}
+        onClick={onDelete}
+      >
+        <Trash2 size={16} />
+        Delete
+      </button>
+      <button type="button" className="button plain" onClick={onCancel}>
+        Cancel
+      </button>
+    </header>
+  )
 }
 
 function groupByDay(videos: Video[]): Array<[string, Video[]]> {

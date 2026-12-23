@@ -55,6 +55,10 @@
   }
 }
 
+.star[inert] > button:not([aria-pressed="true"]) {
+  display: none;
+}
+
 /* The preview would distract from a dialog. */
 .card:has(dialog) video {
   display: none;

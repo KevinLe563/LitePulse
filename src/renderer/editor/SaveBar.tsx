@@ -45,7 +45,9 @@ export function SaveBar({ suggestedTitle, parts, length, onPreview, onSave }: Sa
       }}
     >
       <p>
-        <strong className="number">{formatTime(length, true)}</strong>{' '}
+        <strong className="number" data-testid="length">
+          {formatTime(length, true)}
+        </strong>{' '}
         <span className="quiet">
           {parts > 1 ? `in ${count(parts, 'part')}, joined into one clip` : 'selected'}
         </span>
@@ -56,7 +58,12 @@ export function SaveBar({ suggestedTitle, parts, length, onPreview, onSave }: Sa
         maxLength={100}
         onChange={(event) => setTitle(event.target.value)}
       />
-      <button type="button" className="button" title="P" onClick={onPreview}>
+      <button
+        type="button"
+        className="button"
+        title="Play only what you keep (P)"
+        onClick={onPreview}
+      >
         <Eye size={16} />
         Preview
       </button>

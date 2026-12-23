@@ -128,7 +128,9 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement
-      if (target.closest('input, dialog, [popover]')) return
+      const isVolume = target.matches('input[type="range"]')
+      if (target.closest('dialog, [popover], input:not([type="range"])')) return
+      if (isVolume && event.key.startsWith('Arrow')) return
       const name = event.key.length === 1 ? event.key.toLowerCase() : event.key
       const action = keys[`${event.ctrlKey ? 'ctrl+' : ''}${event.shiftKey ? 'shift+' : ''}${name}`]
       if (!action) return
@@ -194,22 +196,37 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
           {formatTime(time, true)} <span className="quiet">/ {formatTime(duration)}</span>
         </span>
 
-        <button type="button" className="button" title="I" onClick={actions.startHere}>
+        <button
+          type="button"
+          className="button"
+          title="Start at the white line (I)"
+          onClick={actions.startHere}
+        >
           <ChevronFirst size={17} />
           Start here
         </button>
-        <button type="button" className="button" title="O" onClick={actions.endHere}>
+        <button
+          type="button"
+          className="button"
+          title="End at the white line (O)"
+          onClick={actions.endHere}
+        >
           End here
           <ChevronLast size={17} />
         </button>
-        <button type="button" className="button" title="S" onClick={actions.split}>
+        <button
+          type="button"
+          className="button"
+          title="Cut in two at the white line (S)"
+          onClick={actions.split}
+        >
           <Scissors size={16} />
           Split
         </button>
         <button
           type="button"
           className="button"
-          title="Delete"
+          title="Leave out the part at the white line (Delete)"
           disabled={parts.length < 2 || partAt(parts, time) < 0}
           onClick={actions.remove}
         >

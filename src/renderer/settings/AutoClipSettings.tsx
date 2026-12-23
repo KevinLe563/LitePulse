@@ -3,7 +3,7 @@ import { planClips } from '../../shared/clips.ts'
 import { GAME_IDS, GAMES, type GameId } from '../../shared/games.ts'
 import type { AutoClipRules, GameSettings } from '../../shared/settings.ts'
 import { count } from '../format.ts'
-import { call, useAppState } from '../state.tsx'
+import { useAppState, useUpdateSettings } from '../state.tsx'
 import styles from './AutoClipSettings.module.css'
 import { CheckBox, NumberField, Row, Section, Switch } from './fields.tsx'
 
@@ -14,11 +14,12 @@ export function AutoClipSettings() {
 
 function GameRules({ game }: { game: GameId }) {
   const { settings } = useAppState()
+  const update = useUpdateSettings()
   const { name } = GAMES[game]
   const own = settings.games[game]
   const rules = own.autoClip
   const set = (changes: Partial<GameSettings>) =>
-    call('updateSettings', { games: { ...settings.games, [game]: { ...own, ...changes } } })
+    update({ games: { ...settings.games, [game]: { ...own, ...changes } } })
   const setRules = (changes: Partial<AutoClipRules>) => set({ autoClip: { ...rules, ...changes } })
 
   /** A number in the middle of a sentence. */

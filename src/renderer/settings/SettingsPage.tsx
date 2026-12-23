@@ -1,15 +1,15 @@
 import { bytesPerHour } from '../../shared/quality.ts'
-import type { Settings } from '../../shared/settings.ts'
 import { GIGABYTE, planCleanup, storageRules, totalSize } from '../../shared/storage.ts'
 import { confirm } from '../components/confirm.tsx'
 import { count, formatSize } from '../format.ts'
-import { call, useAppState } from '../state.tsx'
+import { call, useAppState, useUpdateSettings } from '../state.tsx'
 import { AutoClipSettings } from './AutoClipSettings.tsx'
 import { HotkeyField, NumberField, Row, Section, Select, Switch } from './fields.tsx'
 import styles from './SettingsPage.module.css'
 
 export function SettingsPage() {
   const { version, settings } = useAppState()
+  const update = useUpdateSettings()
   return (
     <div className={styles.settings}>
       <h1>Settings</h1>
@@ -24,7 +24,7 @@ export function SettingsPage() {
           <Switch
             label="Start with Windows"
             value={settings.startWithWindows}
-            onChange={(startWithWindows) => call('updateSettings', { startWithWindows })}
+            onChange={(startWithWindows) => update({ startWithWindows })}
           />
         </Row>
         <Row title={`LitePulse ${version}`} hint="The log helps to find out what went wrong.">
@@ -45,6 +45,7 @@ export function SettingsPage() {
 
 function StorageSettings() {
   const { settings, videos, recorder } = useAppState()
+  const update = useUpdateSettings()
   const { storageCapGB, recordingsFirst, libraryFolder } = settings
   const hours = (storageCapGB * GIGABYTE) / bytesPerHour(settings)
 
@@ -60,7 +61,7 @@ function StorageSettings() {
         text: `Your oldest videos have to go to get under ${cap} GB, which frees up ${formatSize(totalSize(goners))}. Starred videos stay.`,
         action: `Delete ${amount}`,
       }))
-    if (isSure) await call('updateSettings', change)
+    if (isSure) await update(change)
   }
 
   return (
@@ -87,7 +88,7 @@ function StorageSettings() {
         <Switch
           label="Delete recordings before clips"
           value={recordingsFirst}
-          onChange={(value) => call('updateSettings', { recordingsFirst: value })}
+          onChange={(value) => update({ recordingsFirst: value })}
         />
       </Row>
       <Row title="Folder" hint={<span className={styles.path}>{libraryFolder}</span>}>
@@ -106,7 +107,7 @@ function StorageSettings() {
 
 function VideoSettings() {
   const { settings, encoder } = useAppState()
-  const set = (changes: Partial<Settings>) => call('updateSettings', changes)
+  const update = useUpdateSettings()
   return (
     <Section title="Video and sound">
       <Row title="Quality" hint={`Takes about ${formatSize(bytesPerHour(settings))} an hour.`}>
@@ -118,7 +119,7 @@ function VideoSettings() {
             ['balanced', 'Balanced'],
             ['high', 'High'],
           ]}
-          onChange={(quality) => set({ quality })}
+          onChange={(quality) => update({ quality })}
         />
       </Row>
       <Row title="Resolution" hint="At most. The picture is never enlarged.">
@@ -131,7 +132,7 @@ function VideoSettings() {
             [1440, '1440p'],
             [2160, '4K'],
           ]}
-          onChange={(maxHeight) => set({ maxHeight })}
+          onChange={(maxHeight) => update({ maxHeight })}
         />
       </Row>
       <Row title="Frames per second">
@@ -143,7 +144,7 @@ function VideoSettings() {
             [60, '60'],
             [120, '120'],
           ]}
-          onChange={(fps) => set({ fps })}
+          onChange={(fps) => update({ fps })}
         />
       </Row>
       <Row
@@ -158,7 +159,7 @@ function VideoSettings() {
             ['window', 'Game window'],
             ['screen', 'Whole screen'],
           ]}
-          onChange={(captureMethod) => set({ captureMethod })}
+          onChange={(captureMethod) => update({ captureMethod })}
         />
       </Row>
       <Row
@@ -168,14 +169,14 @@ function VideoSettings() {
         <Switch
           label="Computer sound"
           value={settings.recordSound}
-          onChange={(recordSound) => set({ recordSound })}
+          onChange={(recordSound) => update({ recordSound })}
         />
       </Row>
       <Row title="Your microphone" hint="Mixed in with the sound of the game.">
         <Switch
           label="Your microphone"
           value={settings.recordMicrophone}
-          onChange={(recordMicrophone) => set({ recordMicrophone })}
+          onChange={(recordMicrophone) => update({ recordMicrophone })}
         />
       </Row>
       {encoder && (
@@ -194,6 +195,7 @@ function VideoSettings() {
 
 function ClipKeySettings() {
   const { settings, isHotkeyTaken } = useAppState()
+  const update = useUpdateSettings()
   return (
     <>
       <Row
@@ -207,7 +209,7 @@ function ClipKeySettings() {
         <HotkeyField
           label="Key to save a clip"
           value={settings.clipHotkey}
-          onChange={(clipHotkey) => call('updateSettings', { clipHotkey })}
+          onChange={(clipHotkey) => update({ clipHotkey })}
         />
       </Row>
       <Row title="Length" hint="Counted back from the moment you press the key.">
@@ -217,7 +219,7 @@ function ClipKeySettings() {
             value={settings.clipHotkeySeconds}
             min={5}
             max={300}
-            onChange={(clipHotkeySeconds) => call('updateSettings', { clipHotkeySeconds })}
+            onChange={(clipHotkeySeconds) => update({ clipHotkeySeconds })}
           />
           seconds
         </span>
@@ -226,7 +228,7 @@ function ClipKeySettings() {
         <Switch
           label="Play a sound"
           value={settings.playSounds}
-          onChange={(playSounds) => call('updateSettings', { playSounds })}
+          onChange={(playSounds) => update({ playSounds })}
         />
       </Row>
     </>

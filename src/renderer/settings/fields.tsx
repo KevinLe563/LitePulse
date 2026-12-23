@@ -74,16 +74,26 @@ export function Select<T extends string | number>(props: SelectProps<T>) {
   )
 }
 
+interface NumberFieldProps {
+  label: string
+  value: number
+  min: number
+  max: number
+  /** The field shows the new number until this is done, and then the value it is given. */
+  onChange: (value: number) => Promise<void>
+}
+
 /** A whole number. It only counts once the player is done typing. */
-export function NumberField(props: FieldProps<number> & { min: number; max: number }) {
-  const { label, value, min, max, onChange } = props
+export function NumberField({ label, value, min, max, onChange }: NumberFieldProps) {
   const [draft, setDraft] = useState<string>()
-  const finish = () => {
-    setDraft(undefined)
+  const finish = async () => {
     const number = Math.round(Number(draft))
-    if (!draft || Number.isNaN(number)) return
-    const allowed = Math.min(max, Math.max(min, number))
-    if (allowed !== value) onChange(allowed)
+    if (draft?.trim() && !Number.isNaN(number)) {
+      const allowed = Math.min(max, Math.max(min, number))
+      setDraft(`${allowed}`)
+      if (allowed !== value) await onChange(allowed)
+    }
+    setDraft(undefined)
   }
   return (
     <input
@@ -98,7 +108,10 @@ export function NumberField(props: FieldProps<number> & { min: number; max: numb
       onChange={(event) => setDraft(event.target.value)}
       onBlur={finish}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key !== 'Enter') return
+        // Otherwise the same key press would also answer a question that this brings up.
+        event.preventDefault()
+        event.currentTarget.blur()
       }}
     />
   )

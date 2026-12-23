@@ -1,0 +1,90 @@
+import { rename, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { hasFfmpeg, makeMatch } from '../support/ffmpeg.ts'
+import { TestApp } from './testApp.ts'
+
+describe.skipIf(!hasFfmpeg)('recording a game', () => {
+  let app: TestApp
+  beforeEach(async () => {
+    app = await TestApp.create({ recordSound: false, quality: 'small' })
+    await makeMatch(join(app.folder, 'match.mp4'), 40, [
+      { at: 3, killer: 'me', victim: 'enemy' },
+      { at: 6, killer: 'me', victim: 'enemy', headshot: true, names: [90, 130] },
+      { at: 13, killer: 'enemy', victim: 'me' },
+    ])
+  })
+  afterEach(() => app.remove())
+
+  const openGame = () => rename(join(app.folder, 'match.mp4'), app.gameFile)
+  const closeGame = () => rm(app.gameFile, { maxRetries: 10, retryDelay: 500 })
+  const recorder = () => app.page.getByRole('region', { name: 'Recorder' })
+  const kinds = (events: Array<{ kind: string }>) => events.map((event) => event.kind)
+
+  it('starts with the game, counts and clips along, and stops with the game', async () => {
+    await app.open()
+    await recorder().getByText('Waiting for VALORANT').waitFor()
+
+    await openGame()
+    await recorder()
+      .getByText(/Kills\s*2/)
+      .waitFor()
+    await recorder()
+      .getByText(/Deaths\s*1/)
+      .waitFor()
+    // The double kill has become a clip while the game goes on.
+    await app.page.getByRole('listitem').getByText('Double kill').waitFor()
+    await recorder().getByRole('button', { name: 'Clip last 30 s' }).click()
+    await recorder()
+      .getByText(/Clips\s*2/)
+      .waitFor()
+
+    await closeGame()
+    await recorder().getByText('Waiting for VALORANT').waitFor()
+    await app.page.getByRole('button', { name: 'Recordings' }).click()
+    await app.page.getByText('2 kills, 1 death').waitFor()
+
+    const { videos } = await app.state()
+    const recording = videos.find((video) => video.kind === 'recording')
+    if (!recording) throw new Error('The recording is not there')
+    expect(kinds(recording.events)).toEqual(['kill', 'kill', 'death', 'bookmark'])
+    expect(recording.events[1].headshot).toBe(true)
+    const { duration, width, height } = await app.ffmpeg.probe(
+      join(app.libraryFolder, recording.file),
+    )
+    expect(duration).toBeCloseTo(recording.duration, 1)
+    expect([width, height]).toEqual([1280, 720])
+
+    const clips = videos.filter((video) => video.kind === 'clip')
+    expect(clips.map((clip) => kinds(clip.events))).toContainEqual(['kill', 'kill'])
+    expect(clips.map((clip) => kinds(clip.events))).toContainEqual(['kill', 'kill', 'death'])
+  })
+
+  it('leaves the game alone once the player has stopped the recording', async () => {
+    await app.open()
+    await openGame()
+    await recorder()
+      .getByText(/Kills\s*1/)
+      .waitFor()
+    await recorder().getByRole('button', { name: 'Stop recording' }).click()
+    await recorder().getByText('Not recording').waitFor()
+    await expect.poll(async () => (await app.state()).videos.length).toBeGreaterThan(0)
+
+    await recorder().getByRole('button', { name: 'Record this game' }).click()
+    await recorder().getByRole('button', { name: 'Stop recording' }).waitFor()
+  })
+
+  it('finishes the recording when the app is closed, and mends it after a crash', async () => {
+    await app.open()
+    await openGame()
+    await recorder()
+      .getByText(/Kills\s*1/)
+      .waitFor()
+    await app.close()
+    await closeGame()
+
+    await app.open()
+    const videos = async () => (await app.state()).videos.filter((v) => v.kind === 'recording')
+    expect(kinds((await videos())[0].events)).toContain('kill')
+  })
+})

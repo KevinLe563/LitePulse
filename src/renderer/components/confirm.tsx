@@ -23,8 +23,11 @@ export function ConfirmDialog() {
   const [question, setQuestion] = useState<Asked>()
   useEffect(() => {
     show = (next) => {
+      if (!dialog.current) return
       setQuestion(next)
-      dialog.current?.showModal()
+      // Otherwise Escape would give the same answer as last time.
+      dialog.current.returnValue = 'no'
+      dialog.current.showModal()
     }
   }, [])
 

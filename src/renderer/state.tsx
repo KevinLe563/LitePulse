@@ -1,8 +1,12 @@
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react'
 import type { Api, AppState } from '../shared/api.ts'
+import type { Settings } from '../shared/settings.ts'
 import { showToast } from './components/toasts.tsx'
 
+type UpdateSettings = (changes: Partial<Settings>) => Promise<void>
+
 const StateContext = createContext<AppState | undefined>(undefined)
+const UpdateContext = createContext<UpdateSettings>(async () => {})
 
 /** Follows the state of the app, and shows the window once it is known. */
 export function StateProvider({ children }: { children: ReactNode }) {
@@ -12,13 +16,30 @@ export function StateProvider({ children }: { children: ReactNode }) {
     window.litepulse.call('getState').then(setState)
     return stop
   }, [])
-  return state && <StateContext value={state}>{children}</StateContext>
+  const updateSettings = useCallback<UpdateSettings>(async (changes) => {
+    setState((old) => old && { ...old, settings: { ...old.settings, ...changes } })
+    await call('updateSettings', changes)
+    setState(await window.litepulse.call('getState'))
+  }, [])
+
+  return (
+    state && (
+      <StateContext value={state}>
+        <UpdateContext value={updateSettings}>{children}</UpdateContext>
+      </StateContext>
+    )
+  )
 }
 
 export function useAppState(): AppState {
   const state = useContext(StateContext)
   if (!state) throw new Error('useAppState needs a StateProvider')
   return state
+}
+
+/** Changes some of the settings. The window shows the change at once, before it is saved. */
+export function useUpdateSettings(): UpdateSettings {
+  return useContext(UpdateContext)
 }
 
 /** Asks the app to do something. If that fails, the player gets to see why. */

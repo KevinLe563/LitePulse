@@ -60,7 +60,8 @@ describe.skipIf(!hasFfmpeg)('updates', () => {
 
     await app.launch('--updated')
     // By the second time that this is in the log, there would be a window.
-    await expect.poll(async () => (await log()).split('Encoder:').length).toBe(3)
+    const starts = async () => (await log()).split('Encoder:').length - 1
+    await expect.poll(starts, { timeout: 30_000 }).toBe(2)
     expect(await countWindows()).toBe(0)
   })
 

@@ -12,8 +12,10 @@ describe.skipIf(!hasFfmpeg)('starting with Windows', () => {
 
   it('waits without a window, and shows one when it is started again', async () => {
     await app.launch('--hidden')
-    // It has found out by now how to record, which takes longer than opening a window.
-    await expect.poll(() => readFile(app.logFile, 'utf8').catch(() => '')).toContain('Encoder:')
+    // By the time that it knows how to record, there would be a window. That takes many
+    // seconds on a computer without a graphics card.
+    const log = () => readFile(app.logFile, 'utf8').catch(() => '')
+    await expect.poll(log, { timeout: 40_000 }).toContain('Encoder:')
     const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)
     expect(await windows()).toBe(0)
 

@@ -1,0 +1,28 @@
+/** What LitePulse can spot in a game, plus the marks a player sets with the clip hotkey. */
+export type GameEventKind = 'kill' | 'death' | 'assist' | 'bookmark'
+
+export interface GameEvent {
+  kind: GameEventKind
+  /** Seconds from the start of the video the event belongs to. */
+  time: number
+  headshot?: boolean
+}
+
+const STREAK_NAMES = ['Kill', 'Double kill', 'Triple kill', 'Quad kill']
+
+/** A short title for a clip, such as "Triple kill". */
+export function describeEvents(events: GameEvent[]): string {
+  const kills = events.filter((event) => event.kind === 'kill')
+  if (kills.length === 1 && kills[0].headshot) return 'Headshot kill'
+  if (kills.length > 0) return STREAK_NAMES[kills.length - 1] ?? `${kills.length} kills`
+  if (events.some((event) => event.kind === 'death')) return 'Death'
+  if (events.some((event) => event.kind === 'assist')) return 'Assist'
+  return 'Clip'
+}
+
+/** The events between two points of a video, with times counted from the first point. */
+export function eventsBetween(events: GameEvent[], start: number, end: number): GameEvent[] {
+  return events
+    .filter((event) => event.time >= start && event.time <= end)
+    .map((event) => ({ ...event, time: event.time - start }))
+}

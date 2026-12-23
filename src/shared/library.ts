@@ -1,0 +1,36 @@
+import { z } from 'zod'
+import { GAME_IDS } from './games.ts'
+
+const eventSchema = z.object({
+  kind: z.enum(['kill', 'death', 'assist', 'bookmark']),
+  time: z.number(),
+  headshot: z.boolean().optional(),
+})
+
+/** What LitePulse remembers about a video. Kept as one small JSON file per video. */
+export const videoSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['recording', 'clip']),
+  /** Path inside the library folder. */
+  file: z.string(),
+  title: z.string(),
+  game: z.enum(GAME_IDS),
+  /** When the first frame was recorded, in milliseconds since 1970. */
+  recordedAt: z.number(),
+  /** Seconds. */
+  duration: z.number(),
+  /** Bytes. */
+  size: z.number(),
+  starred: z.boolean(),
+  events: z.array(eventSchema),
+  /** Set while recording, so that a recording cut short can be repaired later. */
+  unfinished: z.boolean().optional(),
+})
+
+export type Video = z.infer<typeof videoSchema>
+
+/** A part of a video, in seconds. */
+export interface Segment {
+  start: number
+  end: number
+}

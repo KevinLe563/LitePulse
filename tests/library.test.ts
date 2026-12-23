@@ -1,0 +1,128 @@
+import { existsSync } from 'node:fs'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
+import { planCleanup } from '../src/main/library/cleanup.ts'
+import { Library } from '../src/main/library/library.ts'
+import type { Video } from '../src/shared/library.ts'
+
+const video = (id: string, changes: Partial<Video> = {}): Video => ({
+  id,
+  kind: 'clip',
+  file: `Clips/${id}.mp4`,
+  title: id,
+  game: 'valorant',
+  recordedAt: Number(id),
+  duration: 10,
+  size: 10,
+  starred: false,
+  events: [],
+  ...changes,
+})
+
+describe('planCleanup', () => {
+  const plan = (videos: Video[], cap: number, recordingsFirst = false) =>
+    planCleanup(videos, { cap, recordingsFirst }).map((v) => v.id)
+
+  it('deletes the oldest videos until the rest fits', () => {
+    const videos = [video('3'), video('1'), video('4'), video('2')]
+    expect(plan(videos, 40)).toEqual([])
+    expect(plan(videos, 39)).toEqual(['1'])
+    expect(plan(videos, 20)).toEqual(['1', '2'])
+  })
+
+  it('never deletes starred videos or the one being recorded', () => {
+    const videos = [
+      video('1', { starred: true }),
+      video('2'),
+      video('3', { unfinished: true, size: 100 }),
+    ]
+    expect(plan(videos, 50)).toEqual(['2'])
+  })
+
+  it('can delete full recordings before clips', () => {
+    const videos = [
+      video('1'),
+      video('2', { kind: 'recording' }),
+      video('3', { kind: 'recording' }),
+    ]
+    expect(plan(videos, 20)).toEqual(['1'])
+    expect(plan(videos, 20, true)).toEqual(['2'])
+    expect(plan(videos, 5, true)).toEqual(['2', '3', '1'])
+  })
+})
+
+describe('Library', () => {
+  let folder: string
+  // These tests use files that aren't videos, so there is no need for the real FFmpeg.
+  const open = async () => {
+    const library = new Library(folder, new Ffmpeg('no-ffmpeg-here'))
+    await library.load()
+    return library
+  }
+  const addClip = async (library: Library, recordedAt: number, bytes = 100) => {
+    const file = library.newFile('clip', `Clip ${recordedAt}`)
+    await writeFile(join(folder, file), Buffer.alloc(bytes))
+    const details = { kind: 'clip', file, title: 'Kill', game: 'valorant', recordedAt } as const
+    return library.add({ ...details, duration: 5, events: [{ kind: 'kill', time: 2 }] })
+  }
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'litepulse-'))
+  })
+  afterEach(() => rm(folder, { recursive: true, force: true }))
+
+  it('remembers videos and stars after a restart', async () => {
+    const library = await open()
+    const clip = await addClip(library, 1000)
+    await library.update(clip.id, { starred: true, title: 'Ace' })
+
+    const again = await open()
+    expect(again.list()).toEqual([{ ...clip, starred: true, title: 'Ace' }])
+    expect(again.totalSize()).toBe(100)
+  })
+
+  it('forgets videos whose file is gone, and clears up unfinished files', async () => {
+    const library = await open()
+    const clip = await addClip(library, 1000)
+    await rm(library.pathOf(clip))
+    const leftover = join(folder, 'Clips', '.0b0f4a7e-6a55-4c5b-9f0b-6f7e6a3c1d2e.mp4')
+    await writeFile(leftover, 'half a clip')
+
+    const again = await open()
+    expect(again.list()).toEqual([])
+    expect(await readdir(join(folder, '.litepulse'))).toEqual([])
+    expect(existsSync(leftover)).toBe(false)
+  })
+
+  it('deletes the oldest unstarred clips to stay under the cap', async () => {
+    const library = await open()
+    const [first, second, third] = [
+      await addClip(library, 1000),
+      await addClip(library, 2000),
+      await addClip(library, 3000),
+    ]
+    await library.update(first.id, { starred: true })
+    const deleted = await library.enforceCap({ cap: 250, recordingsFirst: false })
+    expect(deleted.map((v) => v.id)).toEqual([second.id])
+    expect(library.list().map((v) => v.id)).toEqual([third.id, first.id])
+    expect(existsSync(library.pathOf(second))).toBe(false)
+  })
+
+  it('keeps a video in the list when its file cannot be deleted', async () => {
+    const library = await open()
+    const clip = await addClip(library, 1000)
+    const refuse = () => Promise.reject(new Error('The file is in use.'))
+    await expect(library.remove(clip.id, refuse)).rejects.toThrow('in use')
+    expect(library.get(clip.id)).toBeDefined()
+  })
+
+  it('picks file names that are free and allowed on Windows', async () => {
+    const library = await open()
+    await addClip(library, 1000)
+    expect(library.newFile('clip', 'Clip 1000')).toBe('Clips/Clip 1000 (2).mp4')
+    expect(library.newFile('recording', 'a: <b>?')).toBe('Recordings/a- -b--.mp4')
+  })
+})

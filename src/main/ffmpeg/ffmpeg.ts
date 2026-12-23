@@ -1,0 +1,76 @@
+import { spawn } from 'node:child_process'
+
+export interface VideoInfo {
+  /** Seconds. */
+  duration: number
+  width: number
+  height: number
+  hasAudio: boolean
+}
+
+export class FfmpegError extends Error {
+  override name = 'FfmpegError'
+}
+
+interface RunOptions {
+  signal?: AbortSignal
+  /** Called with the seconds of video written so far. */
+  onProgress?: (seconds: number) => void
+}
+
+/** Runs FFmpeg for short jobs. The recorder keeps its own long-running process. */
+export class Ffmpeg {
+  readonly path: string
+
+  constructor(path: string) {
+    this.path = path
+  }
+
+  /** Resolves with what FFmpeg logged, or rejects with its last few lines. */
+  run(args: string[], { signal, onProgress }: RunOptions = {}): Promise<string> {
+    const progress = onProgress ? ['-progress', 'pipe:1'] : []
+    const child = spawn(this.path, ['-hide_banner', '-nostats', '-y', ...progress, ...args], {
+      stdio: ['ignore', onProgress ? 'pipe' : 'ignore', 'pipe'],
+      windowsHide: true,
+      signal,
+    })
+
+    let log = ''
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => {
+      log += text
+    })
+    child.stdout?.setEncoding('utf8').on('data', (text: string) => {
+      const microseconds = [...text.matchAll(/out_time_us=(\d+)/g)].at(-1)?.[1]
+      if (microseconds) onProgress?.(Number(microseconds) / 1e6)
+    })
+
+    return new Promise((resolve, reject) => {
+      child.on('error', reject)
+      child.on('close', (code) => {
+        if (code === 0) resolve(log)
+        else reject(new FfmpegError(lastLines(log) || `FFmpeg stopped with code ${code}`))
+      })
+    })
+  }
+
+  async probe(file: string): Promise<VideoInfo> {
+    // Without an output FFmpeg prints what it found and then fails, which is fine here.
+    const log = await this.run(['-i', file]).catch((error: Error) => {
+      if (error instanceof FfmpegError) return error.message
+      throw error
+    })
+    const time = log.match(/Duration: (\d+):(\d+):([\d.]+)/)
+    const size = log.match(/Video: .*?, (\d{2,5})x(\d{2,5})/)
+    if (!time || !size) throw new FfmpegError(`Not a video LitePulse can read: ${file}`)
+    return {
+      duration: Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]),
+      width: Number(size[1]),
+      height: Number(size[2]),
+      hasAudio: /Stream #.*Audio:/.test(log),
+    }
+  }
+}
+
+export function lastLines(log: string, count = 30): string {
+  return log.trim().split(/\r?\n/).slice(-count).join('\n')
+}

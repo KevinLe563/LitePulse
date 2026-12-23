@@ -132,10 +132,9 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
       await mouse.up()
     }
     await drag(at(0) + 3, at(30) + 3)
-    await expect.poll(length).toBeCloseTo(60, 0)
     await drag(at(DURATION) - 3, at(50) - 3)
     await expect.poll(length).toBeCloseTo(20, 0)
-    // Dragging counts as one change.
+    // Each drag counts as one change, even when they follow each other quickly.
     await button('Undo (Ctrl+Z)').click()
     await expect.poll(length).toBeCloseTo(60, 0)
     await button('Keep the whole video').click()

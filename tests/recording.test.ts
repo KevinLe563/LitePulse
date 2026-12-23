@@ -1,0 +1,160 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { CaptureSource } from '../src/main/ffmpeg/capture.ts'
+import { copyPart, joinParts } from '../src/main/ffmpeg/edit.ts'
+import type { Encoder } from '../src/main/ffmpeg/encoders.ts'
+import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
+import { Library } from '../src/main/library/library.ts'
+import { LiveRecording, type RecordingTools } from '../src/main/recording/liveRecording.ts'
+import type { SoundSource } from '../src/main/recording/recorder.ts'
+import { type Settings, settingsSchema } from '../src/shared/settings.ts'
+import { FFMPEG, hasFfmpeg, makeMatch } from './support/ffmpeg.ts'
+
+const SOFTWARE: Encoder = { codec: 'libx264', input: 'nv12' }
+
+/** A quiet hum, delivered the way the sound capture does it. */
+const hum: SoundSource = (onSound) => {
+  const pcm = Buffer.alloc(960 * 4)
+  for (let i = 0; i < 1920; i++) pcm.writeInt16LE(Math.round(3000 * Math.sin(i / 20)), i * 2)
+  const timer = setInterval(() => onSound(pcm), 20)
+  return () => clearInterval(timer)
+}
+
+describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
+  const ffmpeg = new Ffmpeg(FFMPEG)
+  let folder: string
+  let match: CaptureSource
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'litepulse-'))
+    const file = join(folder, 'match.mp4')
+    await makeMatch(file, 24, [
+      { at: 2, killer: 'me', victim: 'enemy' },
+      { at: 4, killer: 'me', victim: 'enemy', headshot: true, names: [90, 130] },
+      { at: 6, killer: 'teammate', victim: 'enemy' },
+      { at: 12, killer: 'enemy', victim: 'me' },
+    ])
+    const capture = { width: 1280, height: 720 }
+    match = { method: 'input', args: ['-re', '-i', file], capture }
+  }, 60_000)
+  afterAll(() => rm(folder, { recursive: true, force: true }))
+
+  async function tools(name: string, changes: (settings: Settings) => void) {
+    const library = new Library(join(folder, name), ffmpeg)
+    await library.load()
+    const settings = settingsSchema.parse({ quality: 'small' })
+    changes(settings)
+    const problems: unknown[] = []
+    const all: RecordingTools = {
+      ffmpeg,
+      encoder: SOFTWARE,
+      library,
+      settings: () => settings,
+      sound: hum,
+      onChange: () => {},
+      onProblem: (_, error) => problems.push(error),
+    }
+    return { ...all, problems }
+  }
+
+  it.concurrent('records a match, spots what happens and cuts clips along the way', async () => {
+    const all = await tools('match', ({ games }) => {
+      Object.assign(games.valorant.autoClip, { minKills: 2, deaths: true })
+      Object.assign(games.valorant.autoClip, { secondsBefore: 2, secondsAfter: 2, streakGap: 3 })
+    })
+    const recording = await LiveRecording.start('valorant', match, all)
+    await sleep(15_000)
+    // The double kill is long over, so its clip is there while the match goes on.
+    expect(all.library.list().map((v) => v.title)).toContain('Double kill')
+    recording.clipLastSeconds(2)
+    await sleep(3500)
+    await recording.finish()
+
+    expect(all.problems).toEqual([])
+    const videos = all.library.list()
+    const [full] = videos.filter((video) => video.kind === 'recording')
+    const [double, death, requested] = videos.filter((video) => video.kind === 'clip').reverse()
+    expect(videos).toHaveLength(4)
+    expect(full.duration).toBeGreaterThan(17)
+    expect(full.unfinished).toBeUndefined()
+    const kinds = full.events.map((event) => event.kind)
+    expect(kinds).toEqual(['kill', 'kill', 'death', 'bookmark'])
+    for (const [i, time] of [2, 4, 12, 15].entries()) {
+      expect(Math.abs(full.events[i].time - time)).toBeLessThan(0.5)
+    }
+    expect([double.title, death.title, requested.title]).toEqual(['Double kill', 'Death', 'Clip'])
+    expect(double.duration).toBeCloseTo(6, 0)
+    expect(double.events.map((event) => event.headshot)).toEqual([false, true])
+    expect(death.events).toHaveLength(1)
+
+    for (const video of videos) {
+      const info = await ffmpeg.probe(all.library.pathOf(video))
+      expect(info).toMatchObject({ width: 1280, height: 720, hasAudio: true })
+      expect(Math.abs(info.duration - video.duration)).toBeLessThan(0.2)
+    }
+  })
+
+  it.concurrent('keeps only the clips when full recordings are not wanted', async () => {
+    const all = await tools('clips', ({ games }) => {
+      games.valorant.keepRecording = false
+      Object.assign(games.valorant.autoClip, { minKills: 1, secondsBefore: 2, secondsAfter: 1 })
+    })
+    const recording = await LiveRecording.start('valorant', match, all)
+    // The match ends while both kills are still in the feed.
+    await sleep(6500)
+    await recording.finish()
+    expect(all.problems).toEqual([])
+    expect(all.library.list().map((v) => v.title)).toEqual(['Double kill'])
+  })
+
+  it.concurrent('saves the recording when FFmpeg is killed', async () => {
+    const all = await tools('killed', () => {})
+    const recording = await LiveRecording.start('valorant', match, all)
+    await sleep(6500)
+    // biome-ignore lint/complexity/useLiteralKeys: The process is private.
+    recording['recorder']['process'].kill('SIGKILL')
+    expect(await recording.ended).toMatchObject({ wasStopped: false, isComplete: false })
+    await recording.finish()
+    const videos = all.library.list()
+    expect(videos.map((v) => v.title).sort()).toEqual(['Double kill', 'VALORANT'])
+    const [full] = videos.filter((video) => video.kind === 'recording')
+    expect(full.duration).toBeGreaterThan(4)
+    expect(full.events).toHaveLength(2)
+  })
+
+  it.concurrent('explains why a recording could not start', async () => {
+    const all = await tools('broken', () => {})
+    const args = ['-i', join(folder, 'missing.mp4')]
+    const source: CaptureSource = { method: 'input', args, capture: { width: 640, height: 360 } }
+    await expect(LiveRecording.start('valorant', source, all)).rejects.toThrow('missing.mp4')
+    expect(all.library.list()).toEqual([])
+  })
+
+  it.concurrent('copies and joins parts of a video', async () => {
+    const source = join(folder, 'match.mp4')
+    const copy = join(folder, 'copy.mp4')
+    await copyPart(ffmpeg, source, { start: 4.25, end: 7 }, copy)
+    expect((await ffmpeg.probe(copy)).duration).toBeCloseTo(2.75, 1)
+
+    const joined = join(folder, 'joined.mp4')
+    const seconds: number[] = []
+    await joinParts(ffmpeg, {
+      source,
+      parts: [
+        { start: 1, end: 3 },
+        { start: 20, end: 21.5 },
+      ],
+      hasAudio: false,
+      encoder: SOFTWARE,
+      format: { width: 1920, height: 1080, fps: 60, quality: 'small' },
+      target: joined,
+      onProgress: (time) => seconds.push(time),
+    })
+    expect(await ffmpeg.probe(joined)).toMatchObject({ width: 1920, height: 1080 })
+    expect((await ffmpeg.probe(joined)).duration).toBeCloseTo(3.5, 1)
+    expect(seconds.at(-1)).toBeGreaterThan(3)
+  })
+})

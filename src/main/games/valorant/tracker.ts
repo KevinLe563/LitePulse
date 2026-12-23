@@ -6,6 +6,9 @@ const ROW_LIFETIME = 5.2
 /** Fewer sightings than this is a flash of colour, not a row. */
 const MIN_SIGHTINGS = 3
 
+/** Events are reported when their row leaves the feed, which is at most this many seconds later. */
+export const REPORT_DELAY = ROW_LIFETIME + 0.8
+
 interface Track {
   row: OwnRow
   firstSeen: number

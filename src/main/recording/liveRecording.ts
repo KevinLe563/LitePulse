@@ -1,0 +1,183 @@
+import { join } from 'node:path'
+import { describeEvents, eventsBetween, type GameEvent } from '../../shared/events.ts'
+import { GAMES, type GameId } from '../../shared/games.ts'
+import type { Segment, Video } from '../../shared/library.ts'
+import type { Settings } from '../../shared/settings.ts'
+import { LivePlanner } from '../clips/plan.ts'
+import type { CaptureSource } from '../ffmpeg/capture.ts'
+import { copyPart } from '../ffmpeg/edit.ts'
+import type { Encoder } from '../ffmpeg/encoders.ts'
+import type { Ffmpeg } from '../ffmpeg/ffmpeg.ts'
+import { DETECTORS, type EventDetector } from '../games/detector.ts'
+import type { RgbImage } from '../games/valorant/killFeed.ts'
+import type { Library } from '../library/library.ts'
+import { Recorder, type SoundSource } from './recorder.ts'
+
+export interface RecordingTools {
+  ffmpeg: Ffmpeg
+  encoder: Encoder
+  library: Library
+  settings: () => Settings
+  sound?: SoundSource
+  /** Called when a clip has been saved or an event has been spotted. */
+  onChange: () => void
+  onProblem: (message: string, error: unknown) => void
+}
+
+/** A shorter recording in which nothing happened is not worth keeping. */
+const MIN_LENGTH = 20
+
+/** A recording in progress. It spots events, and cuts clips while the file still grows. */
+export class LiveRecording {
+  readonly game: GameId
+  clipCount = 0
+  events: GameEvent[] = []
+
+  private readonly tools: RecordingTools
+  private readonly detector: EventDetector
+  private readonly reportDelay: number
+  private readonly planner = new LivePlanner()
+  /** Parts that the player asked for, waiting until everything in them is known. */
+  private requested: Segment[] = []
+  /** Clips are cut one at a time, to leave the disk to the game. */
+  private cutting: Promise<void> = Promise.resolve()
+  private finishing: Promise<void> | undefined
+  private recorder!: Recorder
+  private video!: Video
+
+  static async start(game: GameId, source: CaptureSource, tools: RecordingTools) {
+    const recording = new LiveRecording(game, tools)
+    await recording.begin(source)
+    return recording
+  }
+
+  private constructor(game: GameId, tools: RecordingTools) {
+    this.game = game
+    this.tools = tools
+    this.detector = DETECTORS[game].create()
+    this.reportDelay = DETECTORS[game].reportDelay
+  }
+
+  /** Resolves when the recorder stops, whether it was told to or not. */
+  get ended() {
+    return this.recorder.ended
+  }
+
+  /** When the first frame was recorded, in milliseconds since 1970. */
+  get recordedAt(): number {
+    return this.video.recordedAt
+  }
+
+  get videoId(): string {
+    return this.video.id
+  }
+
+  /** Makes a clip of what just happened. */
+  clipLastSeconds(seconds: number): void {
+    const end = this.recorder.time
+    this.requested.push({ start: Math.max(0, end - seconds), end })
+    this.addEvents([{ kind: 'bookmark', time: end }])
+  }
+
+  /** Stops recording, makes the last clips and puts the recording in the library. */
+  finish(): Promise<void> {
+    this.finishing ??= this.end()
+    return this.finishing
+  }
+
+  private async begin(source: CaptureSource): Promise<void> {
+    const { ffmpeg, encoder, library, settings, sound } = this.tools
+    const { fps, quality } = settings()
+    const name = GAMES[this.game].name
+    const file = library.newFile('recording', `${name} ${timestamp(Date.now())}`)
+
+    this.recorder = await Recorder.start({
+      ffmpegPath: ffmpeg.path,
+      capture: { source, encoder, fps, quality, file: join(library.folder, file) },
+      sound,
+      onLook: (image, time) => this.look(image, time),
+    })
+    this.video = await library.add({
+      kind: 'recording',
+      file,
+      title: name,
+      game: this.game,
+      recordedAt: Date.now() - this.recorder.time * 1000,
+      duration: 0,
+      events: [],
+      unfinished: true,
+    })
+  }
+
+  private look(image: RgbImage, time: number): void {
+    this.addEvents(this.detector.push(image, time))
+    this.cutReadyClips(time - this.reportDelay)
+  }
+
+  private addEvents(events: GameEvent[]): void {
+    if (events.length === 0) return
+    this.events = [...this.events, ...events].sort((a, b) => a.time - b.time)
+    this.planner.add(events)
+    // Saved right away, so that a crash doesn't lose them.
+    if (this.video) void this.tools.library.update(this.video.id, { events: this.events })
+    this.tools.onChange()
+  }
+
+  /** Cuts the clips that lie before the given time, up to which every event is known. */
+  private cutReadyClips(knownUntil: number, videoEnd = Number.POSITIVE_INFINITY): void {
+    const rules = this.tools.settings().games[this.game].autoClip
+    const isReady = (part: Segment) => part.end < knownUntil
+    const parts = [...this.planner.take(knownUntil, rules), ...this.requested.filter(isReady)]
+    this.requested = this.requested.filter((part) => !isReady(part))
+
+    for (const { start, end } of parts) {
+      const part = { start, end: Math.min(end, videoEnd) }
+      this.cutting = this.cutting
+        .then(() => this.cutClip(part))
+        .catch((error) => this.tools.onProblem("Couldn't save a clip.", error))
+    }
+  }
+
+  private async cutClip(part: Segment): Promise<void> {
+    const { ffmpeg, library, onChange } = this.tools
+    const happened = this.events.filter((event) => event.kind !== 'bookmark')
+    const events = eventsBetween(happened, part.start, part.end)
+    const title = describeEvents(events)
+    const recordedAt = this.video.recordedAt + part.start * 1000
+    const name = `${GAMES[this.game].name} ${timestamp(recordedAt)} ${title}`
+    const file = library.newFile('clip', name)
+
+    await copyPart(ffmpeg, library.pathOf(this.video), part, join(library.folder, file))
+    const duration = part.end - part.start
+    await library.add({ kind: 'clip', file, title, game: this.game, recordedAt, duration, events })
+    this.clipCount++
+    onChange()
+  }
+
+  private async end(): Promise<void> {
+    const { ffmpeg, library, settings } = this.tools
+    await this.recorder.stop()
+    const { isComplete } = await this.recorder.ended
+    const info = await ffmpeg.probe(library.pathOf(this.video)).catch(() => undefined)
+
+    if (info) {
+      this.addEvents(this.detector.flush())
+      this.cutReadyClips(Number.POSITIVE_INFINITY, info.duration)
+      await this.cutting
+    }
+    const isWorthKeeping = info && (info.duration >= MIN_LENGTH || this.events.length > 0)
+    if (isWorthKeeping && settings().games[this.game].keepRecording) {
+      await library.finish(this.video.id, { needsRepair: !isComplete })
+    } else {
+      await library.remove(this.video.id)
+    }
+  }
+}
+
+/** Local time in a form that sorts well and is allowed in file names: "2026-01-31 20-15-04". */
+function timestamp(time: number): string {
+  const date = new Date(time)
+  const two = (value: number) => `${value}`.padStart(2, '0')
+  const day = [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-')
+  return `${day} ${[date.getHours(), date.getMinutes(), date.getSeconds()].map(two).join('-')}`
+}

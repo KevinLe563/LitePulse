@@ -42,6 +42,11 @@
   cursor: pointer;
 }
 
+/* The list would cut off an outline around the row. */
+.pick:focus-visible {
+  outline-offset: -2px;
+}
+
 .pick small {
   display: block;
   font-size: 12.5px;

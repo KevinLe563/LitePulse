@@ -65,7 +65,7 @@ describe.each<[Settings['captureMethod'], Settings['maxHeight']]>([
 
     // Windows can refuse to delete a file that is open, and the editor has it open.
     const { page } = app
-    await page.getByRole('button', { name: 'Open Double kill' }).click()
+    await page.getByRole('listitem').getByText('Double kill').click()
     await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) > 1)
     await page.keyboard.press('f')
     await page.waitForFunction(() => document.fullscreenElement)

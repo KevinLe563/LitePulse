@@ -26,7 +26,6 @@ export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }
       <button
         type="button"
         className={styles.open}
-        aria-label={`Open ${video.title}`}
         draggable
         onDragStart={(event) => {
           event.preventDefault()
@@ -35,6 +34,13 @@ export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }
         onClick={onOpen}
       >
         <Thumbnail video={video}>{isPlaying && <Preview id={video.id} />}</Thumbnail>
+        <span className={styles.title} title={video.title}>
+          {video.title}
+        </span>
+        <span className="facts">
+          <span>{formatClock(video.createdAt)}</span>
+          <EventCounts events={video.events} />
+        </span>
       </button>
       <div className={styles.star}>
         <StarButton video={video} />
@@ -42,13 +48,6 @@ export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }
       <div className={styles.menu}>
         <VideoMenu video={video} />
       </div>
-      <p className={styles.title} title={video.title}>
-        {video.title}
-      </p>
-      <p className="facts">
-        <span>{formatClock(video.createdAt)}</span>
-        <EventCounts events={video.events} />
-      </p>
     </li>
   )
 }

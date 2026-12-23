@@ -10,7 +10,12 @@
   border: 0;
   border-radius: 12px;
   background: none;
+  text-align: left;
   cursor: pointer;
+}
+
+.open:focus-visible {
+  outline-offset: 6px;
 }
 
 .star,
@@ -56,6 +61,7 @@
 }
 
 .title {
+  display: block;
   margin-top: 9px;
   overflow: hidden;
   font-weight: 500;

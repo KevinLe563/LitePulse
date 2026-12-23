@@ -91,6 +91,17 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     await page.getByRole('heading', { name: 'No clips yet' }).waitFor()
   })
 
+  it('opens a clip from its picture and from its name', async () => {
+    await app.addVideos([{ title: 'Ace' }])
+    await app.open()
+    const { page } = app
+    for (const part of [clip('Ace').locator('img'), clip('Ace').getByText('Ace')]) {
+      await part.click()
+      await page.getByRole('heading', { name: 'Ace' }).waitFor()
+      await page.getByRole('button', { name: 'Back' }).click()
+    }
+  })
+
   it('lets a clip be dragged into another program', async () => {
     await app.addVideos([{ title: 'Ace' }])
     await app.open()
@@ -98,7 +109,7 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
       const { webContents } = BrowserWindow.getAllWindows()[0]
       webContents.startDrag = ({ file }) => Object.assign(globalThis, { dragged: file })
     })
-    await app.page.getByRole('button', { name: 'Open Ace' }).hover()
+    await clip('Ace').getByText('Ace').hover()
     await app.page.mouse.down()
     await app.page.mouse.move(600, 500, { steps: 5 })
     await app.page.mouse.up()

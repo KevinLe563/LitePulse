@@ -127,8 +127,7 @@ interface Arrow {
 /** Finds every place where a teal block and a red block meet, a row's height tall. */
 function findArrows(pixels: Pixels): Arrow[] {
   const { width, height } = pixels
-  const teal = sumTable(pixels, TEAL)
-  const red = sumTable(pixels, RED)
+  const sums = sumTable(pixels)
   const blockWidth = 6
   const blockHeight = 24
   // The arrow's slanted edge is about 10 px wide, so the blocks sit on either side of it.
@@ -140,14 +139,15 @@ function findArrows(pixels: Pixels): Arrow[] {
     for (let x = blockWidth; x + gap + blockWidth <= width; x += 2) {
       const left = x - blockWidth
       const right = x + gap
-      const tealLeft = blockSum(teal, width, left, y, blockWidth, blockHeight)
-      const redLeft = blockSum(red, width, left, y, blockWidth, blockHeight)
-      if (tealLeft < 0.6 * area && redLeft < 0.6 * area) continue
+      const before = blockSum(sums, width, left, y, blockWidth, blockHeight)
+      const most = Math.max(before.teal, before.red)
+      if (most < 0.6 * area) continue
 
-      const leftIsTeal = tealLeft >= redLeft
-      const other = blockSum(leftIsTeal ? red : teal, width, right, y, blockWidth, blockHeight)
+      const leftIsTeal = before.teal >= before.red
+      const after = blockSum(sums, width, right, y, blockWidth, blockHeight)
+      const other = leftIsTeal ? after.red : after.teal
       if (other < 0.6 * area) continue
-      found.push({ x, y, leftIsTeal, score: Math.max(tealLeft, redLeft) + other })
+      found.push({ x, y, leftIsTeal, score: most + other })
     }
   }
 
@@ -393,14 +393,20 @@ function edgeShare(pixels: Pixels, x0: number, x1: number, y0: number, y1: numbe
   return hits / (last - first + 1)
 }
 
-/** Running totals of one colour, so that any block can be counted in four lookups. */
-function sumTable({ width, height, flags }: Pixels, flag: number): Uint32Array {
+/**
+ * Running totals of teal and red, so that any block can be counted in four lookups. One number
+ * holds both, teal in the upper half, which is quicker than two tables. The totals of a whole
+ * image overflow, but that cancels out for a block of less than 65536 pixels.
+ */
+function sumTable({ width, height, flags }: Pixels): Uint32Array {
   const stride = width + 1
   const sums = new Uint32Array(stride * (height + 1))
   for (let y = 0; y < height; y++) {
     let line = 0
     for (let x = 0; x < width; x++) {
-      if (flags[y * width + x] & flag) line++
+      const flag = flags[y * width + x]
+      if (flag === TEAL) line += 0x10000
+      else if (flag === RED) line++
       sums[(y + 1) * stride + x + 1] = sums[y * stride + x + 1] + line
     }
   }
@@ -411,5 +417,6 @@ function blockSum(sums: Uint32Array, width: number, x: number, y: number, w: num
   const stride = width + 1
   const top = y * stride
   const bottom = (y + h) * stride
-  return sums[bottom + x + w] - sums[bottom + x] - sums[top + x + w] + sums[top + x]
+  const sum = sums[bottom + x + w] - sums[bottom + x] - sums[top + x + w] + sums[top + x]
+  return { teal: sum >>> 16, red: sum & 0xffff }
 }

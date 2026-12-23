@@ -14,13 +14,14 @@ LitePulse records VALORANT on Windows. It starts when the game opens, finds your
 
 LitePulse needs Windows 10 or 11, 64-bit.
 
-1. Open **Actions**, then **Windows**, then the latest run with a green check.
-2. Download **LitePulse-Setup**, unpack it and run the installer.
-3. The installer is not signed, so Windows warns about it. Choose **More info**, then **Run anyway**.
+1. Download the installer from the **Releases** page.
+2. Run it. It is not signed, so Windows warns about it. Choose **More info**, then **Run anyway**.
+
+Changes that are not released yet are under **Actions**: open **Windows**, then the latest run with a green check, and download **LitePulse-Setup**. GitHub keeps it for a week. After that, **Run workflow** builds a new one.
 
 LitePulse then waits next to the clock. Videos go to `Videos\LitePulse`, as ordinary MP4 files that you can copy, move and delete as you like.
 
-On Windows 11 it records the window of the game and nothing else. On Windows 10 it records the whole screen that the game is on, because that version draws a yellow border around a window that is being recorded. You can change this in the settings.
+On Windows 11 it records the window of the game and nothing else. On Windows 10 it records the whole screen that the game is on, because that version draws a yellow border around a window that is being recorded. The same goes for 120 frames per second on Windows 11 before version 24H2, where windows can only be recorded at 60. You can change this in the settings.
 
 ## How it finds kills
 

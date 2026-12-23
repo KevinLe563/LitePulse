@@ -89,14 +89,15 @@ it('loses no frames in a game that it rarely looks at', async () => {
   const games = { league: DEFAULT_GAME_SETTINGS }
   const quality = { maxHeight: 720, fps: 30, quality: 'small' } as const
   app = await TestApp.create({ games, captureMethod: 'screen', ...quality })
-  game = await PretendGame.create(app.folder, 30, [], 'league')
+  game = await PretendGame.create(app.folder, 45, [], 'league')
   await app.open()
   const recorder = app.page.getByRole('region', { name: 'Recorder' })
   await recorder.getByText('Waiting for League of Legends').waitFor()
 
   game.open()
   await recorder.getByText(/Kills\s*0/).waitFor()
-  await setTimeout(10_000)
+  // A shorter recording in which nothing happens isn't kept.
+  await setTimeout(22_000)
   await game.close()
   await recorder.getByText('Waiting for League of Legends').waitFor()
 

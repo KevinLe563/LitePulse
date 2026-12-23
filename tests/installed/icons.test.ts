@@ -19,17 +19,19 @@ it('shows the icons of installed games', async () => {
   app = await TestApp.create()
   const picture = join(app.folder, 'game.ico')
   await writeFile(picture, toIcon(await readFile('resources/tray.png')))
-  const icons = [picture, `"${process.env.LITEPULSE_APP}",0`]
+  const files = [picture, `"${process.env.LITEPULSE_APP}",0`]
   for (const [i, game] of GAMES.entries()) {
-    for (const [name, value] of Object.entries({ DisplayName: game, DisplayIcon: icons[i] })) {
+    for (const [name, value] of Object.entries({ DisplayName: game, DisplayIcon: files[i] })) {
       spawnSync('reg', ['add', entryOf(game), '/v', name, '/d', value, '/f'])
     }
   }
 
   await app.open()
   await app.page.getByRole('button', { name: 'Settings' }).click()
-  const areThere = () => [...document.images].map((image) => image.naturalWidth > 0)
-  await expect.poll(() => app.page.evaluate(areThere)).toEqual([true, true])
+  const icons = app.page.locator('img[src^="media://icon/"]')
+  const areThere = (images: Element[]) =>
+    images.map((image) => (image as HTMLImageElement).naturalWidth > 0)
+  await expect.poll(() => icons.evaluateAll(areThere)).toEqual([true, true])
 })
 
 /** Puts a small picture into the kind of file that Windows uses for icons. */

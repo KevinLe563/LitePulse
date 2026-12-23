@@ -1,7 +1,7 @@
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GameId } from '../../src/shared/games.ts'
 import { DEFAULT_GAME_SETTINGS } from '../../src/shared/settings.ts'
 import { hasFfmpeg, makeMatch } from '../support/ffmpeg.ts'
@@ -97,9 +97,10 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
       await league.stop()
     }
 
-    const { videos } = await app.state()
-    const recording = videos.find((video) => video.kind === 'recording')
-    if (!recording) throw new Error('The recording is not there')
+    // It joins the library after its clips.
+    const findRecording = async () =>
+      (await app.state()).videos.find((video) => video.kind === 'recording')
+    const recording = await vi.waitUntil(findRecording, { timeout: 10_000 })
     expect(recording).toMatchObject({ game: 'league', title: expect.stringMatching(/^League of/) })
     expect(kinds(recording.events)).toEqual(['kill', 'kill', 'assist', 'death'])
     const [first, second] = recording.events

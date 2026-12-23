@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { readdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -45,6 +45,7 @@ it('uses little of the processor and the memory', async () => {
   await expect.poll(videos, { timeout: 30_000 }).toHaveLength(1)
   await setTimeout(5000)
   const recording = await measure('Recording', 20)
+  await saveProfile(10)
 
   expect(waiting.cpu).toBeLessThan(5)
   expect(recording.cpu).toBeLessThan(30)
@@ -72,4 +73,20 @@ async function measure(title: string, seconds: number): Promise<Pick<Usage, 'cpu
   const sum = `Without FFmpeg: ${usage.cpu.toFixed(1)} % of a core, ${usage.memory.toFixed(0)} MB`
   console.log([title, ...lines, sum].join('\n'))
   return usage
+}
+
+/** Saves what the app is busy with. The developer tools of Chrome can open that file. */
+async function saveProfile(seconds: number): Promise<void> {
+  const profile = await app.evaluate(async (_electron, duration) => {
+    const { Session } = process.getBuiltinModule('node:inspector/promises')
+    const { setTimeout } = process.getBuiltinModule('node:timers/promises')
+    const session = new Session()
+    session.connect()
+    await session.post('Profiler.enable')
+    await session.post('Profiler.start')
+    await setTimeout(duration)
+    return (await session.post('Profiler.stop')).profile
+  }, seconds * 1000)
+  await mkdir('test-results', { recursive: true })
+  await writeFile('test-results/recording.cpuprofile', JSON.stringify(profile))
 }

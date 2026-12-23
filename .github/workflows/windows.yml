@@ -26,9 +26,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ffmpeg
+      - run: npm test
+      - run: npm run test:e2e
+        if: ${{ !cancelled() }}
+
   installer:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -37,29 +52,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ffmpeg -- ffplay
-      - run: npm test
-      # A failure doesn't stop the steps below, so that one run shows everything that is wrong.
-      - run: npm run test:e2e
-        if: ${{ !cancelled() }}
       - run: npm run package
-        id: package
-        if: ${{ !cancelled() }}
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
-        with:
-          name: LitePulse-Setup
-          path: dist/LitePulse-Setup-*.exe
 
       - name: Install LitePulse and record a pretend game with it
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Start-Process -Wait (Get-Item dist/LitePulse-Setup-*.exe) /S
-          $env:LITEPULSE_APP = "$env:LOCALAPPDATA/Programs/LitePulse/LitePulse.exe"
+          $folder = "$env:LOCALAPPDATA/Programs/LitePulse"
+          gcc -shared -o "$folder/resources/ffmpeg/avicap32.dll" tests/installed/withoutGpu.c
+          $env:LITEPULSE_APP = "$folder/LitePulse.exe"
           npm run test:installed
 
       - name: Remove LitePulse again
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: |
           $folder = "$env:LOCALAPPDATA/Programs/LitePulse"
           $autostart = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run'
@@ -68,9 +72,22 @@ jobs:
           if (Test-Path "$folder/LitePulse.exe") { throw 'LitePulse is still installed.' }
           if ('app.litepulse' -in (Get-Item $autostart).Property) { throw 'Windows still tries to start LitePulse.' }
 
+      # Stored files are limited in a private repository, so these don't stay for long.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LitePulse-Setup
+          path: dist/LitePulse-Setup-*.exe
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: Test recordings
+          path: test-results
+          retention-days: 7
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: installer
+    needs: [tests, installer]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { Video } from '../../shared/library.ts'
+import { useVideoFile } from '../components/useVideoFile.ts'
 import { formatClock, formatTime, summarize } from '../format.ts'
 import styles from './ClipCard.module.css'
 import { StarButton, VideoMenu } from './VideoActions.tsx'
@@ -32,9 +33,7 @@ export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }
         onClick={onOpen}
       >
         <img src={`media://picture/${video.id}`} alt="" loading="lazy" draggable={false} />
-        {isPlaying && (
-          <video src={`media://video/${video.id}`} autoPlay loop muted disablePictureInPicture />
-        )}
+        {isPlaying && <Preview id={video.id} />}
         <span className={`${styles.duration} number`}>{formatTime(video.duration)}</span>
       </button>
       <div className={styles.text}>
@@ -51,4 +50,10 @@ export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }
       </div>
     </li>
   )
+}
+
+function Preview({ id }: { id: string }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useVideoFile(ref, id)
+  return <video ref={ref} autoPlay loop muted disablePictureInPicture />
 }

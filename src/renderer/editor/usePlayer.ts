@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useVideoFile } from '../components/useVideoFile.ts'
 
 const VOLUME_KEY = 'volume'
 
-/** Controls a video element, and follows it closely enough to move a playhead smoothly. */
-export function usePlayer() {
+/** Plays a video from the library, and follows it closely enough to move a playhead smoothly. */
+export function usePlayer(videoId: string) {
   const ref = useRef<HTMLVideoElement>(null)
+  useVideoFile(ref, videoId)
   const [time, setTime] = useState(0)
   const [isPlaying, setIsPlaying] = useState(false)
   const [volume, setVolume] = useState(() => Number(localStorage.getItem(VOLUME_KEY) ?? 1))

@@ -53,7 +53,7 @@ interface EditorPageProps {
 export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
   const { duration, events } = video
   const { settings } = useAppState()
-  const player = usePlayer()
+  const player = usePlayer(video.id)
   const { time, isPlaying, seek, play, pause } = player
   const [isPreviewing, setIsPreviewing] = useState(false)
   const [view, setView] = useState<View>({ start: 0, end: duration })
@@ -169,7 +169,6 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
         {/* biome-ignore lint/a11y/useMediaCaption: Recordings of games have no captions. */}
         <video
           ref={player.ref}
-          src={`media://video/${video.id}`}
           preload="auto"
           disablePictureInPicture
           onClick={togglePlay}

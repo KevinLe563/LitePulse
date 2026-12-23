@@ -37,10 +37,10 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
     await forecast('2 clips')
     await field('Kills in a row').fill('99')
     await page.keyboard.press('Enter')
-    expect(await field('Kills in a row').inputValue()).toBe('5')
-
-    const { autoClip } = (await app.savedSettings()).games.valorant
-    expect(autoClip).toMatchObject({ minKills: 5, deaths: true, secondsBefore: 8 })
+    await expect.poll(() => field('Kills in a row').inputValue()).toBe('5')
+    await expect
+      .poll(async () => (await app.savedSettings()).games.valorant.autoClip)
+      .toMatchObject({ minKills: 5, deaths: true, secondsBefore: 8 })
 
     await app.close()
     await app.open()
@@ -54,10 +54,9 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
     await hotkey.click()
     await page.keyboard.press('Control+Shift+K')
     await expect.poll(() => hotkey.textContent()).toBe('Ctrl+Shift+K')
-    const isRegistered = await app.evaluate(({ globalShortcut }) =>
-      globalShortcut.isRegistered('Ctrl+Shift+K'),
-    )
-    expect(isRegistered).toBe(true)
+    const isRegistered = () =>
+      app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('Ctrl+Shift+K'))
+    await expect.poll(isRegistered).toBe(true)
 
     // A letter on its own is needed for chatting.
     await hotkey.click()
@@ -68,7 +67,7 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
     await hotkey.click()
     await page.keyboard.press('Backspace')
     await expect.poll(() => hotkey.textContent()).toBe('None')
-    expect((await app.savedSettings()).clipHotkey).toBe('')
+    await expect.poll(async () => (await app.savedSettings()).clipHotkey).toBe('')
   })
 
   it('moves to another folder and back without losing anything', async () => {

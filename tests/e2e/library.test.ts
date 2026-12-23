@@ -124,8 +124,8 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     await cap.press('Enter')
     await page.getByRole('heading', { name: 'Delete 2 videos?' }).waitFor()
     await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect.poll(() => cap.inputValue()).toBe('50')
     expect(await clipNames()).toHaveLength(4)
-    expect(await cap.inputValue()).toBe('50')
 
     await cap.fill('1')
     await cap.press('Enter')

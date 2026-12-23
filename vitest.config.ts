@@ -13,6 +13,9 @@ export default defineConfig({
         test: {
           name: 'e2e',
           include: ['tests/e2e/*.test.ts'],
+          // Two apps on one screen get in each other's way. When one closes, the mouse
+          // pointer is suddenly above the other, which ends whatever is being dragged.
+          fileParallelism: false,
           testTimeout: 60_000,
           hookTimeout: 60_000,
         },

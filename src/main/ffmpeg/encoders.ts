@@ -26,6 +26,15 @@ const HARDWARE_ENCODERS: Encoder[] = [
 /** Works everywhere, but takes a good part of the processor away from the game. */
 export const SOFTWARE_ENCODER: Encoder = { codec: 'libx264', input: 'nv12' }
 
+/** Names that a player may know. */
+export const ENCODER_NAMES: Record<Encoder['codec'], string> = {
+  h264_nvenc: 'NVIDIA NVENC',
+  h264_amf: 'AMD AMF',
+  h264_qsv: 'Intel Quick Sync',
+  h264_mf: 'Windows Media Foundation',
+  libx264: 'x264',
+}
+
 /** Filters that turn a captured frame on the graphics card into what the encoder takes. */
 export const ENCODER_FILTERS: Record<Encoder['input'], string[]> = {
   gpu: [],

@@ -9,7 +9,7 @@ export default defineConfig({
   preload: {
     build: {
       rollupOptions: {
-        input: { ui: resolve('src/preload/ui.ts'), audio: resolve('src/preload/audio.ts') },
+        input: { ui: resolve('src/preload/ui.ts'), sound: resolve('src/preload/sound.ts') },
         // Sandboxed preload scripts have to be CommonJS.
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },
@@ -21,7 +21,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve('src/renderer/index.html'),
-          audio: resolve('src/renderer/audio.html'),
+          sound: resolve('src/renderer/sound.html'),
         },
       },
     },

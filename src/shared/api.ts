@@ -1,0 +1,87 @@
+import type { Segment, Video } from './library.ts'
+import type { Settings } from './settings.ts'
+import type { RecorderStatus } from './status.ts'
+
+/** Everything the window shows. It is sent again whenever something changes. */
+export interface AppState {
+  version: string
+  settings: Settings
+  /** Finished videos, newest first. */
+  videos: Video[]
+  recorder: RecorderStatus
+  /** Set when the folder with the videos can't be opened. */
+  libraryProblem?: string
+  /** Another program already uses the clip hotkey. */
+  isHotkeyTaken: boolean
+  /** Left out until the app has found out what this computer can do. */
+  encoder?: { name: string; isHardware: boolean }
+}
+
+/** What the window can ask the app to do. */
+export interface Api {
+  getState(): AppState
+  updateSettings(changes: Partial<Settings>): void
+  /** Lets the player pick another folder for the videos. */
+  chooseFolder(): void
+  openFolder(): void
+  openLog(): void
+
+  updateVideo(id: string, changes: VideoChanges): void
+  /** Moves the file to the Recycle Bin. */
+  deleteVideo(id: string): void
+  /** Shows the file in Explorer. */
+  revealVideo(id: string): void
+
+  /** Makes a new clip from parts of a video, and returns its ID. */
+  saveClip(request: ClipRequest): string
+  cancelSave(): void
+
+  clipNow(): void
+  stopRecording(): void
+  resumeRecording(): void
+}
+
+export interface VideoChanges {
+  title?: string
+  starred?: boolean
+}
+
+export interface ClipRequest {
+  videoId: string
+  title: string
+  parts: Segment[]
+}
+
+/** What the app tells the window without being asked. */
+export interface Messages {
+  state: AppState
+  /** From 0 to 1, while a clip is being saved. */
+  saveProgress: number
+}
+
+/** The connection between the two, available in the window as `window.litepulse`. */
+export interface Bridge {
+  call<Name extends keyof Api>(
+    name: Name,
+    ...args: Parameters<Api[Name]>
+  ): Promise<Awaited<ReturnType<Api[Name]>>>
+  /** Returns a function to stop listening. */
+  on<Name extends keyof Messages>(
+    name: Name,
+    listener: (message: Messages[Name]) => void,
+  ): () => void
+}
+
+/** What the hidden sound window can do, as `window.soundBridge`. */
+export interface SoundBridge {
+  /** Hands over stereo 16-bit sound at 48 kHz. */
+  send(pcm: ArrayBuffer): void
+  reportProblem(message: string, details: string): void
+}
+
+/** The other side of `Bridge`: every call can take a while. */
+export type ApiHandlers = {
+  [Name in keyof Api]: (
+    ...args: Parameters<Api[Name]>
+  ) => ReturnType<Api[Name]> | Promise<ReturnType<Api[Name]>>
+}

@@ -1,0 +1,284 @@
+import { join } from 'node:path'
+import {
+  app,
+  type BrowserWindow,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Notification,
+  shell,
+} from 'electron'
+import icon from '../../resources/icon.png?asset'
+import type { ApiHandlers, AppState, Messages } from '../shared/api.ts'
+import { GAMES } from '../shared/games.ts'
+import type { Settings } from '../shared/settings.ts'
+import { storageRules } from '../shared/storage.ts'
+import { ENCODER_NAMES, type Encoder, findEncoder, SOFTWARE_ENCODER } from './ffmpeg/encoders.ts'
+import { Ffmpeg } from './ffmpeg/ffmpeg.ts'
+import { ffmpegPath } from './ffmpeg/path.ts'
+import { Library } from './library/library.ts'
+import { saveClip } from './library/saveClip.ts'
+import { LOG_FILE, log } from './log.ts'
+import { serveMedia } from './media.ts'
+import { openMainWindow } from './pages.ts'
+import { chooseSource } from './recording/chooseSource.ts'
+import type { RecordingResult } from './recording/liveRecording.ts'
+import { RecordingService } from './recording/recordingService.ts'
+import type { FindGame } from './recording/runningGame.ts'
+import { createSoundSource } from './recording/soundCapture.ts'
+import { SettingsStore } from './settingsStore.ts'
+import { createTestGame } from './testGame.ts'
+import { TrayIcon } from './tray.ts'
+
+/** Ties the parts of the app together. */
+export class LitePulse {
+  private readonly settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'), {
+    libraryFolder: join(app.getPath('videos'), 'LitePulse'),
+  })
+  private readonly ffmpeg = new Ffmpeg(ffmpegPath())
+  private readonly service: RecordingService
+  private readonly tray: TrayIcon
+  private readonly encoderSearch: Promise<Encoder>
+  private encoder: Encoder | undefined
+  private library!: Library
+  /** Resolves when the library can be used. */
+  private opening!: Promise<void>
+  private libraryProblem: string | undefined
+  private window: BrowserWindow | undefined
+  private notification: Notification | undefined
+  private isHotkeyTaken = false
+  private isPublishing = false
+  private savingClip: AbortController | undefined
+
+  constructor(findGame: FindGame) {
+    const { LITEPULSE_TEST_GAME } = process.env
+    const testGame = !app.isPackaged && LITEPULSE_TEST_GAME && createTestGame(LITEPULSE_TEST_GAME)
+
+    this.encoderSearch = findEncoder(this.ffmpeg).then((encoder) => {
+      this.encoder = encoder
+      log(`Encoder: ${encoder.codec} (${encoder.input})`)
+      this.publish()
+      return encoder
+    })
+    this.service = new RecordingService({
+      findGame,
+      chooseSource,
+      ...testGame,
+      settings: () => this.settings.get(),
+      tools: () => this.recordingTools(),
+      onStatus: () => this.publish(),
+      onFinished: (result) => this.announce(result),
+      onProblem: (message, details) => this.warn(message, details),
+    })
+    this.tray = new TrayIcon({
+      open: () => this.openWindow(),
+      clip: () => this.clipNow(),
+      stop: () => this.service.stopRecording(),
+      resume: () => this.service.resumeRecording(),
+      quit: () => app.quit(),
+    })
+  }
+
+  start(): void {
+    this.openLibrary()
+    serveMedia(() => this.library)
+    this.handleCalls()
+    this.applySettings()
+    this.service.start()
+    this.publish()
+  }
+
+  shutDown(): Promise<void> {
+    globalShortcut.unregisterAll()
+    return this.service.shutDown()
+  }
+
+  openWindow(): void {
+    if (this.window) {
+      if (this.window.isMinimized()) this.window.restore()
+      this.window.focus()
+      return
+    }
+    this.window = openMainWindow(icon)
+    // A closed window uses no memory, which matters while a game is running.
+    this.window.on('closed', () => {
+      this.window = undefined
+    })
+  }
+
+  private get state(): AppState {
+    const { encoder, isHotkeyTaken, libraryProblem } = this
+    return {
+      version: app.getVersion(),
+      settings: this.settings.get(),
+      videos: this.library.list().filter((video) => !video.unfinished),
+      recorder: this.service.status,
+      libraryProblem,
+      isHotkeyTaken,
+      encoder: encoder && {
+        name: ENCODER_NAMES[encoder.codec],
+        isHardware: encoder !== SOFTWARE_ENCODER,
+      },
+    }
+  }
+
+  /** Shows the latest state. Changes that follow each other quickly are sent together. */
+  private publish(): void {
+    if (this.isPublishing) return
+    this.isPublishing = true
+    setTimeout(() => {
+      this.isPublishing = false
+      this.tray.update(this.service.status)
+      this.send('state', this.state)
+    }, 50)
+  }
+
+  private send<Name extends keyof Messages>(name: Name, message: Messages[Name]): void {
+    this.window?.webContents.send(name, message)
+  }
+
+  private openLibrary(): void {
+    const library = new Library({
+      folder: this.settings.get().libraryFolder,
+      ffmpeg: this.ffmpeg,
+      rules: () => storageRules(this.settings.get()),
+      onChange: () => this.publish(),
+    })
+    this.library = library
+    this.opening = library.load()
+    this.opening.then(
+      () => {
+        this.libraryProblem = undefined
+        library.mend().catch((error) => log('Mending the library failed.', error))
+      },
+      (error) => {
+        this.libraryProblem = `LitePulse can't open the folder ${library.folder}.`
+        log(this.libraryProblem, error)
+        this.publish()
+      },
+    )
+  }
+
+  private async recordingTools() {
+    // A drive that was missing before may be back.
+    if (this.libraryProblem) this.openLibrary()
+    await this.opening
+    const settings = this.settings.get()
+    return {
+      ffmpeg: this.ffmpeg,
+      encoder: await this.encoderSearch,
+      library: this.library,
+      sound: createSoundSource(settings, (message, details) => this.warn(message, details)),
+    }
+  }
+
+  private applySettings(): void {
+    const { clipHotkey, startWithWindows } = this.settings.get()
+    globalShortcut.unregisterAll()
+    try {
+      const register = () => globalShortcut.register(clipHotkey, () => this.clipNow())
+      this.isHotkeyTaken = clipHotkey !== '' && !register()
+    } catch {
+      this.isHotkeyTaken = true
+    }
+    if (app.isPackaged) {
+      app.setLoginItemSettings({ openAtLogin: startWithWindows, args: ['--hidden'] })
+    }
+  }
+
+  private clipNow(): void {
+    if (this.service.clipNow() && this.settings.get().playSounds) shell.beep()
+  }
+
+  private handleCalls(): void {
+    const handlers = this.apiHandlers()
+    ipcMain.handle('call', (event, name: string, ...args: unknown[]) => {
+      if (event.sender !== this.window?.webContents || !Object.hasOwn(handlers, name)) {
+        throw new Error(`Unknown call: ${name}`)
+      }
+      const handler = handlers[name as keyof ApiHandlers] as (...args: unknown[]) => unknown
+      return handler(...args)
+    })
+  }
+
+  private apiHandlers(): ApiHandlers {
+    return {
+      getState: () => this.state,
+      updateSettings: (changes) => this.updateSettings(changes),
+      chooseFolder: () => this.chooseFolder(),
+      openFolder: async () => void (await shell.openPath(this.library.folder)),
+      openLog: () => shell.showItemInFolder(LOG_FILE),
+
+      updateVideo: (id, { title, starred }) =>
+        this.library.update(id, {
+          ...(title?.trim() && { title: title.trim() }),
+          ...(starred !== undefined && { starred }),
+        }),
+      deleteVideo: (id) => this.library.remove(id, (path) => shell.trashItem(path)),
+      revealVideo: (id) => {
+        const video = this.library.get(id)
+        if (video) shell.showItemInFolder(this.library.pathOf(video))
+      },
+
+      saveClip: async (request) => {
+        this.savingClip = new AbortController()
+        const clip = await saveClip(request, {
+          ffmpeg: this.ffmpeg,
+          encoder: await this.encoderSearch,
+          library: this.library,
+          settings: this.settings.get(),
+          onProgress: (progress) => this.send('saveProgress', progress),
+          signal: this.savingClip.signal,
+        })
+        return clip.id
+      },
+      cancelSave: () => this.savingClip?.abort(),
+
+      clipNow: () => this.clipNow(),
+      stopRecording: () => this.service.stopRecording(),
+      resumeRecording: () => this.service.resumeRecording(),
+    }
+  }
+
+  private async updateSettings(changes: Partial<Settings>): Promise<void> {
+    const { state } = this.service.status
+    if ('libraryFolder' in changes && state !== 'waiting' && state !== 'stopped') {
+      throw new Error('The folder can be changed once the recording is over.')
+    }
+    await this.settings.update(changes)
+    if ('libraryFolder' in changes) this.openLibrary()
+    this.applySettings()
+    this.publish()
+    await this.library.enforceCap()
+  }
+
+  private async chooseFolder(): Promise<void> {
+    if (!this.window) return
+    const { filePaths } = await dialog.showOpenDialog(this.window, {
+      title: 'Choose where LitePulse keeps its videos',
+      defaultPath: this.library.folder,
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (filePaths[0]) await this.updateSettings({ libraryFolder: filePaths[0] })
+  }
+
+  private announce({ game, duration, clips, isKept }: RecordingResult): void {
+    const minutes = Math.max(1, Math.round(duration / 60))
+    log(`Recorded ${GAMES[game].name}: ${Math.round(duration)} s, ${clips} clips, kept: ${isKept}`)
+    if (clips === 0 && !isKept) return
+    const count = clips === 1 ? '1 clip' : `${clips} clips`
+    this.notify(`${GAMES[game].name}: ${count}`, `From ${minutes} min of play. Click to watch.`)
+  }
+
+  private warn(message: string, details?: unknown): void {
+    log(message, details)
+    this.notify('LitePulse', message)
+  }
+
+  private notify(title: string, body: string): void {
+    // Kept in a field, because the click is lost once the notification is garbage collected.
+    this.notification = new Notification({ title, body, silent: true })
+    this.notification.on('click', () => this.openWindow())
+    this.notification.show()
+  }
+}

@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
-import { planCleanup } from '../src/main/library/cleanup.ts'
 import { Library } from '../src/main/library/library.ts'
 import type { Video } from '../src/shared/library.ts'
+import { planCleanup, type StorageRules, totalSize } from '../src/shared/storage.ts'
 
 const video = (id: string, changes: Partial<Video> = {}): Video => ({
   id,
@@ -14,7 +14,7 @@ const video = (id: string, changes: Partial<Video> = {}): Video => ({
   file: `Clips/${id}.mp4`,
   title: id,
   game: 'valorant',
-  recordedAt: Number(id),
+  createdAt: Number(id),
   duration: 10,
   size: 10,
   starred: false,
@@ -57,15 +57,16 @@ describe('planCleanup', () => {
 describe('Library', () => {
   let folder: string
   // These tests use files that aren't videos, so there is no need for the real FFmpeg.
-  const open = async () => {
-    const library = new Library(folder, new Ffmpeg('no-ffmpeg-here'))
+  const open = async (rules: StorageRules = { cap: 1e9, recordingsFirst: false }) => {
+    const ffmpeg = new Ffmpeg('no-ffmpeg-here')
+    const library = new Library({ folder, ffmpeg, rules: () => rules })
     await library.load()
     return library
   }
-  const addClip = async (library: Library, recordedAt: number, bytes = 100) => {
-    const file = library.newFile('clip', `Clip ${recordedAt}`)
+  const addClip = async (library: Library, createdAt: number, bytes = 100) => {
+    const file = library.newFile('clip', `Clip ${createdAt}`)
     await writeFile(join(folder, file), Buffer.alloc(bytes))
-    const details = { kind: 'clip', file, title: 'Kill', game: 'valorant', recordedAt } as const
+    const details = { kind: 'clip', file, title: 'Kill', game: 'valorant', createdAt } as const
     return library.add({ ...details, duration: 5, events: [{ kind: 'kill', time: 2 }] })
   }
 
@@ -81,7 +82,7 @@ describe('Library', () => {
 
     const again = await open()
     expect(again.list()).toEqual([{ ...clip, starred: true, title: 'Ace' }])
-    expect(again.totalSize()).toBe(100)
+    expect(totalSize(again.list())).toBe(100)
   })
 
   it('forgets videos whose file is gone, and clears up unfinished files', async () => {
@@ -98,15 +99,11 @@ describe('Library', () => {
   })
 
   it('deletes the oldest unstarred clips to stay under the cap', async () => {
-    const library = await open()
-    const [first, second, third] = [
-      await addClip(library, 1000),
-      await addClip(library, 2000),
-      await addClip(library, 3000),
-    ]
+    const library = await open({ cap: 250, recordingsFirst: false })
+    const first = await addClip(library, 1000)
     await library.update(first.id, { starred: true })
-    const deleted = await library.enforceCap({ cap: 250, recordingsFirst: false })
-    expect(deleted.map((v) => v.id)).toEqual([second.id])
+    const second = await addClip(library, 2000)
+    const third = await addClip(library, 3000)
     expect(library.list().map((v) => v.id)).toEqual([third.id, first.id])
     expect(existsSync(library.pathOf(second))).toBe(false)
   })
@@ -123,6 +120,7 @@ describe('Library', () => {
     const library = await open()
     await addClip(library, 1000)
     expect(library.newFile('clip', 'Clip 1000')).toBe('Clips/Clip 1000 (2).mp4')
+    expect(library.newFile('clip', 'Clip 1000')).toBe('Clips/Clip 1000 (3).mp4')
     expect(library.newFile('recording', 'a: <b>?')).toBe('Recordings/a- -b--.mp4')
   })
 })

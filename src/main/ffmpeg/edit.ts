@@ -1,5 +1,5 @@
 import type { Segment } from '../../shared/library.ts'
-import type { Settings } from '../../shared/settings.ts'
+import { AUDIO_BITRATE, type VideoFormat } from '../../shared/quality.ts'
 import { writeSafely } from '../files.ts'
 import { type Encoder, encoderArgs } from './encoders.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
@@ -23,7 +23,7 @@ export interface JoinOptions {
   parts: Segment[]
   hasAudio: boolean
   encoder: Encoder
-  format: { width: number; height: number; fps: number; quality: Settings['quality'] }
+  format: VideoFormat
   target: string
   onProgress?: (seconds: number) => void
   signal?: AbortSignal
@@ -46,7 +46,7 @@ export function joinParts(ffmpeg: Ffmpeg, options: JoinOptions) {
         ...inputs,
         ...['-filter_complex', `${concat};[joined]format=nv12[video]`, '-map', '[video]'],
         ...encoderArgs(encoder, format),
-        ...(hasAudio ? ['-map', '[sound]', '-c:a', 'aac', '-b:a', '160k'] : []),
+        ...(hasAudio ? ['-map', '[sound]', '-c:a', 'aac', '-b:a', `${AUDIO_BITRATE}k`] : []),
         ...['-fps_mode', 'vfr', '-movflags', '+faststart', file],
       ],
       { onProgress, signal },

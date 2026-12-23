@@ -1,0 +1,222 @@
+import { statfs } from 'node:fs/promises'
+import type { GameId } from '../../shared/games.ts'
+import type { Settings } from '../../shared/settings.ts'
+import type { RecorderStatus } from '../../shared/status.ts'
+import { GIGABYTE } from '../../shared/storage.ts'
+import type { CaptureSource } from '../ffmpeg/capture.ts'
+import { SOFTWARE_ENCODER } from '../ffmpeg/encoders.ts'
+import { LiveRecording, type RecordingResult, type RecordingTools } from './liveRecording.ts'
+import type { FindGame, GameWindow, RunningGame } from './runningGame.ts'
+
+export interface ServiceOptions {
+  findGame: FindGame
+  /** Picks what to record, given how often recording this game has failed already. */
+  chooseSource: (window: GameWindow, settings: Settings, failures: number) => CaptureSource
+  settings: () => Settings
+  /** Waits until the encoder is known and the library is open. */
+  tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'encoder' | 'library' | 'sound'>>
+  onStatus: () => void
+  /** Called when a game has ended and all its clips are ready. */
+  onFinished: (result: RecordingResult) => void
+  /** Called for anything that the player should know about. */
+  onProblem: (message: string, error?: unknown) => void
+}
+
+const LOOK_INTERVAL = 2000
+const STORAGE_INTERVAL = 10_000
+/** A recording needs this much space on the disk to start, and stops at half of it. */
+const FREE_SPACE = 2 * GIGABYTE
+/** A recording that ends by itself this soon counts as a failure. In milliseconds. */
+const EARLY_END = 10_000
+
+/** What the service remembers about a game for as long as it is open. */
+interface Launch {
+  processId?: number
+  game?: GameId
+  /** The player stopped the recording, so the game is left alone until its next launch. */
+  isStopped: boolean
+  failures: number
+  retryAt: number
+}
+
+/** Watches for games and records them from start to end. */
+export class RecordingService {
+  private readonly options: ServiceOptions
+  private timer: NodeJS.Timeout | undefined
+  private looking: Promise<void> | undefined
+  private launch: Launch = newLaunch()
+  private isStarting = false
+  private current: { recording: LiveRecording; window: GameWindow; misses: number } | undefined
+  private readonly saving = new Set<Promise<void>>()
+  private storageCheckAt = 0
+  private problem: string | undefined
+
+  constructor(options: ServiceOptions) {
+    this.options = options
+  }
+
+  start(): void {
+    this.timer = setInterval(() => this.look(), LOOK_INTERVAL)
+    this.look()
+  }
+
+  /** Stops watching, and waits until everything is safely in the library. */
+  async shutDown(): Promise<void> {
+    clearInterval(this.timer)
+    await this.looking
+    this.finish()
+    await Promise.all(this.saving)
+  }
+
+  stopRecording(): void {
+    this.launch.isStopped = true
+    this.finish()
+  }
+
+  resumeRecording(): void {
+    this.launch = { ...this.launch, isStopped: false, failures: 0, retryAt: 0 }
+    this.look()
+  }
+
+  /** Makes a clip of the last seconds, and tells whether there was anything to clip. */
+  clipNow(): boolean {
+    this.current?.recording.clipLastSeconds(this.options.settings().clipHotkeySeconds)
+    return this.current !== undefined
+  }
+
+  get status(): RecorderStatus {
+    const { problem, current, launch } = this
+    if (current) {
+      const { game, startedAt, events, clipCount } = current.recording
+      const count = (kind: string) => events.filter((event) => event.kind === kind).length
+      const counts = { kills: count('kill'), deaths: count('death'), clips: clipCount }
+      return { state: 'recording', game, since: startedAt, ...counts, problem }
+    }
+    if (launch.game && this.isStarting) return { state: 'starting', game: launch.game, problem }
+    if (launch.game && launch.isStopped) return { state: 'stopped', game: launch.game, problem }
+    return { state: this.saving.size > 0 ? 'saving' : 'waiting', problem }
+  }
+
+  private look(): void {
+    this.looking ??= this.followGame()
+      .catch((error) => this.warn('LitePulse ran into a problem while looking for games.', error))
+      .finally(() => {
+        this.looking = undefined
+      })
+  }
+
+  private async followGame(): Promise<void> {
+    const running = this.options.findGame()
+    if (running?.processId !== this.launch.processId) {
+      this.launch = newLaunch(running)
+      if (running) this.problem = undefined
+      this.options.onStatus()
+    }
+    if (this.current && this.hasEnded(this.current, running)) this.finish()
+    if (this.current && Date.now() >= this.storageCheckAt) await this.checkStorage()
+    if (!this.current && running?.window && !running.window.isMinimized) {
+      await this.record(running.game, running.window)
+    }
+  }
+
+  /** Whether the recorded window is gone. While a game changes its mode, it can be hidden briefly. */
+  private hasEnded(current: { window: GameWindow; misses: number }, running?: RunningGame) {
+    const isThere = running?.window?.handle === current.window.handle
+    current.misses = isThere ? 0 : current.misses + 1
+    return !running || current.misses >= 2
+  }
+
+  private async record(game: GameId, window: GameWindow): Promise<void> {
+    const { settings, chooseSource, tools, onProblem, onStatus } = this.options
+    const { launch } = this
+    if (launch.isStopped || Date.now() < launch.retryAt || !settings().games[game].record) return
+
+    this.isStarting = true
+    onStatus()
+    try {
+      const { encoder, ...rest } = await tools()
+      if ((await freeSpace(rest.library.folder)) < FREE_SPACE) {
+        launch.retryAt = Date.now() + 60_000
+        this.warn('LitePulse needs at least 2 GB of free disk space to record.')
+        return
+      }
+      const recording = await LiveRecording.start(
+        game,
+        chooseSource(window, settings(), launch.failures),
+        {
+          ...rest,
+          // By the third attempt the graphics card may be to blame.
+          encoder: launch.failures < 2 ? encoder : SOFTWARE_ENCODER,
+          settings,
+          onChange: onStatus,
+          onProblem,
+        },
+      )
+      this.current = { recording, window, misses: 0 }
+      this.problem = undefined
+      recording.ended.then(({ log }) => {
+        if (this.current?.recording !== recording) return
+        this.finish()
+        if (Date.now() - recording.startedAt < EARLY_END) this.countFailure(launch, log)
+      })
+      if (launch.isStopped) this.finish()
+    } catch (error) {
+      this.countFailure(launch, error)
+    } finally {
+      this.isStarting = false
+      onStatus()
+    }
+  }
+
+  private countFailure(launch: Launch, reason: unknown): void {
+    launch.failures++
+    launch.retryAt = Date.now() + Math.min(60_000, 3000 * launch.failures)
+    // Once can happen, for example when the game has just closed its window.
+    if (launch.failures > 1) this.warn("LitePulse couldn't record your game.", reason)
+  }
+
+  /** Lets the recording complete in the background, so that a new one can start right away. */
+  private finish(): void {
+    const recording = this.current?.recording
+    if (!recording) return
+    this.current = undefined
+    const saving = recording
+      .finish()
+      .then(this.options.onFinished)
+      .catch((error) => this.warn("LitePulse couldn't save the last recording.", error))
+      .finally(() => {
+        this.saving.delete(saving)
+        this.options.onStatus()
+      })
+    this.saving.add(saving)
+    this.options.onStatus()
+  }
+
+  /** Makes room while the recording grows, and stops it before the disk is full. */
+  private async checkStorage(): Promise<void> {
+    this.storageCheckAt = Date.now() + STORAGE_INTERVAL
+    const { library } = await this.options.tools()
+    if (this.current) await library.measure(this.current.recording.videoId)
+    if ((await freeSpace(library.folder)) >= FREE_SPACE / 2) return
+    this.stopRecording()
+    this.warn('Recording stopped because the disk was almost full.')
+  }
+
+  /** Shows a problem until it is solved or a game is launched. */
+  private warn(message: string, error?: unknown): void {
+    if (this.problem === message) return
+    this.problem = message
+    this.options.onProblem(message, error)
+    this.options.onStatus()
+  }
+}
+
+function newLaunch(running?: RunningGame): Launch {
+  const { processId, game } = running ?? {}
+  return { processId, game, isStopped: false, failures: 0, retryAt: 0 }
+}
+
+async function freeSpace(folder: string): Promise<number> {
+  const { bavail, bsize } = await statfs(folder)
+  return bavail * bsize
+}

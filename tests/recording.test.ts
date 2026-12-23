@@ -1,19 +1,17 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { CaptureSource } from '../src/main/ffmpeg/capture.ts'
 import { copyPart, joinParts } from '../src/main/ffmpeg/edit.ts'
-import type { Encoder } from '../src/main/ffmpeg/encoders.ts'
+import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
 import { Library } from '../src/main/library/library.ts'
 import { LiveRecording, type RecordingTools } from '../src/main/recording/liveRecording.ts'
 import type { SoundSource } from '../src/main/recording/recorder.ts'
 import { type Settings, settingsSchema } from '../src/shared/settings.ts'
 import { FFMPEG, hasFfmpeg, makeMatch } from './support/ffmpeg.ts'
-
-const SOFTWARE: Encoder = { codec: 'libx264', input: 'nv12' }
 
 /** A quiet hum, delivered the way the sound capture does it. */
 const hum: SoundSource = (onSound) => {
@@ -43,14 +41,15 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
   afterAll(() => rm(folder, { recursive: true, force: true }))
 
   async function tools(name: string, changes: (settings: Settings) => void) {
-    const library = new Library(join(folder, name), ffmpeg)
+    const rules = () => ({ cap: 1e12, recordingsFirst: false })
+    const library = new Library({ folder: join(folder, name), ffmpeg, rules })
     await library.load()
     const settings = settingsSchema.parse({ quality: 'small' })
     changes(settings)
     const problems: unknown[] = []
     const all: RecordingTools = {
       ffmpeg,
-      encoder: SOFTWARE,
+      encoder: SOFTWARE_ENCODER,
       library,
       settings: () => settings,
       sound: hum,
@@ -131,6 +130,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     const source: CaptureSource = { method: 'input', args, capture: { width: 640, height: 360 } }
     await expect(LiveRecording.start('valorant', source, all)).rejects.toThrow('missing.mp4')
     expect(all.library.list()).toEqual([])
+    expect(await readdir(join(folder, 'broken', 'Recordings'))).toEqual([])
   })
 
   it.concurrent('copies and joins parts of a video', async () => {
@@ -148,7 +148,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
         { start: 20, end: 21.5 },
       ],
       hasAudio: false,
-      encoder: SOFTWARE,
+      encoder: SOFTWARE_ENCODER,
       format: { width: 1920, height: 1080, fps: 60, quality: 'small' },
       target: joined,
       onProgress: (time) => seconds.push(time),

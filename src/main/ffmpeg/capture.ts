@@ -1,3 +1,4 @@
+import { AUDIO_BITRATE } from '../../shared/quality.ts'
 import type { Settings } from '../../shared/settings.ts'
 import { ENCODER_FILTERS, type Encoder, encoderArgs } from './encoders.ts'
 
@@ -9,7 +10,7 @@ export interface Size {
 /** Where the picture comes from. */
 export type CaptureSource =
   /** One window, even when others cover it. Needs Windows 11 to work without a yellow border. */
-  | { method: 'window'; handle: number | bigint; capture: Size }
+  | { method: 'window'; handle: number; capture: Size }
   /** Everything on one screen. */
   | { method: 'screen'; output: number; screen: Size; capture: Size }
   /** Any FFmpeg input, for trying the app without a game. */
@@ -96,7 +97,7 @@ export function captureArgs(options: CaptureOptions): string[] {
  * sound pretends to be a second ahead until it has passed FFmpeg's scheduler.
  */
 const AUDIO_ARGS = [
-  ...['-c:a', 'aac', '-b:a', '160k'],
+  ...['-c:a', 'aac', '-b:a', `${AUDIO_BITRATE}k`],
   ...['-af', 'asetpts=PTS+1/TB', '-bsf:a', 'setts=ts=TS-1/TB'],
 ]
 

@@ -15,8 +15,11 @@ export const videoSchema = z.object({
   file: z.string(),
   title: z.string(),
   game: z.enum(GAME_IDS),
-  /** When the first frame was recorded, in milliseconds since 1970. */
-  recordedAt: z.number(),
+  /**
+   * When the first frame was recorded, or an edited clip was saved. In milliseconds
+   * since 1970.
+   */
+  createdAt: z.number(),
   /** Seconds. */
   duration: z.number(),
   /** Bytes. */

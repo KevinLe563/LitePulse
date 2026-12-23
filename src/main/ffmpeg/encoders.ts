@@ -1,4 +1,4 @@
-import type { Settings } from '../../shared/settings.ts'
+import { type VideoFormat, videoBitrate } from '../../shared/quality.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
 
 export interface Encoder {
@@ -14,15 +14,17 @@ export interface Encoder {
  * Best first. A laptop often has two graphics cards, and the one that shows the
  * picture is not always the one that can encode it, hence the copies in memory.
  */
-const ENCODERS: Encoder[] = [
+const HARDWARE_ENCODERS: Encoder[] = [
   { codec: 'h264_nvenc', input: 'gpu' },
   { codec: 'h264_amf', input: 'gpu' },
   { codec: 'h264_nvenc', input: 'memory' },
   { codec: 'h264_qsv', input: 'nv12' },
   { codec: 'h264_amf', input: 'memory' },
   { codec: 'h264_mf', input: 'nv12' },
-  { codec: 'libx264', input: 'nv12' },
 ]
+
+/** Works everywhere, but takes a good part of the processor away from the game. */
+export const SOFTWARE_ENCODER: Encoder = { codec: 'libx264', input: 'nv12' }
 
 /** Filters that turn a captured frame on the graphics card into what the encoder takes. */
 export const ENCODER_FILTERS: Record<Encoder['input'], string[]> = {
@@ -33,7 +35,7 @@ export const ENCODER_FILTERS: Record<Encoder['input'], string[]> = {
 
 /** Finds the first encoder that works on this computer, by encoding a few blank frames. */
 export async function findEncoder(ffmpeg: Ffmpeg): Promise<Encoder> {
-  for (const encoder of ENCODERS) {
+  for (const encoder of HARDWARE_ENCODERS) {
     const filters = [
       'color=black:size=1280x720:rate=30',
       'format=bgra',
@@ -54,23 +56,7 @@ export async function findEncoder(ffmpeg: Ffmpeg): Promise<Encoder> {
       )
     if (works) return encoder
   }
-  throw new Error('No video encoder works on this computer.')
-}
-
-interface VideoFormat {
-  width: number
-  height: number
-  fps: number
-  quality: Settings['quality']
-}
-
-/** Megabits per second for 1080p at 60 frames per second. */
-const BITRATES: Record<Settings['quality'], number> = { small: 6, balanced: 12, high: 20 }
-
-/** In kilobits per second. A small picture needs relatively more than a big one. */
-export function videoBitrate({ width, height, fps, quality }: VideoFormat): number {
-  const pixels = (width * height) / (1920 * 1080)
-  return Math.round(BITRATES[quality] * 1000 * pixels ** 0.75 * (fps / 60) ** 0.5)
+  return SOFTWARE_ENCODER
 }
 
 export function encoderArgs({ codec }: Encoder, format: VideoFormat): string[] {

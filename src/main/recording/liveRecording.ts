@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describeEvents, eventsBetween, type GameEvent } from '../../shared/events.ts'
 import { GAMES, type GameId } from '../../shared/games.ts'
@@ -24,6 +25,15 @@ export interface RecordingTools {
   onProblem: (message: string, error: unknown) => void
 }
 
+export interface RecordingResult {
+  game: GameId
+  /** Seconds. */
+  duration: number
+  clips: number
+  /** Whether the full recording went into the library, and not only its clips. */
+  isKept: boolean
+}
+
 /** A shorter recording in which nothing happened is not worth keeping. */
 const MIN_LENGTH = 20
 
@@ -41,7 +51,8 @@ export class LiveRecording {
   private requested: Segment[] = []
   /** Clips are cut one at a time, to leave the disk to the game. */
   private cutting: Promise<void> = Promise.resolve()
-  private finishing: Promise<void> | undefined
+  private hasLostClips = false
+  private finishing: Promise<RecordingResult> | undefined
   private recorder!: Recorder
   private video!: Video
 
@@ -64,8 +75,8 @@ export class LiveRecording {
   }
 
   /** When the first frame was recorded, in milliseconds since 1970. */
-  get recordedAt(): number {
-    return this.video.recordedAt
+  get startedAt(): number {
+    return this.video.createdAt
   }
 
   get videoId(): string {
@@ -80,7 +91,7 @@ export class LiveRecording {
   }
 
   /** Stops recording, makes the last clips and puts the recording in the library. */
-  finish(): Promise<void> {
+  finish(): Promise<RecordingResult> {
     this.finishing ??= this.end()
     return this.finishing
   }
@@ -90,23 +101,30 @@ export class LiveRecording {
     const { fps, quality } = settings()
     const name = GAMES[this.game].name
     const file = library.newFile('recording', `${name} ${timestamp(Date.now())}`)
+    const path = join(library.folder, file)
 
-    this.recorder = await Recorder.start({
-      ffmpegPath: ffmpeg.path,
-      capture: { source, encoder, fps, quality, file: join(library.folder, file) },
-      sound,
-      onLook: (image, time) => this.look(image, time),
-    })
-    this.video = await library.add({
-      kind: 'recording',
-      file,
-      title: name,
-      game: this.game,
-      recordedAt: Date.now() - this.recorder.time * 1000,
-      duration: 0,
-      events: [],
-      unfinished: true,
-    })
+    try {
+      this.recorder = await Recorder.start({
+        ffmpegPath: ffmpeg.path,
+        capture: { source, encoder, fps, quality, file: path },
+        sound,
+        onLook: (image, time) => this.look(image, time),
+      })
+      this.video = await library.add({
+        kind: 'recording',
+        file,
+        title: name,
+        game: this.game,
+        createdAt: Date.now() - this.recorder.time * 1000,
+        duration: 0,
+        events: this.events,
+        unfinished: true,
+      })
+    } catch (error) {
+      await this.recorder?.stop()
+      await rm(path, { force: true })
+      throw error
+    }
   }
 
   private look(image: RgbImage, time: number): void {
@@ -118,8 +136,8 @@ export class LiveRecording {
     if (events.length === 0) return
     this.events = [...this.events, ...events].sort((a, b) => a.time - b.time)
     this.planner.add(events)
-    // Saved right away, so that a crash doesn't lose them.
-    if (this.video) void this.tools.library.update(this.video.id, { events: this.events })
+    // Saved right away, so that a crash doesn't lose them. The end of the recording saves them again.
+    this.tools.library.update(this.video?.id, { events: this.events }).catch(() => {})
     this.tools.onChange()
   }
 
@@ -134,7 +152,10 @@ export class LiveRecording {
       const part = { start, end: Math.min(end, videoEnd) }
       this.cutting = this.cutting
         .then(() => this.cutClip(part))
-        .catch((error) => this.tools.onProblem("Couldn't save a clip.", error))
+        .catch((error) => {
+          this.hasLostClips = true
+          this.tools.onProblem("Couldn't save a clip.", error)
+        })
     }
   }
 
@@ -143,34 +164,32 @@ export class LiveRecording {
     const happened = this.events.filter((event) => event.kind !== 'bookmark')
     const events = eventsBetween(happened, part.start, part.end)
     const title = describeEvents(events)
-    const recordedAt = this.video.recordedAt + part.start * 1000
-    const name = `${GAMES[this.game].name} ${timestamp(recordedAt)} ${title}`
+    const createdAt = this.video.createdAt + part.start * 1000
+    const name = `${GAMES[this.game].name} ${timestamp(createdAt)} ${title}`
     const file = library.newFile('clip', name)
 
     await copyPart(ffmpeg, library.pathOf(this.video), part, join(library.folder, file))
     const duration = part.end - part.start
-    await library.add({ kind: 'clip', file, title, game: this.game, recordedAt, duration, events })
+    await library.add({ kind: 'clip', file, title, game: this.game, createdAt, duration, events })
     this.clipCount++
     onChange()
   }
 
-  private async end(): Promise<void> {
+  private async end(): Promise<RecordingResult> {
     const { ffmpeg, library, settings } = this.tools
     await this.recorder.stop()
     const { isComplete } = await this.recorder.ended
-    const info = await ffmpeg.probe(library.pathOf(this.video)).catch(() => undefined)
+    const { duration } = await ffmpeg.probe(library.pathOf(this.video))
+    this.addEvents(this.detector.flush())
+    this.cutReadyClips(Number.POSITIVE_INFINITY, duration)
+    await this.cutting
 
-    if (info) {
-      this.addEvents(this.detector.flush())
-      this.cutReadyClips(Number.POSITIVE_INFINITY, info.duration)
-      await this.cutting
-    }
-    const isWorthKeeping = info && (info.duration >= MIN_LENGTH || this.events.length > 0)
-    if (isWorthKeeping && settings().games[this.game].keepRecording) {
-      await library.finish(this.video.id, { needsRepair: !isComplete })
-    } else {
-      await library.remove(this.video.id)
-    }
+    const isWorthKeeping = duration >= MIN_LENGTH || this.events.length > 0
+    const isWanted = settings().games[this.game].keepRecording || this.hasLostClips
+    const isKept = isWorthKeeping && isWanted
+    if (isKept) await library.finish(this.video.id, { needsRepair: !isComplete })
+    else await library.remove(this.video.id)
+    return { game: this.game, duration, clips: this.clipCount, isKept }
   }
 }
 

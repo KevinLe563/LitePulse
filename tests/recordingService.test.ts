@@ -1,0 +1,159 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { CaptureSource } from '../src/main/ffmpeg/capture.ts'
+import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
+import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
+import { Library } from '../src/main/library/library.ts'
+import { chooseSource } from '../src/main/recording/chooseSource.ts'
+import type { RecordingResult } from '../src/main/recording/liveRecording.ts'
+import { RecordingService } from '../src/main/recording/recordingService.ts'
+import type { RunningGame } from '../src/main/recording/runningGame.ts'
+import { settingsSchema } from '../src/shared/settings.ts'
+import { FFMPEG, hasFfmpeg, makeMatch } from './support/ffmpeg.ts'
+
+const SIZE = { width: 1280, height: 720 }
+const game = (processId: number, handle = 1): RunningGame => ({
+  game: 'valorant',
+  processId,
+  window: { handle, isMinimized: false, size: SIZE, screen: { ...SIZE, output: 0 } },
+})
+
+describe('chooseSource', () => {
+  const window = {
+    handle: 42,
+    isMinimized: false,
+    size: { width: 1600, height: 900 },
+    screen: { width: 2560, height: 1440, output: 1 },
+  }
+  const choose = (method: 'auto' | 'window' | 'screen', build: number, failures = 0) =>
+    chooseSource(window, { captureMethod: method, maxHeight: 1080 }, failures, `10.0.${build}`)
+
+  it('records the window on Windows 11 and the screen on Windows 10', () => {
+    expect(choose('auto', 26_100)).toEqual({
+      method: 'window',
+      handle: 42,
+      capture: { width: 1600, height: 900 },
+    })
+    expect(choose('auto', 19_045)).toEqual({
+      method: 'screen',
+      output: 1,
+      screen: window.screen,
+      capture: { width: 1920, height: 1080 },
+    })
+  })
+
+  it('tries the other way after a failure, unless the player has chosen', () => {
+    expect(choose('auto', 26_100, 1).method).toBe('screen')
+    expect(choose('auto', 19_045, 1).method).toBe('window')
+    expect(choose('window', 19_045, 1).method).toBe('window')
+    expect(choose('screen', 26_100, 1).method).toBe('screen')
+  })
+})
+
+describe.skipIf(!hasFfmpeg)('RecordingService', () => {
+  const ffmpeg = new Ffmpeg(FFMPEG)
+  let folder: string
+  let match: string
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'litepulse-'))
+    match = join(folder, 'match.mp4')
+    await makeMatch(match, 40, [{ at: 2, killer: 'me', victim: 'enemy' }])
+  }, 60_000)
+  afterAll(() => rm(folder, { recursive: true, force: true }))
+
+  /** A service that watches a game which the test opens and closes. */
+  async function watch(name: string, source: () => string) {
+    const rules = () => ({ cap: 1e12, recordingsFirst: false })
+    const library = new Library({ folder: join(folder, name), ffmpeg, rules })
+    await library.load()
+    const settings = settingsSchema.parse({ quality: 'small' })
+    settings.games.valorant.autoClip.minKills = 1
+    const world = {
+      running: undefined as RunningGame | undefined,
+      results: [] as RecordingResult[],
+      problems: [] as string[],
+      starts: 0,
+    }
+    const service = new RecordingService({
+      findGame: () => world.running,
+      chooseSource: (): CaptureSource => {
+        world.starts++
+        return { method: 'input', args: ['-re', '-i', source()], capture: SIZE }
+      },
+      settings: () => settings,
+      tools: async () => ({ ffmpeg, encoder: SOFTWARE_ENCODER, library }),
+      onStatus: () => {},
+      onFinished: (result) => world.results.push(result),
+      onProblem: (message) => world.problems.push(message),
+    })
+    service.start()
+    const reach = (state: string) =>
+      vi.waitFor(() => expect(service.status.state).toBe(state), { timeout: 8000 })
+    return { ...world, world, service, library, reach }
+  }
+
+  it.concurrent('records from the launch of a game until it closes', async () => {
+    const { world, service, library, reach } = await watch('launch', () => match)
+    expect(service.status.state).toBe('waiting')
+    expect(service.clipNow()).toBe(false)
+
+    world.running = game(100)
+    await reach('recording')
+    await vi.waitFor(() => expect(service.status).toMatchObject({ kills: 1 }), { timeout: 8000 })
+    expect(service.clipNow()).toBe(true)
+
+    world.running = undefined
+    await reach('waiting')
+    expect(world.results).toMatchObject([{ game: 'valorant', clips: 2, isKept: true }])
+    // The hotkey was pressed right after the kill, so both clips show it.
+    const titles = library.list().map((video) => video.title)
+    expect(titles.sort()).toEqual(['Kill', 'Kill', 'VALORANT'])
+    expect(world.problems).toEqual([])
+    await service.shutDown()
+  })
+
+  it.concurrent('leaves a game alone once the player stops the recording', async () => {
+    const { world, service, reach } = await watch('stop', () => match)
+    world.running = game(200)
+    await reach('recording')
+    service.stopRecording()
+    await reach('stopped')
+    service.resumeRecording()
+    await reach('recording')
+
+    service.stopRecording()
+    world.running = game(201)
+    await reach('recording')
+    expect(world.starts).toBe(3)
+    await service.shutDown()
+    expect(service.status.state).not.toBe('recording')
+  })
+
+  it.concurrent('starts over when the game opens another window', async () => {
+    const { world, service, reach } = await watch('window', () => match)
+    world.running = game(300, 1)
+    await reach('recording')
+    world.running = game(300, 2)
+    await vi.waitFor(() => expect(world.starts).toBe(2), { timeout: 8000 })
+    await reach('recording')
+    await service.shutDown()
+  })
+
+  it.concurrent('keeps trying when recording fails, and tells the player once', async () => {
+    let source = 'missing.mp4'
+    const { world, service, reach } = await watch('fail', () => source)
+    world.running = game(400)
+    await vi.waitFor(() => expect(world.starts).toBe(3), { timeout: 20_000 })
+    expect(world.problems).toEqual(["LitePulse couldn't record your game."])
+    expect(service.status.problem).toBe(world.problems[0])
+
+    source = match
+    service.resumeRecording()
+    await reach('recording')
+    expect(service.status.problem).toBeUndefined()
+    await service.shutDown()
+  })
+})

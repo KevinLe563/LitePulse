@@ -3,36 +3,49 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { type Video, videoSchema } from '../../shared/library.ts'
+import { planCleanup, type StorageRules } from '../../shared/storage.ts'
 import { repair, savePicture } from '../ffmpeg/edit.ts'
 import type { Ffmpeg } from '../ffmpeg/ffmpeg.ts'
 import { TEMPORARY_NAME, writeSafely } from '../files.ts'
-import { planCleanup, type StorageRules, totalSize } from './cleanup.ts'
 
 const FOLDERS: Record<Video['kind'], string> = { recording: 'Recordings', clip: 'Clips' }
 const DETAILS_FOLDER = '.litepulse'
 
 type NewVideo = Omit<Video, 'id' | 'size' | 'starred'>
 
+export interface LibraryOptions {
+  folder: string
+  ffmpeg: Ffmpeg
+  /** How much the library may hold. */
+  rules: () => StorageRules
+  onChange?: () => void
+}
+
 /**
  * The recordings and clips, kept as ordinary files in one folder.
  *
  * What the app knows about each video, such as its star, sits next to it in a
  * hidden folder. There is no database, so the folder can be moved or copied freely.
+ * Whenever something is added, the oldest videos make room for it.
  */
 export class Library {
   readonly folder: string
   private readonly ffmpeg: Ffmpeg
+  private readonly rules: () => StorageRules
   private readonly onChange: () => void
   private readonly videos = new Map<string, Video>()
+  /** File names that have been handed out, whether or not the file exists yet. */
+  private readonly takenNames = new Set<string>()
   private saving: Promise<unknown> = Promise.resolve()
 
-  constructor(folder: string, ffmpeg: Ffmpeg, onChange: () => void = () => {}) {
+  constructor({ folder, ffmpeg, rules, onChange = () => {} }: LibraryOptions) {
     this.folder = folder
     this.ffmpeg = ffmpeg
+    this.rules = rules
     this.onChange = onChange
   }
 
-  /** Reads the folder, and mends what a crash or the player's own clean-up left behind. */
+  /** Reads the folder. */
   async load(): Promise<void> {
     for (const name of [...Object.values(FOLDERS), DETAILS_FOLDER]) {
       const folder = join(this.folder, name)
@@ -49,17 +62,25 @@ export class Library {
       else if (video) await this.forget(video.id)
     }
     this.onChange()
+  }
 
+  /**
+   * Repairs recordings that were cut short by a crash, and adds videos that were
+   * copied into the folder. This can take a while, and the library works meanwhile.
+   */
+  async mend(): Promise<void> {
+    const found = this.list()
     await this.adoptNewFiles()
-    for (const video of this.list()) {
-      if (video.unfinished) await this.finish(video.id, { needsRepair: true }).catch(() => {})
+    for (const video of found) {
+      if (video.unfinished) await this.finish(video.id, { needsRepair: true })
       else if (!existsSync(this.picturePathOf(video.id))) await this.savePicture(video)
     }
+    await this.enforceCap()
   }
 
   /** Newest first. */
   list(): Video[] {
-    return [...this.videos.values()].sort((a, b) => b.recordedAt - a.recordedAt)
+    return [...this.videos.values()].sort((a, b) => b.createdAt - a.createdAt)
   }
 
   get(id: string): Video | undefined {
@@ -79,36 +100,37 @@ export class Library {
     const safeName = name.replace(/[<>:"/\\|?*]/g, '-').slice(0, 120)
     for (let n = 1; ; n++) {
       const file = `${FOLDERS[kind]}/${safeName}${n > 1 ? ` (${n})` : ''}.mp4`
-      if (!existsSync(join(this.folder, file))) return file
+      if (this.takenNames.has(file) || existsSync(join(this.folder, file))) continue
+      this.takenNames.add(file)
+      return file
     }
   }
 
   async add(details: NewVideo): Promise<Video> {
     const video = { ...details, id: randomUUID(), size: 0, starred: false }
     video.size = await this.sizeOf(video)
-    await this.save(video)
     if (!video.unfinished) await this.savePicture(video)
-    this.onChange()
+    await this.save(video)
+    await this.enforceCap()
     return video
   }
 
   async update(id: string, changes: Partial<Omit<Video, 'id' | 'file'>>): Promise<void> {
     const video = this.videos.get(id)
-    if (!video) return
-    await this.save({ ...video, ...changes })
-    this.onChange()
+    if (video) await this.save({ ...video, ...changes })
   }
 
   /** Completes a recording: from here on it can be played, edited and deleted. */
   async finish(id: string, { needsRepair }: { needsRepair: boolean }): Promise<void> {
     const video = this.videos.get(id)
     if (!video) return
-    if (needsRepair) await repair(this.ffmpeg, this.pathOf(video))
-    const { duration } = await this.ffmpeg.probe(this.pathOf(video))
-    const finished = { ...video, duration, size: await this.sizeOf(video), unfinished: undefined }
-    await this.save(finished)
-    await this.savePicture(finished)
-    this.onChange()
+    // Without the repair a recording still plays, so this is no reason to give up on it.
+    if (needsRepair) await repair(this.ffmpeg, this.pathOf(video)).catch(() => {})
+    const info = await this.ffmpeg.probe(this.pathOf(video)).catch(() => undefined)
+    const duration = info?.duration ?? video.duration
+    await this.savePicture({ ...video, duration })
+    await this.update(id, { duration, size: await this.sizeOf(video), unfinished: undefined })
+    await this.enforceCap()
   }
 
   /**
@@ -118,7 +140,7 @@ export class Library {
   async remove(id: string, removeFile: (path: string) => Promise<void> = rm): Promise<void> {
     const video = this.videos.get(id)
     if (!video) return
-    await removeFile(this.pathOf(video))
+    if (existsSync(this.pathOf(video))) await removeFile(this.pathOf(video))
     this.videos.delete(id)
     await this.forget(id)
     this.onChange()
@@ -127,35 +149,26 @@ export class Library {
   /** Measures a recording in progress, so that it counts towards the storage cap. */
   async measure(id: string): Promise<void> {
     const video = this.videos.get(id)
-    if (!video) return
-    video.size = await this.sizeOf(video)
-    this.onChange()
+    if (video) await this.update(id, { size: await this.sizeOf(video) })
+    await this.enforceCap()
   }
 
-  totalSize(): number {
-    return totalSize(this.list())
-  }
-
-  /** Deletes old videos until the library fits the cap, and returns what it deleted. */
-  async enforceCap(rules: StorageRules): Promise<Video[]> {
-    const deleted: Video[] = []
-    // A file that can't be deleted now is tried again next time.
-    for (const video of planCleanup(this.list(), rules)) {
-      await this.remove(video.id).then(
-        () => deleted.push(video),
-        () => {},
-      )
+  /** Deletes old videos until the library fits the cap. */
+  async enforceCap(): Promise<void> {
+    for (const video of planCleanup(this.list(), this.rules())) {
+      // A file that is in use is tried again next time.
+      await this.remove(video.id).catch(() => {})
     }
-    return deleted
   }
 
   /** Adds videos that have no details, such as ones copied into the folder. */
   private async adoptNewFiles(): Promise<void> {
-    const known = new Set(this.list().map((video) => video.file))
+    const isKnown = (file: string) =>
+      this.takenNames.has(file) || this.list().some((video) => video.file === file)
     for (const kind of ['recording', 'clip'] as const) {
       for (const name of await readdir(join(this.folder, FOLDERS[kind]))) {
         const file = `${FOLDERS[kind]}/${name}`
-        if (!name.toLowerCase().endsWith('.mp4') || known.has(file)) continue
+        if (!name.toLowerCase().endsWith('.mp4') || isKnown(file)) continue
         const path = join(this.folder, file)
         const info = await this.ffmpeg.probe(path).catch(() => undefined)
         if (!info) continue
@@ -164,7 +177,7 @@ export class Library {
           file,
           title: basename(name, '.mp4'),
           game: 'valorant',
-          recordedAt: (await stat(path)).mtimeMs,
+          createdAt: (await stat(path)).mtimeMs,
           duration: info.duration,
           events: [],
         })
@@ -186,6 +199,7 @@ export class Library {
 
   private save(video: Video): Promise<void> {
     this.videos.set(video.id, video)
+    this.onChange()
     const target = join(this.folder, DETAILS_FOLDER, `${video.id}.json`)
     const text = JSON.stringify(video, null, 2)
     // One at a time, so that the last change is also the last one written.

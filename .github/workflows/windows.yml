@@ -1,23 +1,13 @@
 name: Windows
 
-# Tests LitePulse on Windows and builds the installer. A minute on Windows counts
-# twice towards the free minutes of a private repository, so this doesn't run every
-# time: only for a new version, for changes that nothing else tests, or by hand.
+# Tests LitePulse on Windows and builds the installer.
 on:
   workflow_dispatch:
   release:
     types: [published]
   push:
     branches: [master]
-    paths:
-      - .github/workflows/windows.yml
-      - build/**
-      - electron-builder.yml
-      - package-lock.json
-      - scripts/**
-      - src/main/ffmpeg/**
-      - src/main/windows/**
-      - tests/installed/**
+  pull_request:
 
 permissions:
   contents: read
@@ -88,7 +78,7 @@ jobs:
           if (Test-Path "$folder/LitePulse.exe") { throw 'LitePulse is still installed.' }
           if ('app.litepulse' -in (Get-Item $autostart).Property) { throw 'Windows still tries to start LitePulse.' }
 
-      # Stored files are limited in a private repository, so these don't stay for long.
+      # Also for trying a version that isn't released yet.
       - uses: actions/upload-artifact@v7
         with:
           name: LitePulse-Setup

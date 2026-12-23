@@ -1,0 +1,56 @@
+import { z } from 'zod'
+
+const autoClipSchema = z.object({
+  enabled: z.boolean().default(true),
+  kills: z.boolean().default(true),
+  /** Only clip kills that come in streaks of at least this many. */
+  minKills: z.number().int().min(1).max(5).default(2),
+  headshotsOnly: z.boolean().default(false),
+  /** Kills this many seconds apart, or less, belong to the same streak. */
+  streakGap: z.number().int().min(3).max(60).default(15),
+  deaths: z.boolean().default(false),
+  assists: z.boolean().default(false),
+  secondsBefore: z.number().int().min(2).max(60).default(8),
+  secondsAfter: z.number().int().min(1).max(60).default(5),
+  /** Neighbouring moments share a clip as long as it stays under this many seconds. */
+  maxLength: z.number().int().min(15).max(300).default(60),
+})
+
+const gameSchema = z.object({
+  /** Record whenever this game is open. */
+  record: z.boolean().default(true),
+  /** Keep the whole session after the game closes, or only the clips made from it. */
+  keepRecording: z.boolean().default(true),
+  autoClip: autoClipSchema.prefault({}),
+})
+
+export const settingsSchema = z.object({
+  /** Where recordings and clips are kept. Empty until the app picks the Videos folder. */
+  libraryFolder: z.string().default(''),
+  storageCapGB: z.number().int().min(1).max(20_000).default(50),
+  /** When the cap is reached, delete full recordings before any clip. */
+  recordingsFirst: z.boolean().default(true),
+
+  maxHeight: z
+    .union([z.literal(720), z.literal(1080), z.literal(1440), z.literal(2160)])
+    .default(1080),
+  fps: z.union([z.literal(30), z.literal(60), z.literal(120)]).default(60),
+  quality: z.enum(['small', 'balanced', 'high']).default('balanced'),
+  /** "auto" records the game window on Windows 11 and the whole screen on Windows 10. */
+  captureMethod: z.enum(['auto', 'window', 'screen']).default('auto'),
+  recordSound: z.boolean().default(true),
+  recordMicrophone: z.boolean().default(false),
+
+  /** Saves the last few seconds of play as a clip. Empty turns it off. */
+  clipHotkey: z.string().max(40).default('F8'),
+  clipHotkeySeconds: z.number().int().min(5).max(300).default(30),
+  playSounds: z.boolean().default(true),
+
+  startWithWindows: z.boolean().default(true),
+
+  games: z.object({ valorant: gameSchema.prefault({}) }).prefault({}),
+})
+
+export type Settings = z.infer<typeof settingsSchema>
+export type AutoClipRules = z.infer<typeof autoClipSchema>
+export type GameSettings = z.infer<typeof gameSchema>

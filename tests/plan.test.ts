@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { LivePlanner, planClips } from '../src/main/clips/plan.ts'
+import { describeEvents, eventsBetween, type GameEvent } from '../src/shared/events.ts'
+import { type AutoClipRules, settingsSchema } from '../src/shared/settings.ts'
+
+const defaults = settingsSchema.parse({}).games.valorant.autoClip
+const rules = (changes: Partial<AutoClipRules>): AutoClipRules => ({ ...defaults, ...changes })
+const kill = (time: number, headshot = false): GameEvent => ({ kind: 'kill', time, headshot })
+const death = (time: number): GameEvent => ({ kind: 'death', time })
+const assist = (time: number): GameEvent => ({ kind: 'assist', time })
+const spans = (events: GameEvent[], changes: Partial<AutoClipRules>) =>
+  planClips(events, rules(changes)).map(({ start, end }) => [start, end])
+
+describe('planClips', () => {
+  it('clips a kill with some time before and after', () => {
+    const changes = { minKills: 1, secondsBefore: 8, secondsAfter: 5 }
+    expect(spans([kill(60)], changes)).toEqual([[52, 65]])
+    expect(spans([kill(3)], changes)).toEqual([[0, 8]])
+  })
+
+  it('only clips streaks that are long enough', () => {
+    const events = [kill(20), kill(100), kill(108), kill(200), kill(210), kill(221)]
+    const changes = { minKills: 2, streakGap: 12, secondsBefore: 5, secondsAfter: 5 }
+    expect(spans(events, changes)).toEqual([
+      [95, 113],
+      [195, 226],
+    ])
+    expect(spans(events, { ...changes, minKills: 3 })).toEqual([[195, 226]])
+  })
+
+  it('can leave out kills that were not headshots', () => {
+    const events = [kill(20), kill(100, true)]
+    expect(spans(events, { minKills: 1, headshotsOnly: true })).toEqual([[92, 105]])
+  })
+
+  it('adds deaths and assists when asked to', () => {
+    const events = [assist(30), death(100)]
+    expect(spans(events, {})).toEqual([])
+    expect(spans(events, { deaths: true })).toEqual([[92, 105]])
+    expect(spans(events, { deaths: true, assists: true })).toEqual([
+      [22, 35],
+      [92, 105],
+    ])
+  })
+
+  it('joins moments that overlap, up to the longest clip allowed', () => {
+    const events = [kill(20), death(28), kill(36)]
+    const changes = { minKills: 1, deaths: true, streakGap: 3, secondsBefore: 5, secondsAfter: 5 }
+    const [clip, ...rest] = planClips(events, rules(changes))
+    expect(rest).toEqual([])
+    expect(clip).toEqual({ start: 15, end: 41, events })
+    expect(spans(events, { ...changes, maxLength: 20 })).toEqual([
+      [15, 33],
+      [31, 41],
+    ])
+  })
+
+  it('makes nothing when auto-clipping is off', () => {
+    expect(spans([kill(20), kill(22)], { enabled: false })).toEqual([])
+  })
+})
+
+describe('LivePlanner', () => {
+  it('waits until a streak can no longer grow', () => {
+    const planner = new LivePlanner()
+    const twoKills = rules({ minKills: 2, streakGap: 15, secondsBefore: 8, secondsAfter: 5 })
+    planner.add([kill(100)])
+    planner.add([kill(110)])
+    expect(planner.take(118, twoKills)).toEqual([])
+    planner.add([kill(120)])
+    expect(planner.take(130, twoKills)).toEqual([])
+    expect(planner.take(136, twoKills)).toMatchObject([{ start: 92, end: 125 }])
+    expect(planner.take(500, twoKills)).toEqual([])
+  })
+
+  it('does not go back to old events when the rules change', () => {
+    const planner = new LivePlanner()
+    planner.add([death(50)])
+    expect(planner.take(100, rules({}))).toEqual([])
+    planner.add([death(140)])
+    expect(planner.take(200, rules({ deaths: true }))).toMatchObject([{ events: [death(140)] }])
+  })
+
+  it('makes the same clips as planning at the end', () => {
+    const events = [kill(10), death(14), kill(40), kill(52), kill(63), death(70), kill(200)]
+    for (const changes of [{ minKills: 1 }, { minKills: 1, deaths: true }, { deaths: true }]) {
+      const planner = new LivePlanner()
+      const live = []
+      for (let time = 0; time < 300; time++) {
+        planner.add(events.filter((event) => event.time === time))
+        live.push(...planner.take(time, rules(changes)))
+      }
+      expect(live).toEqual(planClips(events, rules(changes)))
+    }
+  })
+})
+
+describe('events', () => {
+  it('names a clip after what happens in it', () => {
+    expect(describeEvents([kill(1)])).toBe('Kill')
+    expect(describeEvents([kill(1, true)])).toBe('Headshot kill')
+    expect(describeEvents([kill(1), death(2), kill(3)])).toBe('Double kill')
+    expect(describeEvents(Array.from({ length: 6 }, (_, i) => kill(i)))).toBe('6 kills')
+    expect(describeEvents([assist(1), death(2)])).toBe('Death')
+    expect(describeEvents([])).toBe('Clip')
+  })
+
+  it('counts event times from the start of a clip', () => {
+    expect(eventsBetween([kill(5), kill(20), death(31)], 18, 30)).toEqual([kill(2)])
+  })
+})

@@ -84,6 +84,8 @@ describe.skipIf(!hasFfmpeg)('updates', () => {
     expect(server.requests).toHaveLength(2)
     internet.close()
     expect(connections).toBe(0)
+    // Nothing in there may tell one player from another.
+    expect(JSON.stringify(server.headers)).not.toMatch(/[\da-f]{8}-[\da-f]{4}/)
   })
 
   it('leaves it to the player to look for new versions', async () => {

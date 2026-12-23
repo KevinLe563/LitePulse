@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 
@@ -12,6 +12,8 @@ const GAMES = join('dist', 'games')
 export class UpdateServer {
   /** The files that the app has asked for. */
   readonly requests: string[] = []
+  /** What the app has told about itself with each request. */
+  readonly headers: IncomingHttpHeaders[] = []
   private readonly answers: Record<string, string | Buffer>
   private readonly server: Server
 
@@ -32,10 +34,11 @@ export class UpdateServer {
       'latest.yml': JSON.stringify({ version, files, path: INSTALLER, sha512 }),
       [INSTALLER]: installer,
     }
-    this.server = createServer(({ url = '' }, response) => {
+    this.server = createServer(({ url = '', headers }, response) => {
       // The tests also run on Linux, where the app asks for "latest-linux.yml".
       const name = new URL(url, 'http://localhost').pathname.slice(1).replace('-linux', '')
       this.requests.push(name)
+      this.headers.push(headers)
       const answer = this.answers[name]
       response.writeHead(answer ? 200 : 404, { 'content-length': answer?.length ?? 0 })
       response.end(answer)

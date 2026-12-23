@@ -31,6 +31,8 @@ export class Updater {
     updater.logger = null
     updater.disableWebInstaller = true
     updater.autoInstallOnAppQuit = false
+    // Otherwise, this is a random number that stands for this one installation.
+    updater.requestHeaders = { 'x-user-staging-id': '' }
     updater.on('download-progress', ({ percent }) => {
       const { status } = this
       if (status.state === 'downloading') this.show({ ...status, percent: Math.floor(percent) })

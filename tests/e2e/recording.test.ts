@@ -26,11 +26,15 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
   it('starts with the game, counts and clips along, and stops with the game', async () => {
     await app.open()
     await recorder().getByText('Waiting for VALORANT').waitFor()
+    const updateButton = app.page.getByRole('button', { name: 'Check for updates' })
+    await updateButton.waitFor()
 
     await openGame()
     await recorder()
       .getByText(/Kills\s*2/)
       .waitFor()
+    // An update would end the recording.
+    expect(await updateButton.count()).toBe(0)
     await recorder()
       .getByText(/Deaths\s*1/)
       .waitFor()

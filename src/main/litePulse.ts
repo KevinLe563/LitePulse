@@ -33,6 +33,11 @@ import { SettingsStore } from './settingsStore.ts'
 import { setStartWithWindows, startsWithWindows } from './startup.ts'
 import { createTestGame } from './testGame.ts'
 import { TrayIcon } from './tray.ts'
+import { shouldReopen, Updater } from './updater.ts'
+
+const UPDATE_INTERVAL = 60 * 60_000
+/** There may be no network yet when Windows has just started. */
+const FIRST_UPDATE = 20_000
 
 /** Ties the parts of the app together. */
 export class LitePulse {
@@ -41,6 +46,7 @@ export class LitePulse {
   })
   private readonly ffmpeg = new Ffmpeg(ffmpegPath())
   private readonly service: RecordingService
+  private readonly updater = new Updater(() => this.publish())
   private readonly tray: TrayIcon
   private readonly scalerSearch: Promise<Scaler>
   private readonly encoderSearch: Promise<Encoder>
@@ -89,7 +95,8 @@ export class LitePulse {
     })
   }
 
-  start(): void {
+  /** @param args What the app was started with. */
+  start(args: string[]): void {
     this.followWindows()
     this.openLibrary()
     serveMedia(() => this.library)
@@ -98,6 +105,13 @@ export class LitePulse {
     this.applySettings()
     this.service.start()
     this.publish()
+
+    // The installer starts the app like this after an update.
+    const isUpdated = args.includes('--updated')
+    if (isUpdated ? shouldReopen() : !args.includes('--hidden')) this.openWindow()
+    // An update that doesn't work must not be installed over and over.
+    if (!isUpdated) setTimeout(() => this.update(), FIRST_UPDATE)
+    setInterval(() => this.update(), UPDATE_INTERVAL)
   }
 
   shutDown(): Promise<void> {
@@ -112,6 +126,7 @@ export class LitePulse {
       return
     }
     this.followWindows()
+    void this.update()
     this.window = openMainWindow(icon)
     // A closed window uses no memory, which matters while a game is running.
     this.window.on('closed', () => {
@@ -123,6 +138,8 @@ export class LitePulse {
     const { encoder, isHotkeyTaken, libraryProblem } = this
     return {
       version: app.getVersion(),
+      update: this.updater.status,
+      canUpdate: this.canUpdate,
       settings: this.settings.get(),
       videos: this.library.list().filter((video) => !video.unfinished),
       recorder: this.service.status,
@@ -210,6 +227,28 @@ export class LitePulse {
     else if (isOn !== startWithWindows) void this.settings.update({ startWithWindows: isOn })
   }
 
+  /**
+   * Downloads a new version if there is one. It is only installed while nobody uses the app.
+   * As long as the window is open, there is a button for it instead.
+   */
+  private async update(): Promise<void> {
+    if (!this.settings.get().autoUpdate || !this.canUpdate) return
+    const isReady = await this.updater.check().catch(() => false)
+    if (isReady && !this.window) await this.installUpdate()
+  }
+
+  private async installUpdate(): Promise<void> {
+    if (!this.canUpdate) return
+    // The installer doesn't wait long for the app to close.
+    await this.shutDown()
+    this.updater.install({ isWindowOpen: this.window !== undefined })
+  }
+
+  /** A download could slow down a game, and closing the app would interrupt the rest. */
+  private get canUpdate(): boolean {
+    return !this.service.isBusy && !this.savingClip
+  }
+
   private clipNow(): void {
     if (this.service.clipNow() && this.settings.get().playSounds) shell.beep()
   }
@@ -232,6 +271,9 @@ export class LitePulse {
       chooseFolder: () => this.chooseFolder(),
       openFolder: async () => void (await shell.openPath(this.library.folder)),
       openLog: () => shell.showItemInFolder(LOG_FILE),
+
+      checkForUpdate: () => this.updater.check(),
+      installUpdate: () => this.installUpdate(),
 
       updateVideo: (id, { title, starred }) =>
         this.library.update(id, {
@@ -263,8 +305,10 @@ export class LitePulse {
   }
 
   private async saveClip(request: ClipRequest): Promise<string | undefined> {
-    this.savingClip = new AbortController()
-    const { signal } = this.savingClip
+    const saving = new AbortController()
+    const { signal } = saving
+    this.savingClip = saving
+    this.publish()
     try {
       const clip = await saveClip(request, {
         ffmpeg: this.ffmpeg,
@@ -279,6 +323,9 @@ export class LitePulse {
       if (signal.aborted) return undefined
       log('Saving a clip failed.', error)
       throw new Error("Couldn't save the clip. Check the log for details.")
+    } finally {
+      if (this.savingClip === saving) this.savingClip = undefined
+      this.publish()
     }
   }
 

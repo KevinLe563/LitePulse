@@ -1,0 +1,45 @@
+/* Stays in the corner. What scrolls underneath fades away before it gets there. */
+.version {
+  position: fixed;
+  /* Leaves the scroll bar free. */
+  right: 12px;
+  bottom: 0;
+  left: 224px;
+  display: flex;
+  align-items: end;
+  justify-content: end;
+  height: 80px;
+  padding: 0 24px 16px;
+  background: linear-gradient(transparent, var(--page) 45%);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 28px;
+  pointer-events: none;
+}
+
+.version button {
+  height: 28px;
+  margin-left: 10px;
+  pointer-events: auto;
+}
+
+.version button:global(.icon) {
+  width: 28px;
+  margin: 0 -7px 0 2px;
+}
+
+.progress {
+  margin-left: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .version [aria-busy="true"] svg {
+    animation: turn 1s linear infinite;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}

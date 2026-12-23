@@ -27,6 +27,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The app updates itself to the latest release. A new one doesn't count as that until
+  # it is tested and has its installer.
+  hold:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
   tests:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -64,6 +77,7 @@ jobs:
           "LITEPULSE_APP=$folder/LitePulse.exe" >> $env:GITHUB_ENV
 
       - run: npm run test:installed
+      - run: npm run test:update
 
       - name: Remove LitePulse again
         run: |
@@ -78,7 +92,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: LitePulse-Setup
-          path: dist/LitePulse-Setup-*.exe
+          # The app reads the first of these, and then downloads what has changed.
+          path: |
+            dist/latest.yml
+            dist/LitePulse-Setup-*
           retention-days: 7
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -89,7 +106,7 @@ jobs:
 
   release:
     if: github.event_name == 'release'
-    needs: [tests, installer]
+    needs: [hold, tests, installer]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -97,7 +114,11 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: LitePulse-Setup
-      - run: gh release upload "$GITHUB_REF_NAME" LitePulse-Setup-*.exe --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - run: |
+          installer="LitePulse-Setup-${GITHUB_REF_NAME#v}.exe"
+          gh release upload "$GITHUB_REF_NAME" "$installer" "$installer.blockmap" latest.yml --clobber
+      - if: ${{ !github.event.release.prerelease }}
+        run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}

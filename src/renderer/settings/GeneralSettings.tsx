@@ -14,6 +14,12 @@ export function GeneralSettings() {
         onChange={(startWithWindows) => update({ startWithWindows })}
       />
       <SwitchRow
+        title="Update automatically"
+        hint="Only while no game is running"
+        value={settings.autoUpdate}
+        onChange={(autoUpdate) => update({ autoUpdate })}
+      />
+      <SwitchRow
         title="In-game overlay"
         hint="Shows briefly when recording starts"
         value={settings.showOverlay}

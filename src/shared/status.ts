@@ -18,3 +18,11 @@ export type RecorderStatus = { problem?: string } & (
   /** The game is over and the last clips are being made. */
   | { state: 'saving' }
 )
+
+/** Whether there is a newer version of LitePulse. */
+export type UpdateStatus =
+  | { state: 'none' }
+  | { state: 'checking' }
+  | { state: 'downloading'; version: string; percent: number }
+  /** The new version only has to be installed. */
+  | { state: 'ready'; version: string }

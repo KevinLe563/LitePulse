@@ -100,6 +100,11 @@ export class RecordingService {
     return { state: this.saving.size > 0 ? 'saving' : 'waiting', problem }
   }
 
+  /** Whether a game is open, recorded or not, or its last clips are being made. */
+  get isBusy(): boolean {
+    return this.launch.game !== undefined || this.saving.size > 0
+  }
+
   private look(): void {
     this.looking ??= this.followGame()
       .catch((error) => this.warn("Couldn't check for running games", error))

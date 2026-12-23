@@ -104,7 +104,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     service.start()
     const reach = (state: string) =>
       vi.waitFor(() => expect(service.status.state).toBe(state), { timeout: 15_000 })
-    return { world, service, library, reach }
+    return { world, settings, service, library, reach }
   }
 
   it.concurrent('records from the launch of a game until it closes', async () => {
@@ -144,6 +144,20 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     expect(world.launches).toBe(2)
     await service.shutDown()
     expect(service.status.state).not.toBe('recording')
+  })
+
+  it.concurrent('leaves a game alone that should not be recorded', async () => {
+    const { world, settings, service } = await watch('off', () => match)
+    settings.games.valorant.record = false
+    expect(service.isBusy).toBe(false)
+    world.running = game(500)
+    // The app must not update itself during the game, even though nothing is recorded.
+    await vi.waitFor(() => expect(service.isBusy).toBe(true), { timeout: 15_000 })
+    expect(service.status.state).toBe('waiting')
+    expect(world.starts).toBe(0)
+    world.running = undefined
+    await vi.waitFor(() => expect(service.isBusy).toBe(false), { timeout: 15_000 })
+    await service.shutDown()
   })
 
   it.concurrent('starts over when the game opens another window', async () => {

@@ -25,8 +25,7 @@ async function start(): Promise<void> {
   })
 
   const litePulse = new LitePulse(await createGameFinder())
-  litePulse.start()
-  if (!process.argv.includes('--hidden')) litePulse.openWindow()
+  litePulse.start(process.argv)
 
   app.on('second-instance', () => litePulse.openWindow())
   // Without this, the app would quit together with its last window.

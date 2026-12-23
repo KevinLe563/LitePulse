@@ -5,6 +5,7 @@
   "private": true,
   "description": "Records your games on Windows, finds the kills and deaths, and turns them into clips.",
   "author": "LitePulse",
+  "repository": "github:KevinLe563/LitePulse",
   "main": "./out/main/index.js",
   "type": "module",
   "engines": {
@@ -14,15 +15,17 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "ffmpeg": "node scripts/fetch-ffmpeg.mjs",
-    "package": "electron-vite build && electron-builder",
+    "package": "electron-vite build && electron-builder --publish never",
     "typecheck": "tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json && tsc -p tsconfig.e2e.json",
     "lint": "biome ci .",
     "format": "biome check --write .",
     "test": "vitest run --project unit",
     "test:e2e": "electron-vite build && vitest run --project e2e",
-    "test:installed": "vitest run --project installed"
+    "test:installed": "vitest run --project installed --exclude \"**/update.test.ts\"",
+    "test:update": "vitest run --project installed update"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "koffi": "^3.5.1"
   },
   "devDependencies": {

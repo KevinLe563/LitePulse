@@ -18,6 +18,8 @@ import { FFMPEG } from '../support/ffmpeg.ts'
 export class TestApp {
   readonly folder: string
   readonly ffmpeg = new Ffmpeg(FFMPEG)
+  /** A file that says where to look for updates. Without it, the app doesn't look. */
+  updateConfig: string | undefined
   page!: Page
   private app: ElectronApplication | undefined
 
@@ -70,7 +72,11 @@ export class TestApp {
     this.app = await _electron.launch({
       executablePath: process.env.LITEPULSE_APP,
       args: [...this.args, ...args],
-      env: { ...(process.env as Record<string, string>), LITEPULSE_TEST_GAME: this.gameFile },
+      env: {
+        ...(process.env as Record<string, string>),
+        LITEPULSE_TEST_GAME: this.gameFile,
+        ...(this.updateConfig && { LITEPULSE_TEST_UPDATES: this.updateConfig }),
+      },
       // Playwright would otherwise decide between light and dark, and not the app.
       colorScheme: null,
     })
@@ -109,6 +115,12 @@ export class TestApp {
   get evaluate() {
     if (!this.app) throw new Error('The app is not open')
     return this.app.evaluate.bind(this.app)
+  }
+
+  /** Waits until the app has closed itself. */
+  async waitForExit(): Promise<void> {
+    await this.app?.waitForEvent('close')
+    this.app = undefined
   }
 
   async close(): Promise<void> {

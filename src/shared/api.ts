@@ -1,10 +1,13 @@
 import type { Segment, Video } from './library.ts'
 import type { Settings } from './settings.ts'
-import type { RecorderStatus } from './status.ts'
+import type { RecorderStatus, UpdateStatus } from './status.ts'
 
 /** Everything the window shows. It is sent again whenever something changes. */
 export interface AppState {
   version: string
+  update: UpdateStatus
+  /** Not while a game is open, or a clip is being saved. */
+  canUpdate: boolean
   settings: Settings
   /** Finished videos, newest first. */
   videos: Video[]
@@ -25,6 +28,11 @@ export interface Api {
   chooseFolder(): void
   openFolder(): void
   openLog(): void
+
+  /** Downloads a newer version, and tells whether there is one. */
+  checkForUpdate(): boolean
+  /** Restarts the app with the newer version. */
+  installUpdate(): void
 
   updateVideo(id: string, changes: VideoChanges): void
   /** Moves the file to the Recycle Bin, or deletes it for good. */

@@ -5,6 +5,7 @@ import { LibraryPage } from './library/LibraryPage.tsx'
 import { type Page, Rail } from './Rail.tsx'
 import { SettingsPage } from './settings/SettingsPage.tsx'
 import { useAppState } from './state.tsx'
+import { Version } from './Version.tsx'
 
 export function App() {
   const { videos } = useAppState()
@@ -34,6 +35,7 @@ export function App() {
               <LibraryPage kind={page} onOpen={setOpenId} />
             )}
           </main>
+          <Version />
         </div>
       </Activity>
     </>

@@ -30,6 +30,7 @@ import { RecordingService } from './recording/recordingService.ts'
 import type { FindGame } from './recording/runningGame.ts'
 import { createSoundSource } from './recording/soundCapture.ts'
 import { SettingsStore } from './settingsStore.ts'
+import { setStartWithWindows, startsWithWindows } from './startup.ts'
 import { createTestGame } from './testGame.ts'
 import { TrayIcon } from './tray.ts'
 
@@ -88,6 +89,7 @@ export class LitePulse {
   }
 
   start(): void {
+    this.followWindows()
     this.openLibrary()
     serveMedia(() => this.library)
     this.handleCalls()
@@ -108,6 +110,7 @@ export class LitePulse {
       this.window.focus()
       return
     }
+    this.followWindows()
     this.window = openMainWindow(icon)
     // A closed window uses no memory, which matters while a game is running.
     this.window.on('closed', () => {
@@ -183,7 +186,7 @@ export class LitePulse {
   }
 
   private applySettings(): void {
-    const { clipHotkey, startWithWindows, theme } = this.settings.get()
+    const { clipHotkey, theme } = this.settings.get()
     nativeTheme.themeSource = theme
     globalShortcut.unregisterAll()
     try {
@@ -192,9 +195,18 @@ export class LitePulse {
     } catch {
       this.isHotkeyTaken = true
     }
-    if (app.isPackaged) {
-      app.setLoginItemSettings({ openAtLogin: startWithWindows, args: ['--hidden'] })
-    }
+  }
+
+  /**
+   * Makes Windows start LitePulse from the first time it runs. After that, whoever turns
+   * this off in Windows also turns it off here, instead of having to do it every day.
+   */
+  private followWindows(): void {
+    if (!app.isPackaged) return
+    const { startWithWindows } = this.settings.get()
+    const isOn = startsWithWindows()
+    if (isOn === undefined) setStartWithWindows(startWithWindows)
+    else if (isOn !== startWithWindows) void this.settings.update({ startWithWindows: isOn })
   }
 
   private clipNow(): void {
@@ -274,7 +286,8 @@ export class LitePulse {
     if ('libraryFolder' in changes && state !== 'waiting' && state !== 'stopped') {
       throw new Error('Stop recording before you change the folder')
     }
-    await this.settings.update(changes)
+    const { startWithWindows } = await this.settings.update(changes)
+    if ('startWithWindows' in changes && app.isPackaged) setStartWithWindows(startWithWindows)
     if ('libraryFolder' in changes) this.openLibrary()
     this.applySettings()
     this.publish()

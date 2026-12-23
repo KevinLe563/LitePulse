@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,20 +55,40 @@ export class TestApp {
   }
 
   async open(): Promise<void> {
-    const { LITEPULSE_APP } = process.env
+    await this.launch()
+    await this.waitForWindow()
+  }
+
+  /** Doesn't wait for a window, because there may be none. */
+  async launch(...args: string[]): Promise<void> {
     this.app = await _electron.launch({
-      executablePath: LITEPULSE_APP,
-      args: [
-        `--user-data-dir=${this.userData}`,
-        ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
-        ...(LITEPULSE_APP ? [] : ['.']),
-      ],
+      executablePath: process.env.LITEPULSE_APP,
+      args: [...this.args, ...args],
       env: { ...(process.env as Record<string, string>), LITEPULSE_TEST_GAME: this.gameFile },
       // Playwright would otherwise decide between light and dark, and not the app.
       colorScheme: null,
     })
+  }
+
+  /** What happens when the player starts the app while it is running. */
+  launchAgain(): void {
+    const program = this.app?.process().spawnfile
+    if (!program) throw new Error('The app is not open')
+    spawn(program, this.args, { stdio: 'ignore' })
+  }
+
+  async waitForWindow(): Promise<void> {
+    if (!this.app) throw new Error('The app is not open')
     this.page = await this.app.firstWindow()
     await this.page.getByRole('navigation').first().waitFor()
+  }
+
+  private get args() {
+    return [
+      `--user-data-dir=${this.userData}`,
+      ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+      ...(process.env.LITEPULSE_APP ? [] : ['.']),
+    ]
   }
 
   /** Runs code in the main process. */

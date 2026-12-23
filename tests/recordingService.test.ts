@@ -17,7 +17,7 @@ const SIZE = { width: 1280, height: 720 }
 const game = (processId: number, handle = 1): RunningGame => ({
   game: 'valorant',
   processId,
-  window: { handle, isMinimized: false, size: SIZE, screen: { ...SIZE, output: 0 } },
+  window: { handle, isMinimized: false, size: SIZE, screen: { x: 0, y: 0, ...SIZE, output: 0 } },
 })
 
 describe('chooseSource', () => {
@@ -25,7 +25,7 @@ describe('chooseSource', () => {
     handle: 42,
     isMinimized: false,
     size: { width: 1600, height: 900 },
-    screen: { width: 2560, height: 1440, output: 1 },
+    screen: { x: 0, y: 0, width: 2560, height: 1440, output: 1 },
   }
   const choose = (
     captureMethod: Settings['captureMethod'],
@@ -86,6 +86,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
       results: [] as RecordingResult[],
       problems: [] as string[],
       starts: 0,
+      launches: 0,
     }
     const service = new RecordingService({
       findGame: () => world.running,
@@ -96,6 +97,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
       settings: () => settings,
       tools: async () => ({ ffmpeg, scaler: 'cpu', encoder: SOFTWARE_ENCODER, library }),
       onStatus: () => {},
+      onStarted: () => world.launches++,
       onFinished: (result) => world.results.push(result),
       onProblem: (message) => world.problems.push(message),
     })
@@ -138,6 +140,8 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     world.running = game(201)
     await reach('recording')
     expect(world.starts).toBe(3)
+    // The player is only told about it when the game has just been launched.
+    expect(world.launches).toBe(2)
     await service.shutDown()
     expect(service.status.state).not.toBe('recording')
   })

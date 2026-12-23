@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { BrowserWindow, nativeTheme, shell } from 'electron'
+import { BrowserWindow, nativeTheme, type Point, screen, shell } from 'electron'
 
 /** The same as `--page` and `--text` in `app.css`, for the parts that Windows draws. */
 const COLORS = {
@@ -47,6 +47,40 @@ export function openSoundWindow(sources: string[]): BrowserWindow {
   })
   loadPage(window, 'sound', sources.join('&'))
   return window
+}
+
+const OVERLAY_SIZE = { width: 380, height: 68 }
+const OVERLAY_MARGIN = 24
+
+/**
+ * Shows a message at the bottom right of the screen that starts at the given point, in
+ * pixels. Games have nothing important there, and Riot doesn't want its maps to be covered.
+ *
+ * It is an ordinary window, just like the notifications of Windows, so the game doesn't
+ * notice any of this. The page closes it after a few seconds.
+ */
+export function openOverlay(corner: Point, message: { game: string; hotkey: string }): void {
+  const { bounds } = screen.getDisplayNearestPoint(screen.screenToDipPoint(corner))
+  const window = new BrowserWindow({
+    ...OVERLAY_SIZE,
+    x: bounds.x + bounds.width - OVERLAY_SIZE.width - OVERLAY_MARGIN,
+    y: bounds.y + bounds.height - OVERLAY_SIZE.height - OVERLAY_MARGIN,
+    show: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    focusable: false,
+    skipTaskbar: true,
+    title: 'LitePulse overlay',
+    webPreferences: { backgroundThrottling: false },
+  })
+  window.setAlwaysOnTop(true, 'screen-saver')
+  window.once('ready-to-show', () => window.showInactive())
+  // A game that is starting can put itself on top of everything more than once.
+  const timer = setInterval(() => window.moveTop(), 500)
+  window.on('closed', () => clearInterval(timer))
+  window.webContents.on('render-process-gone', () => window.destroy())
+  loadPage(window, 'overlay', `${new URLSearchParams(message)}`)
 }
 
 /** Shows one of the app's own pages, and makes sure that it stays there. */

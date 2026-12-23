@@ -152,7 +152,7 @@ function loadWindowsApi() {
     describeMonitor(monitorOf(window, NEAREST_MONITOR), info)
     const { left, top, right, bottom } = info.rcMonitor
     const output = Math.max(0, listDisplays().indexOf(info.szDevice))
-    return { width: right - left, height: bottom - top, output }
+    return { x: left, y: top, width: right - left, height: bottom - top, output }
   }
 
   /** Names of the screens in use, in the order that screen capture numbers them: main screen first. */

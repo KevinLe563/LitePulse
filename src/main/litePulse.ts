@@ -12,7 +12,7 @@ import {
 } from 'electron'
 import icon from '../../resources/icon.png?asset'
 import type { ApiHandlers, AppState, ClipRequest, Messages } from '../shared/api.ts'
-import { GAMES } from '../shared/games.ts'
+import { GAMES, type GameId } from '../shared/games.ts'
 import type { Settings } from '../shared/settings.ts'
 import { storageRules } from '../shared/storage.ts'
 import { ENCODER_NAMES, type Encoder, findEncoder, SOFTWARE_ENCODER } from './ffmpeg/encoders.ts'
@@ -23,11 +23,11 @@ import { Library } from './library/library.ts'
 import { saveClip } from './library/saveClip.ts'
 import { LOG_FILE, log } from './log.ts'
 import { serveMedia } from './media.ts'
-import { openMainWindow, paintWindow } from './pages.ts'
+import { openMainWindow, openOverlay, paintWindow } from './pages.ts'
 import { chooseSource } from './recording/chooseSource.ts'
 import type { RecordingResult } from './recording/liveRecording.ts'
 import { RecordingService } from './recording/recordingService.ts'
-import type { FindGame } from './recording/runningGame.ts'
+import type { FindGame, GameWindow } from './recording/runningGame.ts'
 import { createSoundSource } from './recording/soundCapture.ts'
 import { SettingsStore } from './settingsStore.ts'
 import { setStartWithWindows, startsWithWindows } from './startup.ts'
@@ -76,6 +76,7 @@ export class LitePulse {
       settings: () => this.settings.get(),
       tools: () => this.recordingTools(),
       onStatus: () => this.publish(),
+      onStarted: (game, window) => this.greet(game, window),
       onFinished: (result) => this.announce(result),
       onProblem: (message, details) => this.warn(message, details),
     })
@@ -302,6 +303,13 @@ export class LitePulse {
       properties: ['openDirectory', 'createDirectory'],
     })
     if (filePaths[0]) await this.updateSettings({ libraryFolder: filePaths[0] })
+  }
+
+  /** Tells the player on top of the game that it is being recorded. */
+  private greet(game: GameId, { screen }: GameWindow): void {
+    const { showOverlay, clipHotkey } = this.settings.get()
+    if (!showOverlay) return
+    openOverlay(screen, { game: GAMES[game].name, hotkey: this.isHotkeyTaken ? '' : clipHotkey })
   }
 
   private announce({ game, duration, clips, isKept }: RecordingResult): void {

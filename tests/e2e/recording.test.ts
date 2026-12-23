@@ -65,6 +65,15 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
   it('leaves the game alone once the player has stopped the recording', async () => {
     await app.open()
     await openGame()
+    const overlay = await app.waitForOverlay()
+    await overlay.getByText('Recording VALORANT').waitFor()
+    await overlay.getByText('Press F8 to save a clip').waitFor()
+    const [{ canFocus, isOnTop }] = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .filter((window) => window.webContents.getURL().includes('overlay.html'))
+        .map((window) => ({ canFocus: window.isFocusable(), isOnTop: window.isAlwaysOnTop() })),
+    )
+    expect([canFocus, isOnTop]).toEqual([false, true])
     await recorder()
       .getByText(/Kills\s*1/)
       .waitFor()
@@ -74,6 +83,9 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
 
     await recorder().getByRole('button', { name: 'Start recording' }).click()
     await recorder().getByRole('button', { name: 'Stop recording' }).waitFor()
+    // The overlay is only there for a few seconds, and only when the game is launched.
+    await expect.poll(() => overlay.isClosed()).toBe(true)
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
   })
 
   it('finishes the recording when the app is closed, and mends it after a crash', async () => {

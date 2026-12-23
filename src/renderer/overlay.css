@@ -1,0 +1,62 @@
+/* On top of a game, so this looks the same in both themes. */
+body {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 0 22px 0 16px;
+  border-radius: 18px;
+  background: #15121ef2;
+  color: #edeaf5;
+  font:
+    400 14px / 1.4 "Figtree Variable",
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  animation: appear 6s both;
+}
+
+img {
+  width: 36px;
+  height: 36px;
+}
+
+strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+  color: #a79fbd;
+}
+
+kbd {
+  color: #c3b0fa;
+  font: inherit;
+  font-weight: 600;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  4%,
+  95% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+  }
+}

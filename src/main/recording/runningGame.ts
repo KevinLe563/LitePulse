@@ -14,7 +14,7 @@ export interface GameWindow {
   /** The size of the picture, without the window's borders. */
   size: Size
   /** The screen that the window is on, with its number in the order that FFmpeg uses. */
-  screen: Size & { output: number }
+  screen: Size & { x: number; y: number; output: number }
 }
 
 /** Looks for a supported game that is open right now. */

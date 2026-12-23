@@ -10,7 +10,8 @@ const SIZE = { width: 1280, height: 720 }
  */
 export function createTestGame(file: string) {
   const readVideo = () => (existsSync(file) ? readFileSync(file, 'utf8').trim() : '')
-  const window = { handle: 1, isMinimized: false, size: SIZE, screen: { ...SIZE, output: 0 } }
+  const screen = { x: 0, y: 0, ...SIZE, output: 0 }
+  const window = { handle: 1, isMinimized: false, size: SIZE, screen }
   return {
     findGame: (): RunningGame | undefined =>
       readVideo() ? { game: 'valorant', processId: 1, window } : undefined,

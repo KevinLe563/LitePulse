@@ -16,6 +16,8 @@ export interface ServiceOptions {
   /** Waits until it is known what the graphics card can do, and the library is open. */
   tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'scaler' | 'encoder' | 'library' | 'sound'>>
   onStatus: () => void
+  /** Called when the recording of a newly launched game has started. */
+  onStarted: (game: GameId, window: GameWindow) => void
   /** Called when a game has ended and all its clips are ready. */
   onFinished: (result: RecordingResult) => void
   /** Called for anything that the player should know about. */
@@ -35,6 +37,7 @@ interface Launch {
   game?: GameId
   /** The player stopped the recording, so the game is left alone until its next launch. */
   isStopped: boolean
+  hasStarted: boolean
   failures: number
   retryAt: number
 }
@@ -127,7 +130,7 @@ export class RecordingService {
   }
 
   private async record(game: GameId, window: GameWindow): Promise<void> {
-    const { settings, chooseSource, tools, onProblem, onStatus } = this.options
+    const { settings, chooseSource, tools, onProblem, onStatus, onStarted } = this.options
     const { launch } = this
     if (launch.isStopped || Date.now() < launch.retryAt || !settings().games[game].record) return
 
@@ -154,6 +157,8 @@ export class RecordingService {
       )
       this.current = { recording, window, misses: 0 }
       this.problem = undefined
+      if (!launch.hasStarted) onStarted(game, window)
+      launch.hasStarted = true
       recording.ended.then(({ log }) => {
         if (this.current?.recording !== recording) return
         this.finish()
@@ -213,7 +218,7 @@ export class RecordingService {
 
 function newLaunch(running?: RunningGame): Launch {
   const { processId, game } = running ?? {}
-  return { processId, game, isStopped: false, failures: 0, retryAt: 0 }
+  return { processId, game, isStopped: false, hasStarted: false, failures: 0, retryAt: 0 }
 }
 
 async function freeSpace(folder: string): Promise<number> {

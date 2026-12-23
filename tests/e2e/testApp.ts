@@ -83,6 +83,14 @@ export class TestApp {
     await this.page.getByRole('navigation').first().waitFor()
   }
 
+  /** The message on top of the game, which closes itself after a few seconds. */
+  waitForOverlay(): Promise<Page> {
+    if (!this.app) throw new Error('The app is not open')
+    const isOverlay = (page: Page) => page.url().includes('overlay.html')
+    const open = this.app.windows().find(isOverlay)
+    return open ? Promise.resolve(open) : this.app.waitForEvent('window', isOverlay)
+  }
+
   private get args() {
     return [
       `--user-data-dir=${this.userData}`,

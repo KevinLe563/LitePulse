@@ -13,6 +13,12 @@ export function GeneralSettings() {
         value={settings.startWithWindows}
         onChange={(startWithWindows) => update({ startWithWindows })}
       />
+      <SwitchRow
+        title="In-game overlay"
+        hint="Shows briefly when recording starts"
+        value={settings.showOverlay}
+        onChange={(showOverlay) => update({ showOverlay })}
+      />
       <Row title="Theme">
         <Select
           label="Theme"

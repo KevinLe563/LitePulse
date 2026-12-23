@@ -1,38 +1,44 @@
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import type { Settings } from '../../src/shared/settings.ts'
+import { setTimeout } from 'node:timers/promises'
+import { afterEach, expect, it } from 'vitest'
+import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { TestApp } from '../e2e/testApp.ts'
+import { usualGap } from '../support/ffmpeg.ts'
 import { PretendGame } from './pretendGame.ts'
 
 /**
- * This is the only test of how the app finds a game and captures it, because neither
+ * These are the only tests of how the app finds a game and captures it, because neither
  * exists outside of Windows.
  */
-describe.each<[Settings['captureMethod'], Settings['maxHeight']]>([
+
+let app: TestApp
+let game: PretendGame | undefined
+/** What was recorded goes here, together with pictures of the screen, for looking at them. */
+let results: string
+afterEach(async () => {
+  await game?.close()
+  await app.close()
+  console.log(await readFile(app.logFile, 'utf8'))
+  await cp(app.libraryFolder, results, { recursive: true })
+  await app.remove()
+})
+
+async function takePicture(name: string): Promise<void> {
+  await mkdir(results, { recursive: true })
+  const screen = ['-f', 'gdigrab', '-i', 'desktop', '-frames:v', '1']
+  await app.ffmpeg.run([...screen, join(results, `${name}.png`)])
+}
+
+it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
   ['window', 720],
   ['screen', 720],
   ['screen', 1080],
-])('recording the %s in %ip', (captureMethod, maxHeight) => {
-  /** What was recorded goes here, together with pictures of the screen, for looking at them. */
-  const results = join('test-results', `${captureMethod} ${maxHeight}`)
-  let app: TestApp
-  let game: PretendGame | undefined
-  const takePicture = async (name: string) => {
-    await mkdir(results, { recursive: true })
-    const screen = ['-f', 'gdigrab', '-i', 'desktop', '-frames:v', '1']
-    await app.ffmpeg.run([...screen, join(results, `${name}.png`)])
-  }
-  afterEach(async () => {
-    await game?.close()
-    await app.close()
-    console.log(await readFile(app.logFile, 'utf8'))
-    await cp(app.libraryFolder, results, { recursive: true })
-    await app.remove()
-  })
-
-  it('finds the game, records it and spots what happens', async () => {
+])(
+  'finds the game, records the %s in %ip and spots what happens',
+  async (captureMethod, maxHeight) => {
+    results = join('test-results', `${captureMethod} ${maxHeight}`)
     app = await TestApp.create({ captureMethod, maxHeight, fps: 30, quality: 'small' })
     game = await PretendGame.create(app.folder, 45, [
       { at: 10, killer: 'me', victim: 'enemy' },
@@ -75,5 +81,26 @@ describe.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByText('Moved “Double kill” to the Recycle Bin').waitFor()
     expect(existsSync(join(app.libraryFolder, clip.file))).toBe(false)
-  })
+  },
+)
+
+it('loses no frames in a game that it rarely looks at', async () => {
+  results = join('test-results', 'League of Legends')
+  const games = { league: DEFAULT_GAME_SETTINGS }
+  const quality = { maxHeight: 720, fps: 30, quality: 'small' } as const
+  app = await TestApp.create({ games, captureMethod: 'screen', ...quality })
+  game = await PretendGame.create(app.folder, 30, [], 'league')
+  await app.open()
+  const recorder = app.page.getByRole('region', { name: 'Recorder' })
+  await recorder.getByText('Waiting for League of Legends').waitFor()
+
+  game.open()
+  await recorder.getByText(/Kills\s*0/).waitFor()
+  await setTimeout(10_000)
+  await game.close()
+  await recorder.getByText('Waiting for League of Legends').waitFor()
+
+  const [recording] = (await app.state()).videos
+  const gap = await usualGap(app.ffmpeg, join(app.libraryFolder, recording.file), 1)
+  expect(gap).toBeLessThan(0.08)
 })

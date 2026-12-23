@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
+import type { Ffmpeg } from '../../src/main/ffmpeg/ffmpeg.ts'
 import { ffmpegPath } from '../../src/main/ffmpeg/path.ts'
 import { drawFeed, FEED_HEIGHT, FEED_WIDTH, type FeedRow } from './feed.ts'
 
@@ -60,4 +61,21 @@ export async function makeMatch(
   ffmpeg.stdin.end()
   const [code] = await once(ffmpeg, 'close')
   if (code !== 0) throw new Error('Making the match video failed.')
+}
+
+/**
+ * Finds the longest time between two frames in each part of a video, and returns the middle
+ * one of them. So it doesn't matter that a busy computer loses some frames now and then.
+ *
+ * @param length How long each part is, in seconds.
+ */
+export async function usualGap(ffmpeg: Ffmpeg, file: string, length: number): Promise<number> {
+  const log = await ffmpeg.run(['-i', file, '-vf', 'showinfo=checksum=0', '-f', 'null', '-'])
+  const times = [...log.matchAll(/pts_time:([\d.]+)/g)].map(([, time]) => Number(time))
+  const gaps: number[] = []
+  for (let i = 1; i < times.length; i++) {
+    const part = Math.floor(times[i - 1] / length)
+    gaps[part] = Math.max(gaps[part] ?? 0, times[i] - times[i - 1])
+  }
+  return gaps.sort((a, b) => a - b)[Math.floor((gaps.length - 1) / 2)]
 }

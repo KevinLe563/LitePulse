@@ -50,7 +50,7 @@ Good to know:
 
 During a match, the game tells other programs on the same computer what happens. That is [an official feature](https://developer.riotgames.com/docs/lol#game-client-api). LitePulse asks it once a second, and picks out your own kills, deaths and assists.
 
-This is an experiment: it has only been tested with a stand-in for the game, and not in a real match yet.
+This is an experiment. It has found kills in a real match, but hasn't been tested much beyond that.
 
 ## Development
 

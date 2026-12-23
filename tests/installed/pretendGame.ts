@@ -2,26 +2,32 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { GAMES, type GameId } from '../../src/shared/games.ts'
 import { type MatchRow, makeMatch } from '../support/ffmpeg.ts'
 
 /**
- * A window that Windows believes to be VALORANT: a video player with the name of the
- * game's program, which shows a drawn match on the whole screen.
+ * A window that LitePulse believes to be a game: a video player with the name of the game's
+ * program, which shows a drawn match of VALORANT on the whole screen.
  */
 export class PretendGame {
   private readonly program: string
   private readonly match: string
   private player: ChildProcess | undefined
 
-  static async create(folder: string, seconds: number, rows: MatchRow[]): Promise<PretendGame> {
-    const game = new PretendGame(folder)
+  static async create(
+    folder: string,
+    seconds: number,
+    rows: MatchRow[],
+    id: GameId = 'valorant',
+  ): Promise<PretendGame> {
+    const game = new PretendGame(folder, GAMES[id].process)
     await makeMatch(game.match, seconds, rows, 1080)
     await copyFile(join('vendor', 'ffplay', 'ffplay.exe'), game.program)
     return game
   }
 
-  private constructor(folder: string) {
-    this.program = join(folder, 'VALORANT-Win64-Shipping.exe')
+  private constructor(folder: string, program: string) {
+    this.program = join(folder, program)
     this.match = join(folder, 'match.mp4')
   }
 

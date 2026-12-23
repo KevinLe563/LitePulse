@@ -65,6 +65,13 @@ export function readTime([red, green, blue]: Uint8Array): number {
 }
 
 /**
+ * FFmpeg works for the output that is furthest behind. If that was the detector's, it would
+ * collect all frames until the next look, and then lose some while it encodes them at once.
+ * So the images for the detector pretend to be far ahead.
+ */
+const KEEP_BACK = 'setpts=PTS+60/TB'
+
+/**
  * The FFmpeg command for recording. It writes the video to a file, and raw images
  * for the detector to its standard output, each followed by a line with its time.
  */
@@ -92,7 +99,7 @@ export function captureArgs(options: CaptureOptions): string[] {
       'format=gbrp',
     ])},split[image][copy]`,
     `[copy]${chain(TIME_LINE)}[time]`,
-    '[image][time]vstack,format=rgb24[feed]',
+    `[image][time]vstack,format=rgb24,${KEEP_BACK}[feed]`,
   ]
 
   return [
@@ -105,7 +112,8 @@ export function captureArgs(options: CaptureOptions): string[] {
     // This kind of MP4 can be read while it is still being written, and survives a crash.
     ...['-movflags', '+hybrid_fragmented', file],
     ...['-map', '[feed]', '-fps_mode', 'vfr', '-thread_queue_size', '16'],
-    ...['-f', 'rawvideo', 'pipe:1'],
+    // With more threads, FFmpeg hands over each image only when the next one comes.
+    ...['-threads', '1', '-f', 'rawvideo', 'pipe:1'],
   ]
 }
 

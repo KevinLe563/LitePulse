@@ -1,6 +1,8 @@
 import { chmod, readFile, writeFile } from 'node:fs/promises'
+import { type AddressInfo, createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Settings } from '../../src/shared/settings.ts'
 import { hasFfmpeg } from '../support/ffmpeg.ts'
@@ -60,6 +62,25 @@ describe.skipIf(!hasFfmpeg)('updates', () => {
     // By the second time that this is in the log, there would be a window.
     await expect.poll(async () => (await log()).split('Encoder:').length).toBe(3)
     expect(await countWindows()).toBe(0)
+  })
+
+  it('are the only thing that the app goes online for', async () => {
+    await start('0.0.1')
+    let connections = 0
+    // Stands in for every other computer that the app may want to talk to.
+    const internet = createServer((socket) => {
+      connections++
+      socket.destroy()
+    })
+    await new Promise<void>((resolve) => internet.listen(0, '127.0.0.1', resolve))
+    const { port } = internet.address() as AddressInfo
+    const rules = `MAP * 127.0.0.1:${port}, EXCLUDE 127.0.0.1`
+    await app.launch('--no-proxy-server', `--host-resolver-rules=${rules}`)
+    await app.waitForWindow()
+    await expect.poll(() => server.requests).toEqual(['latest.yml'])
+    await setTimeout(2000)
+    internet.close()
+    expect(connections).toBe(0)
   })
 
   it('leaves it to the player to look for new versions', async () => {

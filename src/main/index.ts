@@ -6,6 +6,8 @@ import { registerMediaProtocol } from './media.ts'
 registerMediaProtocol()
 // Windows needs this to show who a notification comes from.
 app.setAppUserModelId('app.litepulse')
+// Chromium would download a dictionary from Google, only to check the spelling of clip names.
+app.on('session-created', (session) => session.setSpellCheckerLanguages([]))
 
 if (app.requestSingleInstanceLock()) {
   app.whenReady().then(start)

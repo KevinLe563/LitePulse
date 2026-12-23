@@ -24,8 +24,8 @@ describe('findOwnRows', () => {
     expect(kindsIn({ rows: [...rows, KILL] })).toEqual(['kill'])
   })
 
-  it('tells headshots from other kills', () => {
-    const rows = findOwnRows(drawFeed({ rows: [{ ...KILL, headshot: true }, KILL] }))
+  it.each([1, 4 / 3])('tells headshots from other kills, with a stretch of %f', (stretch) => {
+    const rows = findOwnRows(drawFeed({ rows: [{ ...KILL, headshot: true }, KILL], stretch }))
     expect(rows.map((row) => row.headshot)).toEqual([true, false])
   })
 

@@ -47,7 +47,6 @@ const YELLOW = 1
 const VIVID_YELLOW = 2
 const TEAL = 4
 const RED = 8
-const WHITE = 16
 
 export function findOwnRows(image: RgbImage): OwnRow[] {
   const pixels = classify(image)
@@ -58,7 +57,7 @@ export function findOwnRows(image: RgbImage): OwnRow[] {
     if (!band || rows.some((row) => Math.abs(row.y - band.top) < ROW_HEIGHT / 2)) continue
     const arrow = measureArrow(pixels, band, x, leftIsTeal)
 
-    const headshot = hasHeadshotIcon(pixels, band, arrow)
+    const headshot = hasHeadshotIcon(image, band, arrow)
     if (!leftIsTeal) {
       const x = findFrame(pixels, band, arrow + MIN_REACH, arrow + VICTIM_REACH, 'right')
       if (x !== undefined) rows.push({ kind: 'death', y: band.top, x, arrow, headshot })
@@ -102,8 +101,6 @@ function classify({ width, height, data }: RgbImage): Pixels {
       flags[i] = TEAL
     } else if (r >= 148 && r - g >= 72 && r - b >= 66 && Math.abs(g - b) <= 72) {
       flags[i] = RED
-    } else if (Math.min(r, g, b) >= 185) {
-      flags[i] = WHITE
     }
   }
   return { width, height, flags }
@@ -288,47 +285,78 @@ function startsNear(pixels: Pixels, { top, bottom }: Band, from: number, to: num
   return false
 }
 
-/**
- * The headshot icon sits just before the arrow. It looks the same mirrored both
- * ways and has an empty middle, which no weapon icon does.
- */
-function hasHeadshotIcon(pixels: Pixels, { top, bottom }: Band, arrow: number): boolean {
-  const height = 24
-  const y = Math.round((top + bottom + 1 - height) / 2)
-  for (const width of [24, 32]) {
-    for (let x = arrow - width - 18; x <= arrow - width; x++) {
-      if (x >= 0 && isCrosshair(pixels, x, y, width, height)) return true
-    }
-  }
-  return false
+/** A white icon, as the set of pixels that its strokes cover. */
+interface Icon {
+  /** Distance from the middle to the edges. */
+  reachX: number
+  reachY: number
+  strokes: Uint8Array
+  strokeCount: number
+  /** How far the icon's middle lies before the arrow. */
+  beforeArrow: number
 }
 
-function isCrosshair(pixels: Pixels, x: number, y: number, width: number, height: number) {
-  let white = 0
-  let mirrored = 0
-  for (let dy = 0; dy < height; dy++) {
-    for (let dx = 0; dx < width; dx++) {
-      if (!has(pixels, x + dx, y + dy, WHITE)) continue
-      const isMiddle = Math.abs(dx - width / 2 + 0.5) < 3 && Math.abs(dy - height / 2 + 0.5) < 3
-      if (isMiddle) return false
-      white++
-      if (isNear(pixels, x + width - 1 - dx, y + dy, WHITE)) mirrored++
-      if (isNear(pixels, x + dx, y + height - 1 - dy, WHITE)) mirrored++
+/** The headshot icon: a crosshair of four lines, with a small triangle in each corner. */
+function drawHeadshotIcon(stretch: number): Icon {
+  const reachY = 12
+  const reachX = Math.ceil(reachY * stretch)
+  const strokes: number[] = []
+  for (let y = -reachY; y <= reachY; y++) {
+    for (let x = -reachX; x <= reachX; x++) {
+      const near = Math.min(Math.abs(x) / stretch, Math.abs(y))
+      const far = Math.max(Math.abs(x) / stretch, Math.abs(y))
+      const isLine = near <= 1.2 && far >= 4 && far <= 11.5
+      const isTriangle = near >= 4.6 && near + far <= 13.2
+      strokes.push(isLine || isTriangle ? 1 : 0)
     }
   }
-  const fill = white / (width * height)
-  return fill >= 0.1 && fill <= 0.45 && mirrored / (2 * white) >= 0.88
+  const strokeCount = strokes.reduce((sum, stroke) => sum + stroke, 0)
+  const beforeArrow = Math.round(22 * stretch)
+  return { reachX, reachY, strokes: Uint8Array.from(strokes), strokeCount, beforeArrow }
+}
+
+/** Normal, and for a 4:3 resolution stretched to 16:9. */
+const HEADSHOT_ICONS = [drawHeadshotIcon(1), drawHeadshotIcon(4 / 3)]
+
+function hasHeadshotIcon(image: RgbImage, { top }: Band, arrow: number): boolean {
+  return HEADSHOT_ICONS.some((icon) => {
+    for (let y = top + 14; y <= top + 18; y++) {
+      for (let x = arrow - icon.beforeArrow - 5; x <= arrow - icon.beforeArrow + 5; x++) {
+        // Real icons score above 0.6 even when blurred, and anything else below 0.4.
+        if (similarity(image, icon, x, y) >= 0.5) return true
+      }
+    }
+    return false
+  })
+}
+
+/**
+ * How well the light and dark parts of the image match an icon, from -1 to 1. This
+ * is the correlation, so neither the brightness nor the contrast matters.
+ */
+function similarity({ width, height, data }: RgbImage, icon: Icon, x: number, y: number): number {
+  const { reachX, reachY, strokes, strokeCount } = icon
+  if (x < reachX || x + reachX >= width || y < reachY || y + reachY >= height) return 0
+  let sum = 0
+  let squares = 0
+  let onStrokes = 0
+  let i = 0
+  for (let row = y - reachY; row <= y + reachY; row++) {
+    let p = (row * width + x - reachX) * 3
+    for (let column = -reachX; column <= reachX; column++, p += 3, i++) {
+      const whiteness = Math.min(data[p], data[p + 1], data[p + 2])
+      sum += whiteness
+      squares += whiteness * whiteness
+      if (strokes[i]) onStrokes += whiteness
+    }
+  }
+  const count = strokes.length
+  const spread = (squares - sum ** 2 / count) * (strokeCount - strokeCount ** 2 / count)
+  return spread > 0 ? (onStrokes - (sum * strokeCount) / count) / Math.sqrt(spread) : 0
 }
 
 const has = ({ width, flags }: Pixels, x: number, y: number, flag: number) =>
   (flags[y * width + x] & flag) !== 0
-
-function isNear(pixels: Pixels, x: number, y: number, flag: number): boolean {
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) if (has(pixels, x + dx, y + dy, flag)) return true
-  }
-  return false
-}
 
 /** How much of a column has the given colour. */
 function columnShare(pixels: Pixels, x: number, top: number, bottom: number, flag: number): number {

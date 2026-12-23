@@ -81,7 +81,7 @@ function drawRow(canvas: Canvas, row: FeedRow, top: number): void {
   drawName(canvas, left + PORTRAIT_WIDTH + 14, top, killerName)
   canvas.fill(arrow - iconsWidth, top + 9, 78, 8, WHITE)
   canvas.fill(arrow - iconsWidth + 22, top + 17, 10, 9, WHITE)
-  if (row.headshot) drawCrosshair(canvas, arrow - 24, top + ROW_HEIGHT / 2)
+  if (row.headshot) drawCrosshair(canvas, arrow - 22, top + ROW_HEIGHT / 2 - 1)
   drawName(canvas, arrow + 18, top, victimName)
   drawPortrait(canvas, RIGHT_EDGE - PORTRAIT_WIDTH, top, victimColour)
 
@@ -136,14 +136,14 @@ function drawName(canvas: Canvas, x: number, top: number, width: number): void {
   }
 }
 
+/** Four lines around an empty middle, with a small triangle in each corner. */
 function drawCrosshair(canvas: Canvas, centreX: number, centreY: number): void {
-  for (let dy = -11.5; dy <= 11.5; dy++) {
-    for (let dx = -11.5; dx <= 11.5; dx++) {
-      const radius = Math.hypot(dx, dy)
-      const onAxis = Math.min(Math.abs(dx), Math.abs(dy))
-      const isTick = onAxis < 1.5 && radius >= 5
-      const isRing = onAxis > 3 && radius >= 8 && radius <= 10
-      if (isTick || isRing) canvas.blend(centreX + dx - 0.5, centreY + dy - 0.5, WHITE, 1)
+  for (let dy = -12; dy <= 12; dy++) {
+    for (let dx = -12; dx <= 12; dx++) {
+      const [near, far] = [Math.abs(dx), Math.abs(dy)].sort((a, b) => a - b)
+      const isLine = near <= 1 && far >= 4
+      const isTriangle = near >= 5 && near + far <= 13
+      if (isLine || isTriangle) canvas.blend(centreX + dx, centreY + dy, WHITE, 1)
     }
   }
 }

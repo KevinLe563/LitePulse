@@ -17,7 +17,7 @@ describe.skipIf(!hasFfmpeg)('starting with Windows', () => {
     const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)
     expect(await windows()).toBe(0)
 
-    app.launchAgain()
+    await app.launchAgain()
     await app.waitForWindow()
     expect(await windows()).toBe(1)
   })

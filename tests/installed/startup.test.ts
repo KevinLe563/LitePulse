@@ -41,7 +41,8 @@ describe('starting with Windows', () => {
   // This comes last, because the workflow then checks that uninstalling cleans up.
   it('is on from the first start, and follows the switch that Windows has for it', async () => {
     const program = realpathSync.native(process.env.LITEPULSE_APP ?? '')
-    expect(startCommand()).toBe(`"${program}" --hidden`)
+    const command = `"${program}" --hidden`.toLowerCase()
+    expect(startCommand()).toBe(command)
 
     // This is what the settings of Windows write: a 3 for "off", and the time.
     registry('add', SWITCHES, '/t', 'REG_BINARY', '/d', '030000008096980000000000', '/f')
@@ -51,7 +52,7 @@ describe('starting with Windows', () => {
 
     await toggle().click()
     await expect.poll(isTurnedOff).toBe(false)
-    expect(startCommand()).toBe(`"${program}" --hidden`)
+    expect(startCommand()).toBe(command)
   })
 })
 
@@ -59,9 +60,11 @@ function registry(action: 'add' | 'delete' | 'query', key: string, ...args: stri
   return spawnSync('reg', [action, key, '/v', NAME, ...args], { encoding: 'utf8' }).stdout
 }
 
-/** What Windows runs when the player logs in. */
+/** What Windows runs when the player logs in, in lower case, which is all the same to it. */
 function startCommand(): string | undefined {
-  return registry('query', PROGRAMS).match(/REG_SZ\s+(.*?)\s*$/m)?.[1]
+  return registry('query', PROGRAMS)
+    .match(/REG_SZ\s+(.*?)\s*$/m)?.[1]
+    .toLowerCase()
 }
 
 function isTurnedOff(): boolean {

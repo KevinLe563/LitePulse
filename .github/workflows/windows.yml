@@ -68,6 +68,7 @@ jobs:
 
       - run: npm run test:installed
       - run: npm run test:update
+        if: ${{ !cancelled() }}
 
       - name: Remove LitePulse again
         run: |

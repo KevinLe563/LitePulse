@@ -33,8 +33,10 @@ export class PretendGame {
   }
 
   async close(): Promise<void> {
-    if (this.player?.exitCode !== null) return
-    this.player.kill()
-    await once(this.player, 'exit')
+    const { player } = this
+    this.player = undefined
+    if (!player || player.exitCode !== null) return
+    player.kill()
+    await once(player, 'exit')
   }
 }

@@ -8,13 +8,12 @@ import { TestApp } from '../e2e/testApp.ts'
 import { PretendGame } from './pretendGame.ts'
 
 interface Usage {
+  name: string
   command: string
   /** Processor time, in percent of one core. */
   cpu: number
   /** Megabytes that no other program shares. */
   memory: number
-  /** Processor time of each thread. Threads with the same name are added up. */
-  threads: Record<string, number>
 }
 
 let app: TestApp
@@ -54,23 +53,20 @@ it('uses little of the processor and the memory', async () => {
 
 /**
  * Measures the app without FFmpeg. On a computer without a graphics card, most of what
- * FFmpeg does is to stand in for one, so its threads are only printed.
+ * FFmpeg does is to stand in for one, so that is only printed.
  */
 async function measure(title: string, seconds: number): Promise<Pick<Usage, 'cpu' | 'memory'>> {
   const script = join(import.meta.dirname, 'usage.ps1')
-  const args = ['-NoProfile', '-File', script, `${app.processId}`, `${seconds}`]
+  const processId = await app.evaluate(() => process.pid)
+  const args = ['-NoProfile', '-File', script, `${processId}`, `${seconds}`]
   const { stdout } = await promisify(execFile)('pwsh', args)
   const programs: Usage[] = JSON.parse(stdout)
 
-  const lines = programs.flatMap(({ command, cpu, memory, threads }) => {
-    const [name] = command.match(/ffmpeg|(?<=--utility-sub-type=)\S+|(?<=--type=)\S+/) ?? ['main']
-    const busy = Object.entries(threads).filter(([, share]) => share >= 0.5)
-    return [
-      `${name}: ${cpu.toFixed(1)} % of a core, ${memory.toFixed(0)} MB`,
-      ...(name === 'ffmpeg' ? busy.map(([it, share]) => `  ${it}: ${share.toFixed(1)} %`) : []),
-    ]
+  const lines = programs.map(({ name, command, cpu, memory }) => {
+    const part = command.match(/(?<=--utility-sub-type=)\S+|(?<=--type=)(?!utility)\S+/)
+    return `${part ?? name}: ${cpu.toFixed(1)} % of a core, ${memory.toFixed(0)} MB`
   })
-  const own = programs.filter(({ command }) => !command.includes('ffmpeg'))
+  const own = programs.filter(({ name }) => name !== 'ffmpeg')
   const total = (key: 'cpu' | 'memory') => own.reduce((sum, program) => sum + program[key], 0)
   const usage = { cpu: total('cpu'), memory: total('memory') }
   const sum = `Without FFmpeg: ${usage.cpu.toFixed(1)} % of a core, ${usage.memory.toFixed(0)} MB`

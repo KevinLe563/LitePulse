@@ -56,12 +56,6 @@ export class TestApp {
     return join(this.userData, 'settings.json')
   }
 
-  get processId(): number {
-    const id = this.app?.process().pid
-    if (!id) throw new Error('The app is not open')
-    return id
-  }
-
   async open(): Promise<void> {
     await this.launch()
     await this.waitForWindow()
@@ -83,9 +77,9 @@ export class TestApp {
   }
 
   /** What happens when the player starts the app while it is running. */
-  launchAgain(): void {
-    const program = this.app?.process().spawnfile
-    if (!program) throw new Error('The app is not open')
+  async launchAgain(): Promise<void> {
+    // Playwright only knows the program that it has started, which is a shell on Windows.
+    const program = await this.evaluate(() => process.execPath)
     spawn(program, this.args, { stdio: 'ignore' })
   }
 

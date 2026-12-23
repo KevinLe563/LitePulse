@@ -112,10 +112,11 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
     await keyboard.press('Control+y')
     await expect.poll(length).toBeCloseTo(50, 0)
 
-    // Space plays the video, even right after a button was used.
+    // Space plays the video, even right after a click on a button, which gets no ring from it.
     await button('Undo').click()
     await keyboard.press('Space')
     await button('Pause').waitFor()
+    expect(await app.page.locator(':focus-visible').count()).toBe(0)
     await keyboard.press('Space')
     await button('Play').waitFor()
 

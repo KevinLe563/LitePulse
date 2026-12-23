@@ -103,6 +103,16 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   })
+  useEffect(() => {
+    // Keys are for the video. If a clicked button kept the focus, the next key would only put
+    // a ring around it.
+    const onClick = ({ detail, target }: MouseEvent) => {
+      const isByMouse = detail > 0
+      if (isByMouse) (target as Element).closest('button')?.blur()
+    }
+    window.addEventListener('click', onClick)
+    return () => window.removeEventListener('click', onClick)
+  }, [])
 
   const save = async (title: string) => {
     player.ref.current?.pause()

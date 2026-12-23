@@ -1,22 +1,37 @@
 import type { GameEvent } from '../../shared/events.ts'
-import type { GameId } from '../../shared/games.ts'
-import type { RgbImage } from './valorant/killFeed.ts'
-import { KillFeedTracker, REPORT_DELAY } from './valorant/tracker.ts'
 
-/** Finds events in a game by looking at the recorded picture. */
+/** Packed RGB pixels, three bytes each, scaled so that the game image is 1080 px tall. */
+export interface RgbImage {
+  width: number
+  height: number
+  data: Uint8Array
+}
+
+/** Finds events in a game while it is being recorded. */
 export interface EventDetector {
-  /** Takes the next image and returns the events that are now certain. */
-  push(image: RgbImage, time: number): GameEvent[]
+  /**
+   * Returns the events that have become certain since the last look. Gets the upper right
+   * part of the picture, and the time of the video that it shows.
+   */
+  look(image: RgbImage, time: number): GameEvent[]
   /** Returns the events that were still undecided when the recording ended. */
   flush(): GameEvent[]
 }
 
-interface DetectorInfo {
-  create: () => EventDetector
+/**
+ * What LitePulse downloads for a game. Every folder in here becomes one file, which isn't
+ * part of the app, because not everybody plays every game.
+ */
+export interface GamePack {
+  createDetector: () => EventDetector
+  looksPerSecond: number
   /** The longest time, in seconds, between an event and its report. */
   reportDelay: number
 }
 
-export const DETECTORS: Record<GameId, DetectorInfo> = {
-  valorant: { create: () => new KillFeedTracker(), reportDelay: REPORT_DELAY },
+/** Stands in for a file that is missing. The game is recorded, but nothing is found in it. */
+export const EMPTY_PACK: GamePack = {
+  createDetector: () => ({ look: () => [], flush: () => [] }),
+  looksPerSecond: 1,
+  reportDelay: 0,
 }

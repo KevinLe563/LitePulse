@@ -1,5 +1,6 @@
 import { CircleCheck, FolderOpen, Star, Trash2 } from 'lucide-react'
 import { type MouseEvent, useEffect, useState } from 'react'
+import { GAME_IDS } from '../../shared/games.ts'
 import type { Video } from '../../shared/library.ts'
 import { formatDay, formatSize } from '../format.ts'
 import { call, useAppState } from '../state.tsx'
@@ -12,13 +13,15 @@ import { deleteVideos } from './VideoActions.tsx'
 interface LibraryPageProps {
   kind: 'clips' | 'recordings'
   onOpen: (id: string) => void
+  onChooseGames: () => void
 }
 
-export function LibraryPage({ kind, onOpen }: LibraryPageProps) {
+export function LibraryPage({ kind, onOpen, onChooseGames }: LibraryPageProps) {
   const state = useAppState()
   const [starredOnly, setStarredOnly] = useState(false)
   const all = state.videos.filter((video) => `${video.kind}s` === kind)
   const videos = starredOnly ? all.filter((video) => video.starred) : all
+  const hasGames = GAME_IDS.some((game) => state.settings.games[game])
   const Item = kind === 'clips' ? ClipCard : RecordingRow
   const { isSelecting, chosen, start, stop, chooseAll, toggle } = useSelection(videos)
   const deleteChosen = async () => {
@@ -97,8 +100,15 @@ export function LibraryPage({ kind, onOpen }: LibraryPageProps) {
           <p className="quiet">
             {starredOnly
               ? 'Star the ones you want to keep. They never get deleted to free up space.'
-              : EMPTY[kind]}
+              : hasGames
+                ? EMPTY[kind]
+                : 'Choose the games you play to get started'}
           </p>
+          {!starredOnly && !hasGames && (
+            <button type="button" className="button primary" onClick={onChooseGames}>
+              Choose games
+            </button>
+          )}
         </div>
       )}
     </>

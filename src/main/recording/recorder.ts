@@ -11,7 +11,7 @@ import {
   type Size,
 } from '../ffmpeg/capture.ts'
 import { FfmpegError, lastLines } from '../ffmpeg/ffmpeg.ts'
-import type { RgbImage } from '../games/valorant/killFeed.ts'
+import type { RgbImage } from '../games/detector.ts'
 import { AudioTimeline } from './audioTimeline.ts'
 
 /** Something that hears stereo 16-bit sound at 48 kHz. Returns a function to stop listening. */
@@ -22,8 +22,8 @@ export interface RecorderOptions {
   capture: Omit<CaptureOptions, 'audioPort'>
   sound?: SoundSource
   /**
-   * Gets the part of the picture with the kill feed a few times a second, and the time
-   * of the video that it shows. It can come in late when the computer is busy.
+   * Gets a part of the picture every now and then, and the time of the video that it
+   * shows. It can come in late when the computer is busy.
    */
   onLook: (image: RgbImage, time: number) => void
 }

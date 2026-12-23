@@ -1,6 +1,6 @@
 import koffi from 'koffi'
 import { GAME_IDS, GAMES } from '../../shared/games.ts'
-import type { FindGame, GameWindow } from '../recording/runningGame.ts'
+import type { FindGames, GameWindow } from '../recording/runningGame.ts'
 
 /** Smaller windows are splash screens. */
 const MIN_WIDTH = 640
@@ -12,22 +12,20 @@ const DISPLAY_ATTACHED = 0x1
 const DISPLAY_PRIMARY = 0x4
 
 /**
- * Creates a function that looks for a supported game.
+ * Creates a function that looks for supported games.
  *
- * It only goes through Windows' lists of processes and windows. The game's own
- * process is never opened, because anti-cheat software watches for that.
+ * It only goes through Windows' lists of processes and windows. The process of a game
+ * is never opened, because anti-cheat software watches for that.
  */
-export function createGameFinder(): FindGame {
+export function createGameFinder(): FindGames {
   const windows = loadWindowsApi()
   const programs = new Map(GAME_IDS.map((game) => [GAMES[game].process.toLowerCase(), game]))
 
-  return () => {
-    for (const { name, processId } of windows.listProcesses()) {
+  return () =>
+    [...windows.listProcesses()].flatMap(({ name, processId }) => {
       const game = programs.get(name.toLowerCase())
-      if (game) return { game, processId, window: windows.findWindow(processId) }
-    }
-    return undefined
-  }
+      return game ? [{ game, processId, window: windows.findWindow(processId) }] : []
+    })
 }
 
 interface Rect {

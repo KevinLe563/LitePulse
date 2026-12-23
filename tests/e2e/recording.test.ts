@@ -1,14 +1,19 @@
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { GameId } from '../../src/shared/games.ts'
+import { DEFAULT_GAME_SETTINGS } from '../../src/shared/settings.ts'
 import { hasFfmpeg, makeMatch } from '../support/ffmpeg.ts'
+import { LeagueServer, PLAYER } from '../support/leagueServer.ts'
 import { TestApp } from './testApp.ts'
 
 describe.skipIf(!hasFfmpeg)('recording a game', () => {
   let app: TestApp
   let match: string
   beforeEach(async () => {
-    app = await TestApp.create({ recordSound: false, quality: 'small' })
+    const games = { valorant: DEFAULT_GAME_SETTINGS, league: DEFAULT_GAME_SETTINGS }
+    app = await TestApp.create({ games, recordSound: false, quality: 'small' })
     match = join(app.folder, 'match.mp4')
     await makeMatch(match, 40, [
       { at: 3, killer: 'me', victim: 'enemy' },
@@ -18,14 +23,14 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
   })
   afterEach(() => app.remove())
 
-  const openGame = () => writeFile(app.gameFile, match)
+  const openGame = (game: GameId = 'valorant') => writeFile(app.gameFile, `${match}\n${game}`)
   const closeGame = () => rm(app.gameFile)
   const recorder = () => app.page.getByRole('region', { name: 'Recorder' })
   const kinds = (events: Array<{ kind: string }>) => events.map((event) => event.kind)
 
   it('starts with the game, counts and clips along, and stops with the game', async () => {
     await app.open()
-    await recorder().getByText('Waiting for VALORANT').waitFor()
+    await recorder().getByText('Waiting for a game').waitFor()
     const updateButton = app.page.getByRole('button', { name: 'Check for updates' })
     await updateButton.waitFor()
 
@@ -46,7 +51,7 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
       .waitFor()
 
     await closeGame()
-    await recorder().getByText('Waiting for VALORANT').waitFor()
+    await recorder().getByText('Waiting for a game').waitFor()
     await app.page.getByRole('button', { name: 'Recordings' }).click()
     await app.page.getByRole('img', { name: '2 kills, 1 death' }).waitFor()
 
@@ -64,6 +69,43 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     const clips = videos.filter((video) => video.kind === 'clip')
     expect(clips.map((clip) => kinds(clip.events))).toContainEqual(['kill', 'kill'])
     expect(clips.map((clip) => kinds(clip.events))).toContainEqual(['kill', 'kill', 'death'])
+  })
+
+  it('asks League of Legends what happens in a match', async () => {
+    const league = await LeagueServer.start(2999, 600)
+    try {
+      league.kill(PLAYER, 'Before the recording', [], 300)
+      await app.open()
+      // There are kills in this video too, but only VALORANT is recognized by its picture.
+      await openGame('league')
+      const overlay = await app.waitForOverlay()
+      await overlay.getByText('Recording League of Legends').waitFor()
+      const stopButton = recorder().getByRole('button', { name: 'Stop recording' })
+      await stopButton.waitFor()
+      await sleep(8000)
+      league.kill(PLAYER, 'Enemy 1')
+      await sleep(3000)
+      league.kill(PLAYER, 'Enemy 2')
+      league.kill('Friend', 'Enemy 3', [PLAYER])
+      league.kill('Enemy 4', PLAYER)
+      await recorder()
+        .getByText(/Deaths\s*1/)
+        .waitFor()
+      await stopButton.click()
+      await app.page.getByRole('listitem').getByText('Double kill').waitFor()
+    } finally {
+      await league.stop()
+    }
+
+    const { videos } = await app.state()
+    const recording = videos.find((video) => video.kind === 'recording')
+    if (!recording) throw new Error('The recording is not there')
+    expect(recording).toMatchObject({ game: 'league', title: expect.stringMatching(/^League of/) })
+    expect(kinds(recording.events)).toEqual(['kill', 'kill', 'assist', 'death'])
+    const [first, second] = recording.events
+    expect(first.time).toBeGreaterThan(7)
+    expect(first.time).toBeLessThan(11)
+    expect(second.time - first.time).toBeCloseTo(3, 0)
   })
 
   it('leaves the game alone once the player has stopped the recording', async () => {

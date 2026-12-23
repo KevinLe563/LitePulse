@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import packFiles from 'virtual:game-packs'
 import {
   app,
   type BrowserWindow,
@@ -8,17 +9,20 @@ import {
   Notification,
   nativeImage,
   nativeTheme,
+  net,
   shell,
 } from 'electron'
 import icon from '../../resources/icon.png?asset'
 import type { ApiHandlers, AppState, ClipRequest, Messages } from '../shared/api.ts'
-import { GAMES, type GameId } from '../shared/games.ts'
-import type { Settings } from '../shared/settings.ts'
+import { GAME_IDS, GAMES, type GameId } from '../shared/games.ts'
+import { DEFAULT_GAME_SETTINGS, type Settings } from '../shared/settings.ts'
 import { storageRules } from '../shared/storage.ts'
 import { ENCODER_NAMES, type Encoder, findEncoder, SOFTWARE_ENCODER } from './ffmpeg/encoders.ts'
 import { Ffmpeg } from './ffmpeg/ffmpeg.ts'
 import { ffmpegPath } from './ffmpeg/path.ts'
 import { findScaler, type Scaler } from './ffmpeg/scalers.ts'
+import { EMPTY_PACK, type GamePack } from './games/detector.ts'
+import { GamePacks } from './games/packs.ts'
 import { Library } from './library/library.ts'
 import { saveClip } from './library/saveClip.ts'
 import { LOG_FILE, log } from './log.ts'
@@ -27,13 +31,13 @@ import { openMainWindow, openOverlay, paintWindow } from './pages.ts'
 import { chooseSource } from './recording/chooseSource.ts'
 import type { RecordingResult } from './recording/liveRecording.ts'
 import { RecordingService } from './recording/recordingService.ts'
-import type { FindGame, GameWindow } from './recording/runningGame.ts'
+import type { FindGames, GameWindow } from './recording/runningGame.ts'
 import { createSoundSource } from './recording/soundCapture.ts'
 import { SettingsStore } from './settingsStore.ts'
 import { setStartWithWindows, startsWithWindows } from './startup.ts'
 import { createTestGame } from './testGame.ts'
 import { TrayIcon } from './tray.ts'
-import { shouldReopen, Updater } from './updater.ts'
+import { releaseAddress, shouldReopen, Updater } from './updater.ts'
 
 const UPDATE_INTERVAL = 60 * 60_000
 /** There may be no network yet when Windows has just started. */
@@ -41,8 +45,13 @@ const FIRST_UPDATE = 20_000
 
 /** Ties the parts of the app together. */
 export class LitePulse {
-  private readonly settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'), {
-    libraryFolder: join(app.getPath('videos'), 'LitePulse'),
+  private readonly settings: SettingsStore
+  private readonly packs = new GamePacks({
+    folder: join(app.getPath('userData'), 'games'),
+    files: packFiles,
+    source: releaseAddress,
+    fetch: (address, options) => net.fetch(address, options),
+    onProgress: () => this.publish(),
   })
   private readonly ffmpeg = new Ffmpeg(ffmpegPath())
   private readonly service: RecordingService
@@ -61,7 +70,15 @@ export class LitePulse {
   private isPublishing = false
   private savingClip: AbortController | undefined
 
-  constructor(findGame: FindGame) {
+  /** @param hasRunBefore Whether any version of LitePulse has been used on this computer. */
+  constructor(findGames: FindGames, hasRunBefore: boolean) {
+    this.settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'), {
+      libraryFolder: join(app.getPath('videos'), 'LitePulse'),
+      // Version 0.3 and later always save which games there are. The ones before that came
+      // with everything for VALORANT, so whoever has used them goes on recording it.
+      games: hasRunBefore ? { valorant: DEFAULT_GAME_SETTINGS } : {},
+    })
+
     const { LITEPULSE_TEST_GAME } = process.env
     const testGame = !app.isPackaged && LITEPULSE_TEST_GAME && createTestGame(LITEPULSE_TEST_GAME)
 
@@ -76,12 +93,14 @@ export class LitePulse {
       return encoder
     })
     this.service = new RecordingService({
-      findGame,
+      findGames,
       chooseSource,
       ...testGame,
       settings: () => this.settings.get(),
+      loadPack: (game) => this.loadPack(game),
       tools: () => this.recordingTools(),
       onStatus: () => this.publish(),
+      onLaunched: (game) => this.notePlaying(game),
       onStarted: (game, window) => this.greet(game, window),
       onFinished: (result) => this.announce(result),
       onProblem: (message, details) => this.warn(message, details),
@@ -97,6 +116,7 @@ export class LitePulse {
 
   /** @param args What the app was started with. */
   start(args: string[]): void {
+    void this.settings.update({})
     this.followWindows()
     this.openLibrary()
     serveMedia(() => this.library)
@@ -104,6 +124,7 @@ export class LitePulse {
     nativeTheme.on('updated', () => this.window && paintWindow(this.window))
     this.applySettings()
     this.service.start()
+    void this.updatePacks()
     this.publish()
 
     // The installer starts the app like this after an update.
@@ -111,7 +132,10 @@ export class LitePulse {
     if (isUpdated ? shouldReopen() : !args.includes('--hidden')) this.openWindow()
     // An update that doesn't work must not be installed over and over.
     if (!isUpdated) setTimeout(() => this.update(), FIRST_UPDATE)
-    setInterval(() => this.update(), UPDATE_INTERVAL)
+    setInterval(() => {
+      void this.update()
+      void this.updatePacks()
+    }, UPDATE_INTERVAL)
   }
 
   shutDown(): Promise<void> {
@@ -141,6 +165,7 @@ export class LitePulse {
       update: this.updater.status,
       canUpdate: this.canUpdate,
       settings: this.settings.get(),
+      downloads: this.packs.status,
       videos: this.library.list().filter((video) => !video.unfinished),
       recorder: this.service.status,
       libraryProblem,
@@ -244,6 +269,51 @@ export class LitePulse {
     this.updater.install({ isWindowOpen: this.window !== undefined })
   }
 
+  private async addGame(game: GameId): Promise<void> {
+    const { name } = GAMES[game]
+    try {
+      await this.packs.download(game)
+    } catch (error) {
+      log(`Downloading ${name} failed.`, error)
+      throw new Error(`Couldn't download ${name}. Check your connection.`)
+    }
+    const { games } = this.settings.get()
+    await this.updateSettings({
+      games: { ...games, [game]: games[game] ?? DEFAULT_GAME_SETTINGS },
+    })
+    log(`Added ${name}`)
+  }
+
+  private async removeGame(game: GameId): Promise<void> {
+    await this.updateSettings({ games: { ...this.settings.get().games, [game]: undefined } })
+    await this.updatePacks()
+    log(`Removed ${GAMES[game].name}`)
+  }
+
+  /** Gets what the player's games need. That changes with some of the updates of the app. */
+  private updatePacks(): Promise<void> {
+    const { games } = this.settings.get()
+    return this.packs
+      .keepOnly(GAME_IDS.filter((game) => games[game]))
+      .catch((error) => log("Couldn't get everything for the games.", error))
+  }
+
+  /** A game is still worth recording when there is no way to tell what happens in it. */
+  private async loadPack(game: GameId): Promise<GamePack> {
+    try {
+      return await this.packs.load(game)
+    } catch (error) {
+      this.warn(`Can't find kills in ${GAMES[game].name}. Check your connection.`, error)
+      return EMPTY_PACK
+    }
+  }
+
+  private notePlaying(game: GameId): void {
+    const { lastPlayed } = this.settings.get()
+    void this.settings.update({ lastPlayed: { ...lastPlayed, [game]: Date.now() } })
+    this.publish()
+  }
+
   /** A download could slow down a game, and closing the app would interrupt the rest. */
   private get canUpdate(): boolean {
     return !this.service.isBusy && !this.savingClip
@@ -271,6 +341,9 @@ export class LitePulse {
       chooseFolder: () => this.chooseFolder(),
       openFolder: async () => void (await shell.openPath(this.library.folder)),
       openLog: () => shell.showItemInFolder(LOG_FILE),
+
+      addGame: (game) => this.addGame(game),
+      removeGame: (game) => this.removeGame(game),
 
       checkForUpdate: () => this.updater.check(),
       installUpdate: () => this.installUpdate(),
@@ -356,7 +429,7 @@ export class LitePulse {
   private greet(game: GameId, { screen }: GameWindow): void {
     const { showOverlay, clipHotkey } = this.settings.get()
     if (!showOverlay) return
-    openOverlay(screen, { game: GAMES[game].name, hotkey: this.isHotkeyTaken ? '' : clipHotkey })
+    openOverlay(screen, GAMES[game], this.isHotkeyTaken ? '' : clipHotkey)
   }
 
   private announce({ game, duration, clips, isKept }: RecordingResult): void {

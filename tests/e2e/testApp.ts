@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
@@ -8,7 +8,7 @@ import { Library } from '../../src/main/library/library.ts'
 import type { AppState } from '../../src/shared/api.ts'
 import type { GameEvent } from '../../src/shared/events.ts'
 import type { Video } from '../../src/shared/library.ts'
-import type { Settings } from '../../src/shared/settings.ts'
+import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { FFMPEG } from '../support/ffmpeg.ts'
 
 /**
@@ -23,11 +23,15 @@ export class TestApp {
   page!: Page
   private app: ElectronApplication | undefined
 
+  /** The player has downloaded VALORANT, unless the settings say something else. */
   static async create(settings: Partial<Settings> = {}): Promise<TestApp> {
     const app = new TestApp(await mkdtemp(join(tmpdir(), 'litepulse-')))
-    const libraryFolder = app.libraryFolder
+    const { libraryFolder } = app
+    const games = { valorant: DEFAULT_GAME_SETTINGS }
     await mkdir(app.userData)
-    await writeFile(app.settingsFile, JSON.stringify({ libraryFolder, ...settings }))
+    await writeFile(app.settingsFile, JSON.stringify({ libraryFolder, games, ...settings }))
+    // An installed app looks for these in its release, which doesn't exist yet.
+    if (process.env.LITEPULSE_APP) await cp('dist/games', app.gamesFolder, { recursive: true })
     return app
   }
 
@@ -39,9 +43,14 @@ export class TestApp {
     return join(this.folder, 'library')
   }
 
-  /** The app believes that VALORANT is open for as long as this file exists. */
+  /** The app believes that a game is open for as long as this file exists. */
   get gameFile() {
     return join(this.folder, 'game.txt')
+  }
+
+  /** What the app has downloaded for the player's games. */
+  get gamesFolder() {
+    return join(this.userData, 'games')
   }
 
   get logFile() {

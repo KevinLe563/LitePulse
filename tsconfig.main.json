@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2024"], "types": ["node", "electron", "electron-vite/node"] },
-  "include": ["src/main", "src/preload", "src/shared", "tests", "*.ts"],
+  "include": ["src/main", "src/preload", "src/shared", "scripts", "tests", "*.ts"],
   "exclude": ["tests/e2e", "tests/installed"]
 }

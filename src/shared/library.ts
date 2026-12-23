@@ -14,7 +14,8 @@ export const videoSchema = z.object({
   /** Path inside the library folder. */
   file: z.string(),
   title: z.string(),
-  game: z.enum(GAME_IDS),
+  /** Left out when nobody knows, such as for videos that were copied into the folder. */
+  game: z.enum(GAME_IDS).optional().catch(undefined),
   /**
    * When the first frame was recorded, or an edited clip was saved. In milliseconds
    * since 1970.

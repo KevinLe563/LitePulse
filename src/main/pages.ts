@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { BrowserWindow, nativeTheme, type Point, screen, shell } from 'electron'
+import type { Game } from '../shared/games.ts'
 
 /** The same as `--page` and `--text` in `app.css`, for the parts that Windows draws. */
 const COLORS = {
@@ -53,18 +54,21 @@ const OVERLAY_SIZE = { width: 380, height: 68 }
 const OVERLAY_MARGIN = 24
 
 /**
- * Shows a message at the bottom right of the screen that starts at the given point, in
- * pixels. Games have nothing important there, and Riot doesn't want its maps to be covered.
+ * Tells the player that a game is being recorded, on the screen that starts at the given
+ * point, in pixels.
  *
  * It is an ordinary window, just like the notifications of Windows, so the game doesn't
  * notice any of this. The page closes it after a few seconds.
  */
-export function openOverlay(corner: Point, message: { game: string; hotkey: string }): void {
-  const { bounds } = screen.getDisplayNearestPoint(screen.screenToDipPoint(corner))
+export function openOverlay(origin: Point, { name, overlayCorner }: Game, hotkey: string): void {
+  const { bounds } = screen.getDisplayNearestPoint(screen.screenToDipPoint(origin))
+  const isTopLeft = overlayCorner === 'top left'
+  const right = bounds.width - OVERLAY_SIZE.width - OVERLAY_MARGIN
+  const bottom = bounds.height - OVERLAY_SIZE.height - OVERLAY_MARGIN
   const window = new BrowserWindow({
     ...OVERLAY_SIZE,
-    x: bounds.x + bounds.width - OVERLAY_SIZE.width - OVERLAY_MARGIN,
-    y: bounds.y + bounds.height - OVERLAY_SIZE.height - OVERLAY_MARGIN,
+    x: bounds.x + (isTopLeft ? OVERLAY_MARGIN : right),
+    y: bounds.y + (isTopLeft ? OVERLAY_MARGIN : bottom),
     show: false,
     frame: false,
     transparent: true,
@@ -80,7 +84,8 @@ export function openOverlay(corner: Point, message: { game: string; hotkey: stri
   const timer = setInterval(() => window.moveTop(), 500)
   window.on('closed', () => clearInterval(timer))
   window.webContents.on('render-process-gone', () => window.destroy())
-  loadPage(window, 'overlay', `${new URLSearchParams(message)}`)
+  const message = new URLSearchParams({ name, hotkey, corner: overlayCorner })
+  loadPage(window, 'overlay', `${message}`)
 }
 
 /** Shows one of the app's own pages, and makes sure that it stays there. */

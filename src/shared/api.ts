@@ -1,6 +1,7 @@
+import type { GameId } from './games.ts'
 import type { Segment, Video } from './library.ts'
 import type { Settings } from './settings.ts'
-import type { RecorderStatus, UpdateStatus } from './status.ts'
+import type { GameDownload, RecorderStatus, UpdateStatus } from './status.ts'
 
 /** Everything the window shows. It is sent again whenever something changes. */
 export interface AppState {
@@ -9,6 +10,7 @@ export interface AppState {
   /** Not while a game is open, or a clip is being saved. */
   canUpdate: boolean
   settings: Settings
+  downloads: Record<GameId, GameDownload>
   /** Finished videos, newest first. */
   videos: Video[]
   recorder: RecorderStatus
@@ -28,6 +30,11 @@ export interface Api {
   chooseFolder(): void
   openFolder(): void
   openLog(): void
+
+  /** Downloads what is needed for a game, and records it from then on. */
+  addGame(game: GameId): void
+  /** The videos of the game stay. */
+  removeGame(game: GameId): void
 
   /** Downloads a newer version, and tells whether there is one. */
   checkForUpdate(): boolean

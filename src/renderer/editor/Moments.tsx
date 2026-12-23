@@ -1,6 +1,7 @@
 import { Check, Plus } from 'lucide-react'
 import { type ClipPlan, planClips } from '../../shared/clips.ts'
 import { describeEvents } from '../../shared/events.ts'
+import type { GameId } from '../../shared/games.ts'
 import type { Video } from '../../shared/library.ts'
 import type { AutoClipRules } from '../../shared/settings.ts'
 import { EventIcon } from '../components/events.tsx'
@@ -16,6 +17,7 @@ export function findMoments({ events, duration }: Video, rules: AutoClipRules): 
 }
 
 interface MomentsProps {
+  game?: GameId
   moments: ClipPlan[]
   /** The ones that are in the clip. */
   chosen: ClipPlan[]
@@ -25,13 +27,13 @@ interface MomentsProps {
   onToggle: (moment: ClipPlan) => void
 }
 
-export function Moments({ moments, chosen, onPick, onToggle }: MomentsProps) {
+export function Moments({ game, moments, chosen, onPick, onToggle }: MomentsProps) {
   return (
     <section className={styles.moments} aria-label="Moments">
       <h2>Moments</h2>
       <ul>
         {moments.map((moment) => {
-          const title = describeEvents(moment.events)
+          const title = describeEvents(moment.events, game)
           const isChosen = chosen.includes(moment)
           return (
             <li key={moment.start} data-chosen={isChosen}>

@@ -24,6 +24,10 @@ const gameSchema = z.object({
   autoClip: autoClipSchema.prefault({}),
 })
 
+/** Something about each game, as far as it is known. */
+const perGame = <Value extends z.ZodType>(value: Value) =>
+  z.object({ valorant: value.optional(), league: value.optional() })
+
 export const settingsSchema = z.object({
   /** Where recordings and clips are kept. Empty until the app picks the Videos folder. */
   libraryFolder: z.string().default(''),
@@ -53,9 +57,15 @@ export const settingsSchema = z.object({
   /** "system" follows Windows. */
   theme: z.enum(['light', 'dark', 'system']).default('light'),
 
-  games: z.object({ valorant: gameSchema.prefault({}) }).prefault({}),
+  /** The games that the player has downloaded. */
+  games: perGame(gameSchema).default({}),
+  /** When each game was last opened, downloaded or not. In milliseconds since 1970. */
+  lastPlayed: perGame(z.number()).default({}),
 })
 
 export type Settings = z.infer<typeof settingsSchema>
 export type AutoClipRules = z.infer<typeof autoClipSchema>
 export type GameSettings = z.infer<typeof gameSchema>
+
+/** What every game starts with. */
+export const DEFAULT_GAME_SETTINGS: GameSettings = gameSchema.parse({})

@@ -7,10 +7,11 @@ import type { CaptureSource } from '../src/main/ffmpeg/capture.ts'
 import { copyPart, joinParts } from '../src/main/ffmpeg/edit.ts'
 import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
+import valorant from '../src/main/games/valorant/index.ts'
 import { Library } from '../src/main/library/library.ts'
 import { LiveRecording, type RecordingTools } from '../src/main/recording/liveRecording.ts'
 import type { SoundSource } from '../src/main/recording/recorder.ts'
-import { type Settings, settingsSchema } from '../src/shared/settings.ts'
+import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../src/shared/settings.ts'
 import { FFMPEG, hasFfmpeg, makeMatch } from './support/ffmpeg.ts'
 
 /** A quiet hum, delivered the way the sound capture does it. */
@@ -40,19 +41,21 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
   }, 60_000)
   afterAll(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }))
 
-  async function tools(name: string, changes: (settings: Settings) => void) {
-    const rules = () => ({ cap: 1e12, recordingsFirst: false })
-    const library = new Library({ folder: join(folder, name), ffmpeg, rules })
+  async function tools(name: string, changes: (rules: GameSettings) => void) {
+    const noCap = () => ({ cap: 1e12, recordingsFirst: false })
+    const library = new Library({ folder: join(folder, name), ffmpeg, rules: noCap })
     await library.load()
-    const settings = settingsSchema.parse({ quality: 'small' })
-    changes(settings)
+    const rules = structuredClone(DEFAULT_GAME_SETTINGS)
+    changes(rules)
     const problems: unknown[] = []
     const all: RecordingTools = {
       ffmpeg,
       scaler: 'cpu',
       encoder: SOFTWARE_ENCODER,
       library,
-      settings: () => settings,
+      pack: valorant,
+      settings: { fps: 60, quality: 'small' },
+      rules: () => rules,
       sound: hum,
       onChange: () => {},
       onProblem: (_, error) => problems.push(error),
@@ -61,9 +64,9 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
   }
 
   it.concurrent('records a match, spots what happens and cuts clips along the way', async () => {
-    const all = await tools('match', ({ games }) => {
-      Object.assign(games.valorant.autoClip, { minKills: 2, deaths: true })
-      Object.assign(games.valorant.autoClip, { secondsBefore: 2, secondsAfter: 2, streakGap: 3 })
+    const all = await tools('match', ({ autoClip }) => {
+      Object.assign(autoClip, { minKills: 2, deaths: true })
+      Object.assign(autoClip, { secondsBefore: 2, secondsAfter: 2, streakGap: 3 })
     })
     const recording = await LiveRecording.start('valorant', match, all)
     await sleep(15_000)
@@ -100,9 +103,9 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
   })
 
   it.concurrent('keeps only the clips when full recordings are not wanted', async () => {
-    const all = await tools('clips', ({ games }) => {
-      games.valorant.keepRecording = false
-      Object.assign(games.valorant.autoClip, { minKills: 1, secondsBefore: 2, secondsAfter: 1 })
+    const all = await tools('clips', (rules) => {
+      rules.keepRecording = false
+      Object.assign(rules.autoClip, { minKills: 1, secondsBefore: 2, secondsAfter: 1 })
     })
     const recording = await LiveRecording.start('valorant', match, all)
     // The match ends while both kills are still in the feed.
@@ -128,8 +131,8 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
   })
 
   it.concurrent('goes by the time of the video when FFmpeg falls behind', async () => {
-    const all = await tools('slow', ({ games }) => {
-      Object.assign(games.valorant.autoClip, { minKills: 1, secondsBefore: 2, secondsAfter: 1 })
+    const all = await tools('slow', ({ autoClip }) => {
+      Object.assign(autoClip, { minKills: 1, secondsBefore: 2, secondsAfter: 1 })
     })
     const file = join(folder, 'match.mp4')
     // Rows stay in the kill feed for far longer than they should by the computer's clock.

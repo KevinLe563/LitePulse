@@ -19,6 +19,14 @@ export type RecorderStatus = { problem?: string } & (
   | { state: 'saving' }
 )
 
+/** The file that LitePulse needs to find something in a game. */
+export interface GameDownload {
+  /** Bytes. */
+  size: number
+  /** How much of it has arrived, in percent, while it is on its way. */
+  percent?: number
+}
+
 /** Whether there is a newer version of LitePulse. */
 export type UpdateStatus =
   | { state: 'none' }

@@ -1,4 +1,4 @@
-import type { RgbImage } from '../../src/main/games/valorant/killFeed.ts'
+import type { RgbImage } from '../../src/main/games/detector.ts'
 
 type Rgb = [red: number, green: number, blue: number]
 

@@ -10,9 +10,10 @@ export function formatTime(seconds: number, withTenths = false): string {
   return withTenths ? `${text}.${tenths % 10}` : text
 }
 
-/** "1.2 GB" or "340 MB". */
+/** "1.2 GB", "340 MB" or "5 KB". */
 export function formatSize(bytes: number): string {
   const megabytes = bytes / 1024 ** 2
+  if (bytes > 0 && megabytes < 1) return `${Math.ceil(bytes / 1024)} KB`
   if (megabytes < 1000) return `${Math.round(megabytes)} MB`
   const gigabytes = megabytes / 1024
   return `${gigabytes.toFixed(gigabytes < 100 ? 1 : 0)} GB`
@@ -33,6 +34,15 @@ export function formatDay(time: number, now = Date.now()): string {
   }).format(time)
 }
 
+/** "today", "yesterday", "5 days ago" or "3 months ago". */
+export function formatDaysAgo(time: number, now = Date.now()): string {
+  // Some days have an hour more or less.
+  const days = Math.round((startOfDay(now) - startOfDay(time)) / (24 * 60 * 60_000))
+  const format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+  if (days < 31) return format.format(-days, 'day')
+  return format.format(-Math.round(days / 30.4), 'month')
+}
+
 /** The time of day, with a 12 or 24 hour clock depending on the computer. */
 export function formatClock(time: number): string {
   const { hourCycle } = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
@@ -43,6 +53,11 @@ export function formatClock(time: number): string {
 
 export function count(amount: number, one: string, many = `${one}s`): string {
   return `${amount} ${amount === 1 ? one : many}`
+}
+
+/** "kills, deaths and assists". */
+export function formatList(names: string[]): string {
+  return new Intl.ListFormat('en-GB').format(names)
 }
 
 /** "3 kills, 1 death", or an empty text when nothing happened. */

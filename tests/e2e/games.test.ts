@@ -1,0 +1,121 @@
+import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { hasFfmpeg } from '../support/ffmpeg.ts'
+import { UpdateServer } from '../support/updateServer.ts'
+import { TestApp } from './testApp.ts'
+
+const DAY = 24 * 60 * 60_000
+const VALORANT_FILE = expect.stringMatching(/^valorant-\w{8}\.mjs$/)
+
+describe.skipIf(!hasFfmpeg)('the games', () => {
+  let app: TestApp
+  afterEach(() => app.remove())
+
+  const recorder = () => app.page.getByRole('region', { name: 'Recorder' })
+  const openGames = () => app.page.getByRole('button', { name: 'Settings' }).click()
+  const files = () => readdir(app.gamesFolder).catch(() => [])
+  /** Everything that the page says about the games, line by line. */
+  const list = async () => {
+    const text = await app.page.getByRole('region', { name: 'Games', exact: true }).innerText()
+    return text.split('\n').filter((line) => line && !/KB$/.test(line))
+  }
+
+  it('are none at first, and the player downloads them', async () => {
+    app = await TestApp.create({ games: undefined })
+    const server = await UpdateServer.start('0.0.1', Buffer.from(''))
+    app.updateConfig = join(app.folder, 'app-update.yml')
+    await writeFile(app.updateConfig, server.config('unused'))
+    await app.open()
+    const { page } = app
+    await recorder().getByText('No games yet').waitFor()
+    await page.getByRole('button', { name: 'Choose games' }).click()
+    const finds = 'Finds kills, deaths and assists'
+    expect(await list()).toEqual([
+      'Download the games you want LitePulse to record',
+      ...['All games', 'League of Legends', finds, 'Download', 'VALORANT', finds, 'Download'],
+    ])
+    expect(await files()).toEqual([])
+
+    await page.getByRole('button', { name: 'Download VALORANT' }).click()
+    await page.getByRole('region', { name: 'Downloaded' }).getByText('VALORANT').waitFor()
+    expect(await files()).toEqual([VALORANT_FILE])
+    await recorder().getByText('Waiting for VALORANT').waitFor()
+
+    // Without a connection, there is only one of them.
+    await server.stop()
+    await page.getByRole('button', { name: 'Download League of Legends' }).click()
+    await page.getByText("Couldn't download League of Legends. Check your connection.").waitFor()
+    await app.close()
+    await app.open()
+    await openGames()
+    const more = ['More games', 'League of Legends', finds, 'Download']
+    await expect.poll(list).toEqual(['Downloaded', 'VALORANT', finds, ...more])
+  })
+
+  it('can be searched, also by the names that players use', async () => {
+    app = await TestApp.create()
+    await app.open()
+    await openGames()
+    const search = app.page.getByRole('searchbox', { name: 'Search games' })
+    await search.fill(' LOL')
+    await expect
+      .poll(async () => (await list()).slice(0, 2))
+      .toEqual(['More games', 'League of Legends'])
+    await search.fill('valo')
+    await expect.poll(async () => (await list()).slice(0, 2)).toEqual(['Downloaded', 'VALORANT'])
+    await search.fill('chess')
+    await expect.poll(list).toEqual(['No games found'])
+  })
+
+  it('are sorted by when they were played', async () => {
+    const lastPlayed = { valorant: Date.now() - DAY, league: Date.now() - 3 * DAY }
+    app = await TestApp.create({ lastPlayed, games: {} })
+    await app.open()
+    await openGames()
+    const valorant = ['VALORANT', 'Last played yesterday']
+    const league = (day: string) => ['League of Legends', `Last played ${day}`]
+    expect((await list()).slice(1)).toEqual([
+      ...['Recently played', ...valorant, 'Download', ...league('3 days ago'), 'Download'],
+    ])
+
+    // It counts as played whether LitePulse records it or not.
+    await writeFile(app.gameFile, 'match.mp4\nleague')
+    await expect.poll(list).toContain('Last played today')
+    expect((await app.state()).recorder.state).toBe('waiting')
+    for (const name of ['VALORANT', 'League of Legends']) {
+      await app.page.getByRole('button', { name: `Download ${name}` }).click()
+      await app.page.getByRole('button', { name: `Download ${name}` }).waitFor({ state: 'hidden' })
+    }
+    await expect.poll(list).toEqual(['Downloaded', ...league('today'), ...valorant])
+  })
+
+  it('can be removed, but their videos stay', async () => {
+    app = await TestApp.create()
+    await app.addVideos([{ title: 'Ace' }])
+    await app.open()
+    const { page } = app
+    await openGames()
+    await expect.poll(files).toEqual([VALORANT_FILE])
+    await page.getByRole('button', { name: /^VALORANT/ }).click()
+    await page.getByRole('button', { name: 'Back to all games' }).click()
+    await page.getByRole('button', { name: /^VALORANT/ }).click()
+    await page.getByRole('button', { name: 'Remove' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+    await page.getByRole('button', { name: 'Download VALORANT' }).waitFor()
+    await expect.poll(files).toEqual([])
+    await recorder().getByText('No games yet').waitFor()
+    await page.getByRole('button', { name: /^Clips/ }).click()
+    await page.getByRole('listitem').getByText('Ace').waitFor()
+  })
+
+  it('include VALORANT for everybody who has used an older version', async () => {
+    app = await TestApp.create({ games: undefined })
+    await mkdir(dirname(app.logFile), { recursive: true })
+    await writeFile(app.logFile, 'LitePulse 0.2.0 on win32\n')
+    await app.open()
+    await recorder().getByText('Waiting for VALORANT').waitFor()
+    await expect.poll(files).toEqual([VALORANT_FILE])
+    expect(await app.savedSettings()).toMatchObject({ games: { valorant: { record: true } } })
+  })
+})

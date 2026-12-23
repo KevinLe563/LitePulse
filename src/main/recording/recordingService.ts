@@ -5,17 +5,21 @@ import type { RecorderStatus } from '../../shared/status.ts'
 import { GIGABYTE } from '../../shared/storage.ts'
 import type { CaptureSource } from '../ffmpeg/capture.ts'
 import { SOFTWARE_ENCODER } from '../ffmpeg/encoders.ts'
+import type { GamePack } from '../games/detector.ts'
 import { LiveRecording, type RecordingResult, type RecordingTools } from './liveRecording.ts'
-import type { FindGame, GameWindow, RunningGame } from './runningGame.ts'
+import type { FindGames, GameWindow, RunningGame } from './runningGame.ts'
 
 export interface ServiceOptions {
-  findGame: FindGame
+  findGames: FindGames
   /** Picks what to record, given how often recording this game has failed already. */
   chooseSource: (window: GameWindow, settings: Settings, failures: number) => CaptureSource
   settings: () => Settings
+  loadPack: (game: GameId) => Promise<GamePack>
   /** Waits until it is known what the graphics card can do, and the library is open. */
   tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'scaler' | 'encoder' | 'library' | 'sound'>>
   onStatus: () => void
+  /** Called when a game has been opened, even if it isn't recorded. */
+  onLaunched: (game: GameId) => void
   /** Called when the recording of a newly launched game has started. */
   onStarted: (game: GameId, window: GameWindow) => void
   /** Called when a game has ended and all its clips are ready. */
@@ -42,11 +46,13 @@ interface Launch {
   retryAt: number
 }
 
-/** Watches for games and records them from start to end. */
+/** Watches for games and records them from start to end, one at a time. */
 export class RecordingService {
   private readonly options: ServiceOptions
   private timer: NodeJS.Timeout | undefined
   private looking: Promise<void> | undefined
+  /** The process IDs of the games that were open at the last look. */
+  private open = new Set<number>()
   private launch: Launch = newLaunch()
   private isStarting = false
   private current: { recording: LiveRecording; window: GameWindow; misses: number } | undefined
@@ -114,7 +120,12 @@ export class RecordingService {
   }
 
   private async followGame(): Promise<void> {
-    const running = this.options.findGame()
+    const games = this.options.findGames()
+    const launched = games.filter(({ processId }) => !this.open.has(processId))
+    this.open = new Set(games.map(({ processId }) => processId))
+    for (const { game } of launched) this.options.onLaunched(game)
+
+    const running = this.choose(games)
     if (running?.processId !== this.launch.processId) {
       this.launch = newLaunch(running)
       if (running) this.problem = undefined
@@ -127,22 +138,35 @@ export class RecordingService {
     }
   }
 
-  /** Whether the recorded window is gone. While a game changes its mode, it can be hidden briefly. */
-  private hasEnded(current: { window: GameWindow; misses: number }, running?: RunningGame) {
+  /** Picks the game to follow: one that should be recorded, and rather the same as before. */
+  private choose(games: RunningGame[]): RunningGame | undefined {
+    const wanted = games.filter(({ game }) => this.options.settings().games[game]?.record)
+    const isSame = ({ processId }: RunningGame) => processId === this.launch.processId
+    return wanted.find(isSame) ?? wanted[0] ?? games.find(isSame) ?? games[0]
+  }
+
+  /**
+   * Whether the recorded window is gone, or the player has removed the game. While a game
+   * changes its mode, its window can be hidden briefly.
+   */
+  private hasEnded(current: NonNullable<typeof this.current>, running?: RunningGame): boolean {
+    if (!this.options.settings().games[current.recording.game]) return true
     const isThere = running?.window?.handle === current.window.handle
     current.misses = isThere ? 0 : current.misses + 1
     return !running || current.misses >= 2
   }
 
   private async record(game: GameId, window: GameWindow): Promise<void> {
-    const { settings, chooseSource, tools, onProblem, onStatus, onStarted } = this.options
+    const { chooseSource, loadPack, tools, onProblem, onStatus, onStarted } = this.options
     const { launch } = this
-    if (launch.isStopped || Date.now() < launch.retryAt || !settings().games[game].record) return
+    const settings = this.options.settings()
+    const rules = settings.games[game]
+    if (launch.isStopped || Date.now() < launch.retryAt || !rules?.record) return
 
     this.isStarting = true
     onStatus()
     try {
-      const found = await tools()
+      const [found, pack] = await Promise.all([tools(), loadPack(game)])
       if ((await freeSpace(found.library.folder)) < FREE_SPACE) {
         launch.retryAt = Date.now() + 60_000
         this.warn('Not enough disk space. Free up at least 2 GB to record.')
@@ -150,12 +174,14 @@ export class RecordingService {
       }
       const recording = await LiveRecording.start(
         game,
-        chooseSource(window, settings(), launch.failures),
+        chooseSource(window, settings, launch.failures),
         {
           ...found,
           // By the third attempt the graphics card may be to blame.
           ...(launch.failures >= 2 && { scaler: 'cpu', encoder: SOFTWARE_ENCODER }),
+          pack,
           settings,
+          rules: () => this.options.settings().games[game] ?? rules,
           onChange: onStatus,
           onProblem,
         },

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { GAME_IDS, GAMES } from '../../shared/games.ts'
 import { type Video, videoSchema } from '../../shared/library.ts'
 import { planCleanup, type StorageRules } from '../../shared/storage.ts'
 import { repair, savePicture } from '../ffmpeg/edit.ts'
@@ -176,7 +177,7 @@ export class Library {
           kind,
           file,
           title: basename(name, '.mp4'),
-          game: 'valorant',
+          game: GAME_IDS.find((game) => name.startsWith(GAMES[game].name)),
           createdAt: (await stat(path)).mtimeMs,
           duration: info.duration,
           events: [],

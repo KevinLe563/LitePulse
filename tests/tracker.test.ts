@@ -15,7 +15,7 @@ function play(feed: Array<FeedRow & { at: number }>, seconds: number): GameEvent
     const rows = feed.filter((row) => time >= row.at && time < row.at + ROW_LIFETIME)
     const justLeft = feed.some((row) => time - row.at >= 5 && time - row.at < 5.2)
     // Rows below a row that has just left slide up into its place.
-    events.push(...tracker.push(drawFeed({ rows, slide: justLeft ? -20 : 0 }), time))
+    events.push(...tracker.look(drawFeed({ rows, slide: justLeft ? -20 : 0 }), time))
   }
   return [...events, ...tracker.flush()]
 }
@@ -60,9 +60,9 @@ describe('KillFeedTracker', () => {
 
   it('ignores something that only flashes by', () => {
     const tracker = new KillFeedTracker()
-    tracker.push(drawFeed({ rows: [{ killer: 'me', victim: 'enemy' }] }), 0)
+    tracker.look(drawFeed({ rows: [{ killer: 'me', victim: 'enemy' }] }), 0)
     for (let time = 0.2; time < 7; time += 0.2) {
-      expect(tracker.push(drawFeed({ rows: [] }), time)).toEqual([])
+      expect(tracker.look(drawFeed({ rows: [] }), time)).toEqual([])
     }
     expect(tracker.flush()).toEqual([])
   })

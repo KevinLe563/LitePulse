@@ -22,9 +22,11 @@ function Status({ recorder }: { recorder: RecorderStatus }) {
   const { settings } = useAppState()
   switch (recorder.state) {
     case 'waiting': {
-      const games = GAME_IDS.filter((game) => settings.games[game].record)
-      if (games.length === 0) return <Line>Recording is off</Line>
-      return <Line>Waiting for {games.map((game) => GAMES[game].name).join(' or ')}</Line>
+      const games = GAME_IDS.filter((game) => settings.games[game])
+      if (games.length === 0) return <Line>No games yet</Line>
+      const [first, ...others] = games.filter((game) => settings.games[game]?.record)
+      if (!first) return <Line>Recording is off</Line>
+      return <Line>Waiting for {others.length > 0 ? 'a game' : GAMES[first].name}</Line>
     }
     case 'starting':
       return <Line isLive>Starting to record</Line>

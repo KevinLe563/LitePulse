@@ -13,12 +13,7 @@
  * Only the recorded picture is read. Nothing here touches the game itself.
  */
 
-/** Packed RGB pixels, three bytes each, scaled so that the game image is 1080 px tall. */
-export interface RgbImage {
-  width: number
-  height: number
-  data: Uint8Array
-}
+import type { RgbImage } from '../detector.ts'
 
 export interface OwnRow {
   kind: 'kill' | 'death' | 'assist'

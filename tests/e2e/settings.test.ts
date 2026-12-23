@@ -24,6 +24,7 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
   afterEach(() => app.remove())
 
   const field = (name: string) => app.page.getByRole('textbox', { name })
+  const openGame = () => app.page.getByRole('button', { name: /^VALORANT/ }).click()
   const openPage = (name: string) =>
     app.page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name }).click()
   const forecast = (clips: string) =>
@@ -31,8 +32,8 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
 
   it('shows at once what the rules for clips would do, and remembers them', async () => {
     const { page } = app
-    // The game comes first, without having to look for it.
-    await page.getByRole('region', { name: 'VALORANT' }).waitFor()
+    // The games come first, without having to look for them.
+    await openGame()
     await forecast('2 clips')
     await field('Kills in a row').fill('3')
     await page.keyboard.press('Enter')
@@ -43,12 +44,13 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
     await page.keyboard.press('Enter')
     await expect.poll(() => field('Kills in a row').inputValue()).toBe('5')
     await expect
-      .poll(async () => (await app.savedSettings()).games.valorant.autoClip)
+      .poll(async () => (await app.savedSettings()).games.valorant?.autoClip)
       .toMatchObject({ minKills: 5, deaths: true, secondsBefore: 8 })
 
     await app.close()
     await app.open()
     await app.page.getByRole('button', { name: 'Settings' }).click()
+    await openGame()
     expect(await field('Kills in a row').inputValue()).toBe('5')
   })
 

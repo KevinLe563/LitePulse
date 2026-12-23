@@ -4,7 +4,7 @@ import styles from './fields.module.css'
 /** Settings that belong together. */
 export function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className={styles.group}>
+    <section className={styles.group} aria-label={title}>
       {title && <h3>{title}</h3>}
       <div className={styles.card}>{children}</div>
     </section>
@@ -47,7 +47,7 @@ export function SwitchRow({ title, hint, value, onChange }: RowProps & FieldProp
   )
 }
 
-function Description({ title, hint }: RowProps) {
+export function Description({ title, hint }: RowProps) {
   return (
     <div>
       <p>{title}</p>

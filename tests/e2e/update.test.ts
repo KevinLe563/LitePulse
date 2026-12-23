@@ -65,7 +65,7 @@ describe.skipIf(!hasFfmpeg)('updates', () => {
     expect(await countWindows()).toBe(0)
   })
 
-  it('are the only thing that the app goes online for', async () => {
+  it('are the only thing that the app goes online for, next to the games', async () => {
     await start('0.0.1')
     let connections = 0
     // Stands in for every other computer that the app may want to talk to.
@@ -78,14 +78,16 @@ describe.skipIf(!hasFfmpeg)('updates', () => {
     const rules = `MAP * 127.0.0.1:${port}, EXCLUDE 127.0.0.1`
     await app.launch('--no-proxy-server', `--host-resolver-rules=${rules}`)
     await app.waitForWindow()
-    await expect.poll(() => server.requests).toEqual(['latest.yml'])
+    const game = expect.stringMatching(/^valorant-\w{8}\.mjs$/)
+    await expect.poll(() => server.requests.toSorted()).toEqual(['latest.yml', game])
     await setTimeout(2000)
+    expect(server.requests).toHaveLength(2)
     internet.close()
     expect(connections).toBe(0)
   })
 
   it('leaves it to the player to look for new versions', async () => {
-    await start('0.0.1', { autoUpdate: false })
+    await start('0.0.1', { autoUpdate: false, games: {} })
     await app.open()
     const { version } = await app.state()
     await app.page.getByText(`v${version}`, { exact: true }).waitFor()

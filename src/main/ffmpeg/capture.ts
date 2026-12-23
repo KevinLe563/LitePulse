@@ -23,6 +23,8 @@ export interface CaptureOptions {
   encoder: Encoder
   fps: number
   quality: Settings['quality']
+  /** How often the detector gets to see the picture. */
+  looksPerSecond: number
   /** Port that the sound arrives on. Left out for a silent recording. */
   audioPort?: number
   file: string
@@ -32,8 +34,6 @@ export interface CaptureOptions {
 export const AUDIO_RATE = 48_000
 export const AUDIO_CHANNELS = 2
 
-/** How often the detector gets to see the picture. */
-const LOOKS_PER_SECOND = 5
 const LOOK_HEIGHT = 360
 
 /** The size to record a screen at, given the largest height the player wants. */
@@ -69,7 +69,7 @@ export function readTime([red, green, blue]: Uint8Array): number {
  * for the detector to its standard output, each followed by a line with its time.
  */
 export function captureArgs(options: CaptureOptions): string[] {
-  const { source, encoder, fps, quality, audioPort, file } = options
+  const { source, encoder, fps, quality, looksPerSecond, audioPort, file } = options
   const { capture } = source
   const look = lookSize(capture)
   const isOnGpu = source.method === 'window' || (source.method === 'screen' && !isScaled(source))
@@ -85,7 +85,7 @@ export function captureArgs(options: CaptureOptions): string[] {
     `${sourceFilter(options)},split[game][look]`,
     `[game]${chain(isOnGpu ? ENCODER_FILTERS[encoder.input] : ['format=nv12'])}[video]`,
     `[look]${chain([
-      `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${1 / LOOKS_PER_SECOND})'`,
+      `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${1 / looksPerSecond})'`,
       ...(isOnGpu ? ['hwdownload', 'format=bgra'] : []),
       'crop=iw/2:ih/3:iw/2:ih*0.055',
       `scale=${look.width}:${look.height}`,

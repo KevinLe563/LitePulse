@@ -1,21 +1,24 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { CaptureSource } from '../src/main/ffmpeg/capture.ts'
 import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
+import valorant from '../src/main/games/valorant/index.ts'
 import { Library } from '../src/main/library/library.ts'
 import { chooseSource } from '../src/main/recording/chooseSource.ts'
 import type { RecordingResult } from '../src/main/recording/liveRecording.ts'
 import { RecordingService } from '../src/main/recording/recordingService.ts'
 import type { RunningGame } from '../src/main/recording/runningGame.ts'
-import { type Settings, settingsSchema } from '../src/shared/settings.ts'
+import type { GameId } from '../src/shared/games.ts'
+import { DEFAULT_GAME_SETTINGS, type Settings, settingsSchema } from '../src/shared/settings.ts'
 import { FFMPEG, hasFfmpeg, makeMatch } from './support/ffmpeg.ts'
 
 const SIZE = { width: 1280, height: 720 }
-const game = (processId: number, handle = 1): RunningGame => ({
-  game: 'valorant',
+const game = (processId: number, handle = 1, id: GameId = 'valorant'): RunningGame => ({
+  game: id,
   processId,
   window: { handle, isMinimized: false, size: SIZE, screen: { x: 0, y: 0, ...SIZE, output: 0 } },
 })
@@ -79,25 +82,30 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     const rules = () => ({ cap: 1e12, recordingsFirst: false })
     const library = new Library({ folder: join(folder, name), ffmpeg, rules })
     await library.load()
-    const settings = settingsSchema.parse({ quality: 'small' })
-    settings.games.valorant.autoClip.minKills = 1
+    const own = structuredClone(DEFAULT_GAME_SETTINGS)
+    own.autoClip.minKills = 1
+    const settings = settingsSchema.parse({ quality: 'small', games: { valorant: own } })
     const world = {
       running: undefined as RunningGame | undefined,
+      others: [] as RunningGame[],
       results: [] as RecordingResult[],
       problems: [] as string[],
       starts: 0,
-      launches: 0,
+      launches: [] as GameId[],
+      greetings: 0,
     }
     const service = new RecordingService({
-      findGame: () => world.running,
+      findGames: () => [...world.others, ...(world.running ? [world.running] : [])],
       chooseSource: (): CaptureSource => {
         world.starts++
         return { method: 'input', args: ['-re', '-i', source()], capture: SIZE }
       },
       settings: () => settings,
+      loadPack: async () => valorant,
       tools: async () => ({ ffmpeg, scaler: 'cpu', encoder: SOFTWARE_ENCODER, library }),
       onStatus: () => {},
-      onStarted: () => world.launches++,
+      onLaunched: (id) => world.launches.push(id),
+      onStarted: () => world.greetings++,
       onFinished: (result) => world.results.push(result),
       onProblem: (message) => world.problems.push(message),
     })
@@ -141,14 +149,14 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     await reach('recording')
     expect(world.starts).toBe(3)
     // The player is only told about it when the game has just been launched.
-    expect(world.launches).toBe(2)
+    expect(world.greetings).toBe(2)
     await service.shutDown()
     expect(service.status.state).not.toBe('recording')
   })
 
   it.concurrent('leaves a game alone that should not be recorded', async () => {
     const { world, settings, service } = await watch('off', () => match)
-    settings.games.valorant.record = false
+    settings.games.valorant = { ...DEFAULT_GAME_SETTINGS, record: false }
     expect(service.isBusy).toBe(false)
     world.running = game(500)
     // The app must not update itself during the game, even though nothing is recorded.
@@ -158,6 +166,32 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     world.running = undefined
     await vi.waitFor(() => expect(service.isBusy).toBe(false), { timeout: 15_000 })
     await service.shutDown()
+  })
+
+  it.concurrent('records the right one of several games', async () => {
+    const { world, settings, service, reach } = await watch('several', () => match)
+    // The player hasn't downloaded League of Legends.
+    world.others = [game(600, 6, 'league')]
+    await vi.waitFor(() => expect(world.launches).toEqual(['league']), { timeout: 15_000 })
+    expect(service.status.state).toBe('waiting')
+    world.running = game(601)
+    await reach('recording')
+    expect(service.status).toMatchObject({ game: 'valorant' })
+    expect(world.launches).toEqual(['league', 'valorant'])
+
+    // It stays with the first game, and only ends when the player removes that.
+    settings.games.league = DEFAULT_GAME_SETTINGS
+    await sleep(3000)
+    expect(service.status).toMatchObject({ game: 'valorant' })
+    settings.games.valorant = undefined
+    const isLeague = () => expect(service.status).toMatchObject({ game: 'league' })
+    await vi.waitFor(isLeague, { timeout: 15_000 })
+    await reach('recording')
+    expect(world.launches).toHaveLength(2)
+    await service.shutDown()
+    // Both are saved at the same time, so either can be the first to be done.
+    expect(world.results.map((result) => result.game).toSorted()).toEqual(['league', 'valorant'])
+    expect(world.problems).toEqual([])
   })
 
   it.concurrent('starts over when the game opens another window', async () => {

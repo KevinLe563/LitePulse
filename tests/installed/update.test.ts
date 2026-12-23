@@ -42,6 +42,10 @@ describe('updating', () => {
   it('restarts with the new version, and opens the window again', async () => {
     const app = await _electron.launch({ executablePath: program })
     const page = await app.firstWindow()
+    // This player is new. The games come from the same place as the updates.
+    await page.getByRole('button', { name: 'Choose games' }).click()
+    await page.getByRole('button', { name: 'Download VALORANT' }).click()
+    await page.getByRole('region', { name: 'Downloaded' }).getByText('VALORANT').waitFor()
     const button = page.getByRole('button', { name: 'Update to 99.0.0' })
     await button.waitFor({ timeout: 60_000 })
     await Promise.all([app.waitForEvent('close'), button.click()])

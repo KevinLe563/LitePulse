@@ -17,5 +17,5 @@ export interface GameWindow {
   screen: Size & { x: number; y: number; output: number }
 }
 
-/** Looks for a supported game that is open right now. */
-export type FindGame = () => RunningGame | undefined
+/** Looks for supported games that are open right now. */
+export type FindGames = () => RunningGame[]

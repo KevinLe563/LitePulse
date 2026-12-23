@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LivePlanner, planClips } from '../src/shared/clips.ts'
 import { describeEvents, eventsBetween, type GameEvent } from '../src/shared/events.ts'
-import { type AutoClipRules, settingsSchema } from '../src/shared/settings.ts'
+import { type AutoClipRules, DEFAULT_GAME_SETTINGS } from '../src/shared/settings.ts'
 
-const defaults = settingsSchema.parse({}).games.valorant.autoClip
+const defaults = DEFAULT_GAME_SETTINGS.autoClip
 const rules = (changes: Partial<AutoClipRules>): AutoClipRules => ({ ...defaults, ...changes })
 const kill = (time: number, headshot = false): GameEvent => ({ kind: 'kill', time, headshot })
 const death = (time: number): GameEvent => ({ kind: 'death', time })
@@ -103,6 +103,10 @@ describe('events', () => {
     expect(describeEvents(Array.from({ length: 6 }, (_, i) => kill(i)))).toBe('6 kills')
     expect(describeEvents([assist(1), death(2)])).toBe('Death')
     expect(describeEvents([])).toBe('Clip')
+    // Every game has its own words for this.
+    const five = Array.from({ length: 5 }, (_, i) => kill(i))
+    expect(describeEvents(five, 'valorant')).toBe('5 kills')
+    expect(describeEvents(five, 'league')).toBe('Pentakill')
   })
 
   it('counts event times from the start of a clip', () => {

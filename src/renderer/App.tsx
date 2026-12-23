@@ -32,7 +32,11 @@ export function App() {
             {page === 'settings' ? (
               <SettingsPage />
             ) : (
-              <LibraryPage kind={page} onOpen={setOpenId} />
+              <LibraryPage
+                kind={page}
+                onOpen={setOpenId}
+                onChooseGames={() => setPage('settings')}
+              />
             )}
           </main>
           <Version />

@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs'
 import { app, session } from 'electron'
 import { LitePulse } from './litePulse.ts'
-import { log, openLog } from './log.ts'
+import { LOG_FILE, log, openLog } from './log.ts'
 import { registerMediaProtocol } from './media.ts'
 
 registerMediaProtocol()
@@ -17,6 +18,7 @@ if (app.requestSingleInstanceLock()) {
 }
 
 async function start(): Promise<void> {
+  const hasRunBefore = existsSync(LOG_FILE)
   openLog()
   log(`LitePulse ${app.getVersion()} on ${process.platform} ${process.getSystemVersion()}`)
   // Recording goes on when something else breaks.
@@ -26,7 +28,7 @@ async function start(): Promise<void> {
     allow(permission === 'fullscreen')
   })
 
-  const litePulse = new LitePulse(await createGameFinder())
+  const litePulse = new LitePulse(await createGameFinder(), hasRunBefore)
   litePulse.start(process.argv)
 
   app.on('second-instance', () => litePulse.openWindow())
@@ -39,6 +41,6 @@ async function start(): Promise<void> {
 }
 
 async function createGameFinder() {
-  if (process.platform !== 'win32') return () => undefined
+  if (process.platform !== 'win32') return () => []
   return (await import('./windows/findGame.ts')).createGameFinder()
 }

@@ -1,5 +1,6 @@
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { app } from 'electron'
 import { NsisUpdater } from 'electron-updater'
 import type { UpdateStatus } from '../shared/status.ts'
@@ -7,6 +8,14 @@ import { log } from './log.ts'
 
 /** Exists while an update is installed that has closed the window. */
 const REOPEN_FILE = join(app.getPath('userData'), 'reopen')
+
+/**
+ * Says where the releases are. The installer brings this file along. To try updates without
+ * installing the app, `LITEPULSE_TEST_UPDATES` can have the path of one.
+ */
+const CONFIG_FILE = app.isPackaged
+  ? join(process.resourcesPath, 'app-update.yml')
+  : process.env.LITEPULSE_TEST_UPDATES
 
 /** Downloads new versions of LitePulse from its releases on GitHub, and installs them. */
 export class Updater {
@@ -26,12 +35,9 @@ export class Updater {
       const { status } = this
       if (status.state === 'downloading') this.show({ ...status, percent: Math.floor(percent) })
     })
-
-    // A file like the `app-update.yml` of the installed app, to try this without installing it.
-    const { LITEPULSE_TEST_UPDATES } = process.env
-    if (!app.isPackaged && LITEPULSE_TEST_UPDATES) {
+    if (!app.isPackaged && CONFIG_FILE) {
       updater.forceDevUpdateConfig = true
-      updater.updateConfigPath = LITEPULSE_TEST_UPDATES
+      updater.updateConfigPath = CONFIG_FILE
     }
   }
 
@@ -83,6 +89,15 @@ export class Updater {
     this.status = status
     this.onChange()
   }
+}
+
+/** The address of the files that were released together with this version of the app. */
+export function releaseAddress(): string {
+  if (!CONFIG_FILE) return pathToFileURL(join(app.getAppPath(), 'dist', 'games')).href
+  const config = readFileSync(CONFIG_FILE, 'utf8')
+  const read = (key: string) => config.match(new RegExp(`^${key}: (.+)$`, 'm'))?.[1]
+  const repository = `https://github.com/${read('owner')}/${read('repo')}`
+  return read('url') ?? `${repository}/releases/download/v${app.getVersion()}`
 }
 
 /** Whether the app was closed by an update that should open the window again. */

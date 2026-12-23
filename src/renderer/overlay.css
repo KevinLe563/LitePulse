@@ -1,10 +1,13 @@
 /* On top of a game, so this looks the same in both themes. */
 body {
   display: flex;
-  justify-content: flex-end;
   margin: 0;
   overflow: hidden;
   user-select: none;
+}
+
+body[data-corner="bottom right"] {
+  justify-content: flex-end;
 }
 
 main {

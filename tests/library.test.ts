@@ -116,6 +116,15 @@ describe('Library', () => {
     expect(library.get(clip.id)).toBeDefined()
   })
 
+  it('keeps a video whose game it does not know', async () => {
+    const library = await open()
+    const clip = await addClip(library, 1000)
+    // A newer version of LitePulse may have more games.
+    const details = join(folder, '.litepulse', `${clip.id}.json`)
+    await writeFile(details, JSON.stringify({ ...clip, game: 'chess' }))
+    expect((await open()).list()).toEqual([{ ...clip, game: undefined }])
+  })
+
   it('picks file names that are free and allowed on Windows', async () => {
     const library = await open()
     await addClip(library, 1000)

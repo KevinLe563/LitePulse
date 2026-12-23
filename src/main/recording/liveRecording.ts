@@ -4,14 +4,13 @@ import { LivePlanner } from '../../shared/clips.ts'
 import { describeEvents, eventsBetween, type GameEvent } from '../../shared/events.ts'
 import { GAMES, type GameId } from '../../shared/games.ts'
 import type { Segment, Video } from '../../shared/library.ts'
-import type { Settings } from '../../shared/settings.ts'
+import type { GameSettings, Settings } from '../../shared/settings.ts'
 import type { CaptureSource } from '../ffmpeg/capture.ts'
 import { copyPart } from '../ffmpeg/edit.ts'
 import type { Encoder } from '../ffmpeg/encoders.ts'
 import type { Ffmpeg } from '../ffmpeg/ffmpeg.ts'
 import type { Scaler } from '../ffmpeg/scalers.ts'
-import { DETECTORS, type EventDetector } from '../games/detector.ts'
-import type { RgbImage } from '../games/valorant/killFeed.ts'
+import type { EventDetector, GamePack, RgbImage } from '../games/detector.ts'
 import type { Library } from '../library/library.ts'
 import { Recorder, type SoundSource } from './recorder.ts'
 
@@ -20,7 +19,10 @@ export interface RecordingTools {
   scaler: Scaler
   encoder: Encoder
   library: Library
-  settings: () => Settings
+  pack: GamePack
+  settings: Pick<Settings, 'fps' | 'quality'>
+  /** What to do in this game. The player can change that during the recording. */
+  rules: () => GameSettings
   sound?: SoundSource
   /** Called when a clip has been saved or an event has been spotted. */
   onChange: () => void
@@ -47,7 +49,6 @@ export class LiveRecording {
 
   private readonly tools: RecordingTools
   private readonly detector: EventDetector
-  private readonly reportDelay: number
   private readonly planner = new LivePlanner()
   /** Parts that the player asked for, waiting until everything in them is known. */
   private requested: Segment[] = []
@@ -67,8 +68,7 @@ export class LiveRecording {
   private constructor(game: GameId, tools: RecordingTools) {
     this.game = game
     this.tools = tools
-    this.detector = DETECTORS[game].create()
-    this.reportDelay = DETECTORS[game].reportDelay
+    this.detector = tools.pack.createDetector()
   }
 
   /** Resolves when the recorder stops, whether it was told to or not. */
@@ -99,8 +99,9 @@ export class LiveRecording {
   }
 
   private async begin(source: CaptureSource): Promise<void> {
-    const { ffmpeg, scaler, encoder, library, settings, sound } = this.tools
-    const { fps, quality } = settings()
+    const { ffmpeg, scaler, encoder, library, pack, settings, sound } = this.tools
+    const { fps, quality } = settings
+    const { looksPerSecond } = pack
     const name = GAMES[this.game].name
     const file = library.newFile('recording', `${name} ${timestamp(Date.now())}`)
     const path = join(library.folder, file)
@@ -108,7 +109,7 @@ export class LiveRecording {
     try {
       this.recorder = await Recorder.start({
         ffmpegPath: ffmpeg.path,
-        capture: { source, scaler, encoder, fps, quality, file: path },
+        capture: { source, scaler, encoder, fps, quality, looksPerSecond, file: path },
         sound,
         onLook: (image, time) => this.look(image, time),
       })
@@ -130,8 +131,8 @@ export class LiveRecording {
   }
 
   private look(image: RgbImage, time: number): void {
-    this.addEvents(this.detector.push(image, time))
-    this.cutReadyClips(time - this.reportDelay)
+    this.addEvents(this.detector.look(image, time))
+    this.cutReadyClips(time - this.tools.pack.reportDelay)
   }
 
   private addEvents(events: GameEvent[]): void {
@@ -145,9 +146,9 @@ export class LiveRecording {
 
   /** Cuts the clips that lie before the given time, up to which every event is known. */
   private cutReadyClips(knownUntil: number, videoEnd = Number.POSITIVE_INFINITY): void {
-    const rules = this.tools.settings().games[this.game].autoClip
+    const { autoClip } = this.tools.rules()
     const isReady = (part: Segment) => part.end < knownUntil
-    const parts = [...this.planner.take(knownUntil, rules), ...this.requested.filter(isReady)]
+    const parts = [...this.planner.take(knownUntil, autoClip), ...this.requested.filter(isReady)]
     this.requested = this.requested.filter((part) => !isReady(part))
 
     for (const { start, end } of parts) {
@@ -165,7 +166,7 @@ export class LiveRecording {
     const { ffmpeg, library, onChange } = this.tools
     const happened = this.events.filter((event) => event.kind !== 'bookmark')
     const events = eventsBetween(happened, part.start, part.end)
-    const title = describeEvents(events)
+    const title = describeEvents(events, this.game)
     const createdAt = this.video.createdAt + part.start * 1000
     const name = `${GAMES[this.game].name} ${timestamp(createdAt)} ${title}`
     const file = library.newFile('clip', name)
@@ -178,7 +179,7 @@ export class LiveRecording {
   }
 
   private async end(): Promise<RecordingResult> {
-    const { ffmpeg, library, settings } = this.tools
+    const { ffmpeg, library, rules } = this.tools
     await this.recorder.stop()
     const { isComplete } = await this.recorder.ended
     const { duration } = await ffmpeg.probe(library.pathOf(this.video))
@@ -188,7 +189,7 @@ export class LiveRecording {
     await this.cutting
 
     const isWorthKeeping = duration >= MIN_LENGTH || this.events.length > 0
-    const isWanted = settings().games[this.game].keepRecording || this.hasLostClips
+    const isWanted = rules().keepRecording || this.hasLostClips
     const isKept = isWorthKeeping && isWanted
     if (isKept) await library.finish(this.video.id, { needsRepair: !isComplete })
     else await library.remove(this.video.id)

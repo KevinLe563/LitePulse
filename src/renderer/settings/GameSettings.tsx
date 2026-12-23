@@ -1,42 +1,71 @@
+import { ArrowLeft } from 'lucide-react'
 import { planClips } from '../../shared/clips.ts'
 import { GAMES, type GameId } from '../../shared/games.ts'
 import type { AutoClipRules, GameSettings as Settings } from '../../shared/settings.ts'
+import { confirm } from '../components/confirm.tsx'
 import { count } from '../format.ts'
-import { useAppState, useUpdateSettings } from '../state.tsx'
+import { call, useAppState, useUpdateSettings } from '../state.tsx'
 import { Group, NumberField, Row, SwitchRow, Toggle } from './fields.tsx'
 import styles from './GameSettings.module.css'
 
+interface GameSettingsProps {
+  game: GameId
+  settings: Settings
+  onClose: () => void
+}
+
 /** What to record of a game, and what to clip. */
-export function GameSettings({ game }: { game: GameId }) {
-  const { settings } = useAppState()
+export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
+  const { games } = useAppState().settings
   const update = useUpdateSettings()
-  const { name, detects, notice } = GAMES[game]
-  const own = settings.games[game]
-  const rules = own.autoClip
+  const { name, detects, hasHeadshots, notice } = GAMES[game]
+  const rules = settings.autoClip
   const set = (changes: Partial<Settings>) =>
-    update({ games: { ...settings.games, [game]: { ...own, ...changes } } })
+    update({ games: { ...games, [game]: { ...settings, ...changes } } })
   const setRules = (changes: Partial<AutoClipRules>) => set({ autoClip: { ...rules, ...changes } })
+  const remove = async () => {
+    const isSure = await confirm({
+      title: `Remove ${name}?`,
+      text: "LitePulse won't record it anymore. Your videos stay.",
+      action: 'Remove',
+    })
+    if (!isSure) return
+    onClose()
+    await call('removeGame', game)
+  }
 
   return (
     <>
+      <header className={styles.header}>
+        <button
+          type="button"
+          className="button plain icon"
+          aria-label="Back to all games"
+          title="All games"
+          onClick={onClose}
+        >
+          <ArrowLeft size={17} />
+        </button>
+        <h2>{name}</h2>
+      </header>
       <Group title="Recording">
         <SwitchRow
           title="Record automatically"
           hint={`Starts and stops with ${name}`}
-          value={own.record}
+          value={settings.record}
           onChange={(record) => set({ record })}
         />
         <SwitchRow
           title="Keep full recordings"
           hint="Turn off to only keep clips"
-          value={own.keepRecording}
+          value={settings.keepRecording}
           onChange={(keepRecording) => set({ keepRecording })}
         />
       </Group>
       <Group title="Auto-clips">
         <SwitchRow
           title="Clip automatically"
-          hint={<Forecast game={game} />}
+          hint={<Forecast game={game} rules={rules} />}
           value={rules.enabled}
           onChange={(enabled) => setRules({ enabled })}
         />
@@ -75,11 +104,13 @@ export function GameSettings({ game }: { game: GameId }) {
                 onChange={(streakGap) => setRules({ streakGap })}
               />
             </Row>
-            <SwitchRow
-              title="Headshots only"
-              value={rules.headshotsOnly}
-              onChange={(headshotsOnly) => setRules({ headshotsOnly })}
-            />
+            {hasHeadshots && (
+              <SwitchRow
+                title="Headshots only"
+                value={rules.headshotsOnly}
+                onChange={(headshotsOnly) => setRules({ headshotsOnly })}
+              />
+            )}
           </>
         )}
       </Group>
@@ -117,6 +148,13 @@ export function GameSettings({ game }: { game: GameId }) {
           </Row>
         </Group>
       )}
+      <Group>
+        <Row title={`Remove ${name}`} hint="Your videos stay">
+          <button type="button" className="button" onClick={remove}>
+            Remove
+          </button>
+        </Row>
+      </Group>
       <p className={styles.notice}>{notice}</p>
     </>
   )
@@ -129,11 +167,10 @@ const EVENTS = [
 ] as const
 
 /** Tries the rules on the last recording, to show what they would do. */
-function Forecast({ game }: { game: GameId }) {
-  const { videos, settings } = useAppState()
-  const { autoClip } = settings.games[game]
+function Forecast({ game, rules }: { game: GameId; rules: AutoClipRules }) {
+  const { videos } = useAppState()
   const last = videos.find((video) => video.kind === 'recording' && video.game === game)
-  if (!last || !autoClip.enabled) return 'Saves your best moments for you'
-  const clips = planClips(last.events, autoClip).length
+  if (!last || !rules.enabled) return 'Saves your best moments for you'
+  const clips = planClips(last.events, rules).length
   return `Your last recording would get ${count(clips, 'clip')}`
 }

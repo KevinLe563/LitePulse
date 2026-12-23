@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ClipPlan } from '../../shared/clips.ts'
 import { describeEvents, eventsBetween } from '../../shared/events.ts'
 import type { Segment, Video } from '../../shared/library.ts'
+import { DEFAULT_GAME_SETTINGS } from '../../shared/settings.ts'
 import { showToast } from '../components/toasts.tsx'
 import { formatClock, formatDay } from '../format.ts'
 import { StarButton, VideoMenu } from '../library/VideoActions.tsx'
@@ -33,7 +34,7 @@ interface EditorPageProps {
 }
 
 export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
-  const { duration, events } = video
+  const { duration, events, game } = video
   const { settings } = useAppState()
   const [view, setView] = useState<View>({ start: 0, end: duration })
   const edit = useHistory<Parts>([{ start: 0, end: duration }])
@@ -42,7 +43,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
   const player = usePlayer(video.id, parts)
   const { time, isPlaying, seek, play } = player
   const frame = useRef<HTMLDivElement>(null)
-  const rules = settings.games[video.game].autoClip
+  const rules = ((game && settings.games[game]) ?? DEFAULT_GAME_SETTINGS).autoClip
   const moments = useMemo(() => findMoments(video, rules), [video, rules])
 
   // The timeline turns the page when the playhead reaches its end.
@@ -148,6 +149,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
         <Player frame={frame} player={player} duration={duration} />
         {moments.length > 1 && (
           <Moments
+            game={game}
             moments={moments}
             chosen={isUncut ? [] : moments.filter((moment) => partWith(parts, moment))}
             onPick={pick}
@@ -192,7 +194,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
           </p>
         ) : (
           <SaveBar
-            suggestedTitle={kept.length > 0 ? describeEvents(kept) : video.title}
+            suggestedTitle={kept.length > 0 ? describeEvents(kept, game) : video.title}
             length={lengthOf(parts)}
             onSave={save}
           />

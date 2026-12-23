@@ -87,6 +87,7 @@ jobs:
           path: |
             dist/latest.yml
             dist/LitePulse-Setup-*
+            dist/games
           retention-days: 7
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -107,7 +108,7 @@ jobs:
           name: LitePulse-Setup
       - run: |
           installer="LitePulse-Setup-${GITHUB_REF_NAME#v}.exe"
-          gh release upload "$GITHUB_REF_NAME" "$installer" "$installer.blockmap" latest.yml --clobber
+          gh release upload "$GITHUB_REF_NAME" "$installer" "$installer.blockmap" latest.yml games/* --clobber
       - if: ${{ !github.event.release.prerelease }}
         run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest
     env:

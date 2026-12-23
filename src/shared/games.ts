@@ -1,25 +1,47 @@
 import type { GameEventKind } from './events.ts'
 
+/** The games that LitePulse supports. The player downloads what is needed for each of them. */
+export const GAME_IDS = ['valorant', 'league'] as const
+
+export type GameId = (typeof GAME_IDS)[number]
+
 export interface Game {
   name: string
+  /** What players also call it, for the search. */
+  nickname?: string
   /** The program that runs while the game is open. */
   process: string
-  /** What LitePulse can detect in this game. */
+  /** What LitePulse can find in this game. */
   detects: GameEventKind[]
+  hasHeadshots: boolean
+  /** What one kill, two kills and so on are called, if the game has its own names for that. */
+  streaks?: string[]
+  /** Where the overlay goes. Riot doesn't want the maps in its games to be covered. */
+  overlayCorner: 'top left' | 'bottom right'
   /** What the maker of the game wants its players to read. */
   notice: string
 }
 
-export const GAMES = {
+const RIOT_NOTICE =
+  "LitePulse isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc."
+
+export const GAMES: Record<GameId, Game> = {
   valorant: {
     name: 'VALORANT',
     process: 'VALORANT-Win64-Shipping.exe',
     detects: ['kill', 'death', 'assist'],
-    notice:
-      "LitePulse isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.",
+    hasHeadshots: true,
+    overlayCorner: 'bottom right',
+    notice: RIOT_NOTICE,
   },
-} satisfies Record<string, Game>
-
-export type GameId = keyof typeof GAMES
-
-export const GAME_IDS = Object.keys(GAMES) as GameId[]
+  league: {
+    name: 'League of Legends',
+    nickname: 'LoL',
+    process: 'League of Legends.exe',
+    detects: ['kill', 'death', 'assist'],
+    hasHeadshots: false,
+    streaks: ['Kill', 'Double kill', 'Triple kill', 'Quadra kill', 'Pentakill'],
+    overlayCorner: 'top left',
+    notice: RIOT_NOTICE,
+  },
+}

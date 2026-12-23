@@ -1,23 +1,31 @@
 import { existsSync, readFileSync } from 'node:fs'
+import type { GameId } from '../shared/games.ts'
 import type { CaptureSource } from './ffmpeg/capture.ts'
 import type { RunningGame } from './recording/runningGame.ts'
 
 const SIZE = { width: 1280, height: 720 }
 
 /**
- * Stands in for a game, to try the app without one. The "game" is open for as long
- * as a text file exists, and it shows the video whose path is in that file.
+ * Stands in for a game, to try the app without one. The "game" is open for as long as a
+ * text file exists. The first line in it is the path of the video that the game shows, and
+ * the second one can be the ID of a game other than VALORANT.
  */
 export function createTestGame(file: string) {
-  const readVideo = () => (existsSync(file) ? readFileSync(file, 'utf8').trim() : '')
+  const read = () => {
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+    const [video, game = 'valorant'] = text.trim().split(/\r?\n/)
+    return { video, game: game as GameId }
+  }
   const screen = { x: 0, y: 0, ...SIZE, output: 0 }
   const window = { handle: 1, isMinimized: false, size: SIZE, screen }
   return {
-    findGame: (): RunningGame | undefined =>
-      readVideo() ? { game: 'valorant', processId: 1, window } : undefined,
+    findGames: (): RunningGame[] => {
+      const { video, game } = read()
+      return video ? [{ game, processId: 1, window }] : []
+    },
     chooseSource: (): CaptureSource => ({
       method: 'input',
-      args: ['-re', '-i', readVideo()],
+      args: ['-re', '-i', read().video],
       capture: SIZE,
     }),
   }

@@ -1,5 +1,6 @@
 import type { GameEvent } from '../../../shared/events.ts'
-import { findOwnRows, type OwnRow, type RgbImage } from './killFeed.ts'
+import type { EventDetector, RgbImage } from '../detector.ts'
+import { findOwnRows, type OwnRow } from './killFeed.ts'
 
 /** How long a row stays in the feed, in seconds. */
 const ROW_LIFETIME = 5.2
@@ -23,11 +24,11 @@ interface Track {
  * already known. That leans on how the feed behaves: rows only ever move up,
  * leave oldest first, and all stay for the same time.
  */
-export class KillFeedTracker {
+export class KillFeedTracker implements EventDetector {
   private tracks: Track[] = []
 
   /** Returns the events whose rows have just left the feed. */
-  push(image: RgbImage, time: number): GameEvent[] {
+  look(image: RgbImage, time: number): GameEvent[] {
     const events = this.close((track) => time - track.firstSeen > ROW_LIFETIME)
 
     let next = 0

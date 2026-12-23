@@ -1,3 +1,10 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 16px;
+}
+
 .notice {
   margin: 28px 16px 0;
   color: var(--muted);

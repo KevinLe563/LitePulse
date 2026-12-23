@@ -68,3 +68,7 @@
 .empty h2 {
   margin-bottom: 4px;
 }
+
+.empty p {
+  margin-bottom: 16px;
+}

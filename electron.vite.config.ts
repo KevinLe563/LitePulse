@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
+import { gamePacks } from './scripts/gamePacks.ts'
 
 /** Lets the pages load nothing but the app's own files and videos. */
 const CONTENT_SECURITY_POLICY = "default-src 'self'; img-src 'self' data: media:; media-src media:"
@@ -25,6 +26,7 @@ export default defineConfig({
       rollupOptions: { input: { index: resolve('src/main/index.ts') } },
       license: { fileName: 'licenses.md' },
     },
+    plugins: [gamePacks()],
   },
   preload: {
     build: {

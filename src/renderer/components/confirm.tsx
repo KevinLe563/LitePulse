@@ -7,14 +7,12 @@ interface Question {
   action: string
 }
 
-type Asked = Question & { answer: (isYes: boolean) => void }
-
-let show: (question: Asked) => void
+let show: (question: Question, onAnswer: (isYes: boolean) => void) => void
 let lastAnswer: Promise<unknown> = Promise.resolve()
 
 /** Asks the player before something important. A question waits for the answer to the last one. */
 export function confirm(question: Question): Promise<boolean> {
-  const ask = () => new Promise<boolean>((answer) => show({ ...question, answer }))
+  const ask = () => new Promise<boolean>((resolve) => show(question, resolve))
   const answer = lastAnswer.then(ask)
   lastAnswer = answer
   return answer
@@ -23,23 +21,22 @@ export function confirm(question: Question): Promise<boolean> {
 /** Has to be in the window once, for `confirm` to work. */
 export function ConfirmDialog() {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [question, setQuestion] = useState<Asked>()
+  const [question, setQuestion] = useState<Question>()
   useEffect(() => {
-    show = (next) => {
-      if (!dialog.current) return
+    show = (next, onAnswer) => {
+      const { current } = dialog
+      if (!current) return
       setQuestion(next)
       // Otherwise Escape would give the same answer as last time.
-      dialog.current.returnValue = 'no'
-      dialog.current.showModal()
+      current.returnValue = 'no'
+      // The player can be faster than React, so this must not wait for it.
+      current.onclose = () => onAnswer(current.returnValue === 'yes')
+      current.showModal()
     }
   }, [])
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="confirm-title"
-      onClose={() => question?.answer(dialog.current?.returnValue === 'yes')}
-    >
+    <dialog ref={dialog} aria-labelledby="confirm-title">
       <form method="dialog">
         <h2 id="confirm-title">{question?.title}</h2>
         <p>{question?.text}</p>

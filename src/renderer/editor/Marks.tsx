@@ -4,18 +4,22 @@ import type { Segment } from '../../shared/library.ts'
 import { EventIcon } from '../components/events.tsx'
 import { useSize } from '../components/useSize.ts'
 import styles from './Marks.module.css'
-import { marksOf } from './marks.ts'
+import { type Mark, marksOf } from './marks.ts'
+import type { Parts } from './parts.ts'
 
 interface MarksProps {
   events: GameEvent[]
+  parts: Parts
   /** The part of the video that is shown, in seconds. */
   range: Segment
 }
 
 /** What happened in the video, as icons on the timeline. */
-export const Marks = memo(function Marks({ events, range }: MarksProps) {
+export const Marks = memo(function Marks({ events, parts, range }: MarksProps) {
   const [ref, { width }] = useSize<HTMLDivElement>()
   const xOf = (time: number) => ((time - range.start) / (range.end - range.start)) * width
+  const isKept = (mark: Mark) =>
+    mark.events.some(({ time }) => parts.some(({ start, end }) => time >= start && time <= end))
   return (
     <div ref={ref} className={styles.marks} aria-hidden="true">
       {marksOf(events, xOf)
@@ -24,6 +28,7 @@ export const Marks = memo(function Marks({ events, range }: MarksProps) {
           <span
             key={mark.events[0].time}
             className={`${styles.mark} number`}
+            data-kept={isKept(mark)}
             style={{ left: mark.x, width: mark.width }}
           >
             {mark.counts.map(([kind, amount]) => (

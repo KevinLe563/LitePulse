@@ -17,13 +17,17 @@
   translate: -50%;
 }
 
+.mark[data-kept="false"] {
+  opacity: 0.45;
+}
+
 .mark > span {
   display: flex;
   flex: auto;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  background: var(--tint-strong);
+  background: var(--raised);
 }
 
 .mark svg {

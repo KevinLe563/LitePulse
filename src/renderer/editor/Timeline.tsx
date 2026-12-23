@@ -22,12 +22,13 @@ interface TimelineProps {
   onPartsChange: (parts: Parts, isDone: boolean) => void
 }
 
-/** The video from left to right, or a part of it when zoomed in. What is cut out is darker. */
+/** The video from left to right, or a part of it when zoomed in. What is cut out is paler. */
 export function Timeline(props: TimelineProps) {
   const { duration, events, parts, time, view, onViewChange, onSeek, onPartsChange } = props
   const [ref, { width }] = useSize<HTMLDivElement>()
   const span = view.end - view.start
   const left = (at: number) => `${(100 * (at - view.start)) / span}%`
+  const isVisible = (at: number) => at >= view.start && at <= view.end
   const timeAt = (clientX: number) => {
     const box = ref.current?.getBoundingClientRect()
     const position = box ? (clientX - box.left) / box.width : 0
@@ -64,8 +65,8 @@ export function Timeline(props: TimelineProps) {
   }, [ref])
 
   const zoom = (factor: number) => {
-    const isVisible = time >= view.start && time <= view.end
-    onViewChange(zoomView(view, isVisible ? time : view.start + span / 2, factor, duration))
+    const middle = isVisible(time) ? time : view.start + span / 2
+    onViewChange(zoomView(view, middle, factor, duration))
   }
 
   return (
@@ -92,9 +93,9 @@ export function Timeline(props: TimelineProps) {
               />
             </div>
           ))}
-          <Marks events={events} range={view} />
+          <Marks events={events} parts={parts} range={view} />
         </div>
-        <div className={styles.playhead} style={{ left: left(time) }} />
+        {isVisible(time) && <div className={styles.playhead} style={{ left: left(time) }} />}
       </div>
       <div className={styles.zoom}>
         <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1.6)}>

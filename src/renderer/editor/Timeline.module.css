@@ -1,17 +1,11 @@
 .timeline {
   position: relative;
-  height: 120px;
-  overflow: hidden;
-  border-radius: 14px;
-  background: var(--well);
+  /* For the scrollbar. */
+  padding-bottom: 12px;
 }
 
 .scale {
-  position: absolute;
-  /* Leaves room for the playhead at both ends, and for the scrollbar. */
-  inset: 0 8px 12px;
-  display: flex;
-  flex-direction: column;
+  position: relative;
   cursor: pointer;
   touch-action: none;
 }
@@ -19,6 +13,7 @@
 .ruler {
   position: relative;
   height: 28px;
+  overflow-x: clip;
 }
 
 .ruler span {
@@ -48,14 +43,17 @@
 
 .track {
   position: relative;
-  flex: 1;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--tint);
 }
 
 .part {
   position: absolute;
   inset-block: 0;
-  border-radius: 9px;
-  background: var(--raised);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--lavender) 24%, transparent);
 }
 
 .edge {
@@ -65,7 +63,7 @@
   z-index: 1;
   /* Leaves something to see of a part that is only a few pixels wide. */
   width: min(10px, 30%);
-  border-radius: 9px 0 0 9px;
+  border-radius: 10px 0 0 10px;
   background: var(--lavender);
   cursor: ew-resize;
 }
@@ -73,22 +71,24 @@
 .edge + .edge {
   right: 0;
   left: auto;
-  border-radius: 0 9px 9px 0;
+  border-radius: 0 10px 10px 0;
 }
 
 /* A little grip. */
 .edge::after {
   content: "";
   position: absolute;
-  inset: 38% 4px;
+  inset: 32% 4px;
   border-radius: 1px;
   background: var(--on-lavender);
   opacity: 0.55;
 }
 
+/* Stands on the track, and leaves the times above it readable. */
 .playhead {
   position: absolute;
-  inset-block: 0;
+  inset-block: 18px 0;
+  z-index: 1;
   width: 2px;
   margin-left: -1px;
   background: var(--text);
@@ -98,7 +98,7 @@
 .playhead::before {
   content: "";
   position: absolute;
-  top: 8px;
+  top: 0;
   left: -4px;
   width: 10px;
   height: 10px;
@@ -111,8 +111,8 @@
   top: 0;
   right: 0;
   display: flex;
-  padding: 1px 4px 1px 20px;
-  background: linear-gradient(to right, transparent, var(--well) 16px);
+  padding-left: 20px;
+  background: linear-gradient(to right, transparent, var(--page) 16px);
 }
 
 .zoom button {
@@ -141,7 +141,7 @@
 
 .scrollbar {
   position: absolute;
-  inset: auto 8px 0;
+  inset: auto 0 0;
   height: 12px;
   touch-action: none;
 }

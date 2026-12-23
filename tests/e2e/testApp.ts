@@ -10,7 +10,10 @@ import type { Video } from '../../src/shared/library.ts'
 import type { Settings } from '../../src/shared/settings.ts'
 import { FFMPEG } from '../support/ffmpeg.ts'
 
-/** The built app, with a folder of its own for its settings and videos. */
+/**
+ * The app, with a folder of its own for its settings and videos. That is the app that
+ * was built last, or an installed one if `LITEPULSE_APP` has the path of its program.
+ */
 export class TestApp {
   readonly folder: string
   readonly ffmpeg = new Ffmpeg(FFMPEG)
@@ -33,9 +36,13 @@ export class TestApp {
     return join(this.folder, 'library')
   }
 
-  /** The app believes that VALORANT is open for as long as this video exists. */
+  /** The app believes that VALORANT is open for as long as this file exists. */
   get gameFile() {
-    return join(this.folder, 'game.mp4')
+    return join(this.folder, 'game.txt')
+  }
+
+  get logFile() {
+    return join(this.userData, 'logs', 'litepulse.log')
   }
 
   private get userData() {
@@ -47,8 +54,14 @@ export class TestApp {
   }
 
   async open(): Promise<void> {
+    const { LITEPULSE_APP } = process.env
     this.app = await _electron.launch({
-      args: ['--no-sandbox', `--user-data-dir=${this.userData}`, '.'],
+      executablePath: LITEPULSE_APP,
+      args: [
+        `--user-data-dir=${this.userData}`,
+        ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+        ...(LITEPULSE_APP ? [] : ['.']),
+      ],
       env: { ...(process.env as Record<string, string>), LITEPULSE_TEST_GAME: this.gameFile },
     })
     this.page = await this.app.firstWindow()

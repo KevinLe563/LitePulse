@@ -1,6 +1,23 @@
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
+import type { Plugin } from 'vite'
+
+/** Lets the pages load nothing but the app's own files and videos. */
+const CONTENT_SECURITY_POLICY = "default-src 'self'; img-src 'self' data: media:; media-src media:"
+
+/** Only in the finished app, because the development server needs scripts inside the page. */
+const contentSecurityPolicy: Plugin = {
+  name: 'content-security-policy',
+  apply: 'build',
+  transformIndexHtml: () => [
+    {
+      tag: 'meta',
+      attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY },
+      injectTo: 'head-prepend',
+    },
+  ],
+}
 
 export default defineConfig({
   main: {
@@ -25,6 +42,6 @@ export default defineConfig({
         },
       },
     },
-    plugins: [react()],
+    plugins: [react(), contentSecurityPolicy],
   },
 })

@@ -4,5 +4,5 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node", "electron", "electron-vite/node"]
   },
-  "include": ["tests/e2e", "src/renderer/global.d.ts"]
+  "include": ["tests/e2e", "tests/installed", "src/renderer/global.d.ts"]
 }

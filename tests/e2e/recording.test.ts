@@ -1,4 +1,4 @@
-import { rename, rm } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hasFfmpeg, makeMatch } from '../support/ffmpeg.ts'
@@ -6,9 +6,11 @@ import { TestApp } from './testApp.ts'
 
 describe.skipIf(!hasFfmpeg)('recording a game', () => {
   let app: TestApp
+  let match: string
   beforeEach(async () => {
     app = await TestApp.create({ recordSound: false, quality: 'small' })
-    await makeMatch(join(app.folder, 'match.mp4'), 40, [
+    match = join(app.folder, 'match.mp4')
+    await makeMatch(match, 40, [
       { at: 3, killer: 'me', victim: 'enemy' },
       { at: 6, killer: 'me', victim: 'enemy', headshot: true, names: [90, 130] },
       { at: 13, killer: 'enemy', victim: 'me' },
@@ -16,8 +18,8 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
   })
   afterEach(() => app.remove())
 
-  const openGame = () => rename(join(app.folder, 'match.mp4'), app.gameFile)
-  const closeGame = () => rm(app.gameFile, { maxRetries: 10, retryDelay: 500 })
+  const openGame = () => writeFile(app.gameFile, match)
+  const closeGame = () => rm(app.gameFile)
   const recorder = () => app.page.getByRole('region', { name: 'Recorder' })
   const kinds = (events: Array<{ kind: string }>) => events.map((event) => event.kind)
 

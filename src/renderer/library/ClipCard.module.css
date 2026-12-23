@@ -3,8 +3,6 @@
   grid-template-columns: 1fr auto;
   align-items: start;
   gap: 9px 4px;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 190px;
 }
 
 .picture {
@@ -26,11 +24,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-/* A picture that is missing leaves an empty frame instead of a broken image. */
-.picture img:not([src]) {
-  display: none;
 }
 
 .duration {

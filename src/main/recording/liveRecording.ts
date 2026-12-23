@@ -136,7 +136,7 @@ export class LiveRecording {
     if (events.length === 0) return
     this.events = [...this.events, ...events].sort((a, b) => a.time - b.time)
     this.planner.add(events)
-    // Saved right away, so that a crash doesn't lose them. The end of the recording saves them again.
+    // Saved right away, so that a crash doesn't lose them.
     this.tools.library.update(this.video?.id, { events: this.events }).catch(() => {})
     this.tools.onChange()
   }
@@ -181,6 +181,7 @@ export class LiveRecording {
     const { isComplete } = await this.recorder.ended
     const { duration } = await ffmpeg.probe(library.pathOf(this.video))
     this.addEvents(this.detector.flush())
+    await library.update(this.video.id, { events: this.events })
     this.cutReadyClips(Number.POSITIVE_INFINITY, duration)
     await this.cutting
 

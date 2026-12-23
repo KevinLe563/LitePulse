@@ -13,11 +13,14 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "ffmpeg": "node scripts/fetch-ffmpeg.mjs",
+    "package": "electron-vite build && electron-builder",
     "typecheck": "tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json && tsc -p tsconfig.e2e.json",
     "lint": "biome ci .",
     "format": "biome check --write .",
-    "test": "vitest run",
-    "test:e2e": "electron-vite build && vitest run --config vitest.e2e.config.ts"
+    "test": "vitest run --project unit",
+    "test:e2e": "electron-vite build && vitest run --project e2e",
+    "test:installed": "vitest run --project installed"
   },
   "dependencies": {
     "koffi": "^3.5.1"

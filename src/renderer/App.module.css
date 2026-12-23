@@ -12,7 +12,9 @@
   height: 100vh;
 }
 
+/* Starts below the buttons of the window, so that nothing scrolls underneath them. */
 .page {
+  margin-top: var(--title-bar);
   overflow-y: scroll;
-  padding: calc(var(--title-bar) + 6px) 22px 48px 34px;
+  padding: 6px 22px 48px 34px;
 }

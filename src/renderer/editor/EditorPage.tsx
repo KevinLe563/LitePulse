@@ -231,7 +231,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
           onClick={actions.remove}
         >
           <Trash2 size={16} />
-          Remove part
+          Remove
         </button>
         <IconButton label="Undo (Ctrl+Z)" icon={Undo2} onClick={edit.undo} />
         <IconButton label="Redo (Ctrl+Y)" icon={Redo2} onClick={edit.redo} />

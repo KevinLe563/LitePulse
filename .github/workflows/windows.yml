@@ -1,0 +1,68 @@
+name: Windows
+
+# Tests LitePulse on Windows and builds the installer. A minute on Windows counts
+# twice towards the free minutes of a private repository, so this doesn't run every
+# time: only for a new version, for changes that nothing else tests, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: [master]
+    paths:
+      - .github/workflows/windows.yml
+      - build/**
+      - electron-builder.yml
+      - package-lock.json
+      - scripts/**
+      - src/main/ffmpeg/**
+      - src/main/windows/**
+      - tests/installed/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ffmpeg -- ffplay
+      - run: npm test
+      - run: npm run test:e2e
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LitePulse-Setup
+          path: dist/LitePulse-Setup-*.exe
+
+      - name: Install LitePulse and record a pretend game with it
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Process -Wait (Get-Item dist/LitePulse-Setup-*.exe) /S
+          $env:LITEPULSE_APP = "$env:LOCALAPPDATA/Programs/LitePulse/LitePulse.exe"
+          npm run test:installed
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: LitePulse-Setup
+      - run: gh release create "$GITHUB_REF_NAME" LitePulse-Setup-*.exe --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -8,7 +8,7 @@ export function openMainWindow(icon: string): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 960,
+    minWidth: 1024,
     minHeight: 640,
     show: false,
     icon,

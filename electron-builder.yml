@@ -1,0 +1,26 @@
+# Builds the installer: npm run package
+appId: app.litepulse
+productName: LitePulse
+electronLanguages: en-US
+publish: null
+
+directories:
+  output: dist
+
+files:
+  - out
+  - resources
+
+extraResources:
+  - from: vendor/ffmpeg
+    to: ffmpeg
+
+win:
+  icon: resources/icon.png
+  target:
+    - target: nsis
+      arch: x64
+
+nsis:
+  artifactName: LitePulse-Setup-${version}.${ext}
+  include: build/installer.nsh

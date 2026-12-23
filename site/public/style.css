@@ -246,6 +246,49 @@ main {
   padding: clamp(24px, 4vw, 56px) var(--side) clamp(72px, 9vw, 120px);
 }
 
+.supported {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 24px 64px;
+}
+
+.supported p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.supported ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.supported li {
+  display: flex;
+  gap: 20px;
+  padding: 24px 0;
+  border-top: 1px solid var(--edge);
+}
+
+.supported h3 {
+  font-size: 20px;
+}
+
+/* Drawn, because the makers of the games don't want their logos on other websites. */
+.supported svg {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  padding: 13px;
+  border-radius: 14px;
+  background: var(--tile);
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .steps {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -398,6 +441,7 @@ dd {
 
 @media (max-width: 820px) {
   .intro,
+  .supported,
   .steps,
   dl,
   .trust {

@@ -5,8 +5,9 @@ name: Windows
 # time: only for a new version, for changes that nothing else tests, or by hand.
 on:
   workflow_dispatch:
+  release:
+    types: [published]
   push:
-    tags: ["v*"]
     branches: [master]
     paths:
       - .github/workflows/windows.yml
@@ -86,7 +87,7 @@ jobs:
           retention-days: 7
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'release'
     needs: [tests, installer]
     runs-on: ubuntu-latest
     permissions:
@@ -95,7 +96,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: LitePulse-Setup
-      - run: gh release create "$GITHUB_REF_NAME" LitePulse-Setup-*.exe --generate-notes
+      - run: gh release upload "$GITHUB_REF_NAME" LitePulse-Setup-*.exe --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

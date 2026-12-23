@@ -68,7 +68,9 @@ npm run dev
 
 To try the app without VALORANT, set `LITEPULSE_TEST_GAME` to the path of a text file that holds the path of a gameplay video. The "game" is open for as long as that text file exists. This also works on Linux, with `LITEPULSE_FFMPEG` set to an FFmpeg of version 9.1 or newer.
 
-The Windows workflow builds the installer and tries it out. It runs for changes that only Windows can test, and by hand. Pushing a tag such as `v0.2.0` also puts the installer on the Releases page.
+The Windows workflow builds the installer and tries it out. It runs for changes that only Windows can test, and by hand.
+
+To publish a version, set its number in `package.json` and push that. Then create a release on the Releases page, with a new tag such as `v0.2.0`. The Windows workflow adds the installer once all tests have passed, which takes a few minutes.
 
 ### Where things are
 

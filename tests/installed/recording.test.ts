@@ -15,6 +15,7 @@ import { makeMatch } from '../support/ffmpeg.ts'
  */
 describe.each<[Settings['captureMethod'], Settings['maxHeight']]>([
   ['window', 720],
+  ['screen', 720],
   ['screen', 1080],
 ])('recording the %s in %ip', (captureMethod, maxHeight) => {
   let app: TestApp
@@ -24,7 +25,8 @@ describe.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     await app.close()
     console.log(await readFile(app.logFile, 'utf8'))
     // To look at what was recorded.
-    await cp(app.libraryFolder, join('test-results', captureMethod), { recursive: true })
+    const copy = join('test-results', `${captureMethod} ${maxHeight}`)
+    await cp(app.libraryFolder, copy, { recursive: true })
     await app.remove()
   })
 

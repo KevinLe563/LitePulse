@@ -9,6 +9,7 @@ import type { CaptureSource } from '../ffmpeg/capture.ts'
 import { copyPart } from '../ffmpeg/edit.ts'
 import type { Encoder } from '../ffmpeg/encoders.ts'
 import type { Ffmpeg } from '../ffmpeg/ffmpeg.ts'
+import type { Scaler } from '../ffmpeg/scalers.ts'
 import { DETECTORS, type EventDetector } from '../games/detector.ts'
 import type { RgbImage } from '../games/valorant/killFeed.ts'
 import type { Library } from '../library/library.ts'
@@ -16,6 +17,7 @@ import { Recorder, type SoundSource } from './recorder.ts'
 
 export interface RecordingTools {
   ffmpeg: Ffmpeg
+  scaler: Scaler
   encoder: Encoder
   library: Library
   settings: () => Settings
@@ -97,7 +99,7 @@ export class LiveRecording {
   }
 
   private async begin(source: CaptureSource): Promise<void> {
-    const { ffmpeg, encoder, library, settings, sound } = this.tools
+    const { ffmpeg, scaler, encoder, library, settings, sound } = this.tools
     const { fps, quality } = settings()
     const name = GAMES[this.game].name
     const file = library.newFile('recording', `${name} ${timestamp(Date.now())}`)
@@ -106,7 +108,7 @@ export class LiveRecording {
     try {
       this.recorder = await Recorder.start({
         ffmpegPath: ffmpeg.path,
-        capture: { source, encoder, fps, quality, file: path },
+        capture: { source, scaler, encoder, fps, quality, file: path },
         sound,
         onLook: (image, time) => this.look(image, time),
       })

@@ -10,7 +10,7 @@ import { chooseSource } from '../src/main/recording/chooseSource.ts'
 import type { RecordingResult } from '../src/main/recording/liveRecording.ts'
 import { RecordingService } from '../src/main/recording/recordingService.ts'
 import type { RunningGame } from '../src/main/recording/runningGame.ts'
-import { settingsSchema } from '../src/shared/settings.ts'
+import { type Settings, settingsSchema } from '../src/shared/settings.ts'
 import { FFMPEG, hasFfmpeg, makeMatch } from './support/ffmpeg.ts'
 
 const SIZE = { width: 1280, height: 720 }
@@ -27,8 +27,12 @@ describe('chooseSource', () => {
     size: { width: 1600, height: 900 },
     screen: { width: 2560, height: 1440, output: 1 },
   }
-  const choose = (method: 'auto' | 'window' | 'screen', build: number, failures = 0) =>
-    chooseSource(window, { captureMethod: method, maxHeight: 1080 }, failures, `10.0.${build}`)
+  const choose = (
+    captureMethod: Settings['captureMethod'],
+    build: number,
+    failures = 0,
+    fps: Settings['fps'] = 60,
+  ) => chooseSource(window, { captureMethod, maxHeight: 1080, fps }, failures, `10.0.${build}`)
 
   it('records the window on Windows 11 and the screen on Windows 10', () => {
     expect(choose('auto', 26_100)).toEqual({
@@ -42,6 +46,12 @@ describe('chooseSource', () => {
       screen: window.screen,
       capture: { width: 1920, height: 1080 },
     })
+  })
+
+  it('needs a recent Windows 11 to record the window at 120 frames per second', () => {
+    expect(choose('auto', 22_631, 0, 60).method).toBe('window')
+    expect(choose('auto', 22_631, 0, 120).method).toBe('screen')
+    expect(choose('auto', 26_100, 0, 120).method).toBe('window')
   })
 
   it('tries the other way after a failure, unless the player has chosen', () => {
@@ -84,7 +94,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
         return { method: 'input', args: ['-re', '-i', source()], capture: SIZE }
       },
       settings: () => settings,
-      tools: async () => ({ ffmpeg, encoder: SOFTWARE_ENCODER, library }),
+      tools: async () => ({ ffmpeg, scaler: 'cpu', encoder: SOFTWARE_ENCODER, library }),
       onStatus: () => {},
       onFinished: (result) => world.results.push(result),
       onProblem: (message) => world.problems.push(message),

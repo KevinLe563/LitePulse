@@ -149,7 +149,7 @@ function VideoSettings() {
       </Row>
       <Row
         title="Picture"
-        hint="If your recordings are black, try the other one. The whole screen also shows whatever covers the game."
+        hint="If your recordings are black or not smooth, try the other one. The whole screen also shows whatever covers the game."
       >
         <Select
           label="Picture"

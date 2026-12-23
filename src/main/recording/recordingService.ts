@@ -13,8 +13,8 @@ export interface ServiceOptions {
   /** Picks what to record, given how often recording this game has failed already. */
   chooseSource: (window: GameWindow, settings: Settings, failures: number) => CaptureSource
   settings: () => Settings
-  /** Waits until the encoder is known and the library is open. */
-  tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'encoder' | 'library' | 'sound'>>
+  /** Waits until it is known what the graphics card can do, and the library is open. */
+  tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'scaler' | 'encoder' | 'library' | 'sound'>>
   onStatus: () => void
   /** Called when a game has ended and all its clips are ready. */
   onFinished: (result: RecordingResult) => void
@@ -134,8 +134,8 @@ export class RecordingService {
     this.isStarting = true
     onStatus()
     try {
-      const { encoder, ...rest } = await tools()
-      if ((await freeSpace(rest.library.folder)) < FREE_SPACE) {
+      const found = await tools()
+      if ((await freeSpace(found.library.folder)) < FREE_SPACE) {
         launch.retryAt = Date.now() + 60_000
         this.warn('LitePulse needs at least 2 GB of free disk space to record.')
         return
@@ -144,9 +144,9 @@ export class RecordingService {
         game,
         chooseSource(window, settings(), launch.failures),
         {
-          ...rest,
+          ...found,
           // By the third attempt the graphics card may be to blame.
-          encoder: launch.failures < 2 ? encoder : SOFTWARE_ENCODER,
+          ...(launch.failures >= 2 && { scaler: 'cpu', encoder: SOFTWARE_ENCODER }),
           settings,
           onChange: onStatus,
           onProblem,

@@ -16,9 +16,10 @@
 
 typedef HRESULT(STDMETHODCALLTYPE *QueryInterface)(void *object, REFIID id, void **result);
 
-/* An object that can be released, and nothing else. */
+/* An object that can be released. It turns down everything else. */
 static ULONG STDMETHODCALLTYPE count_nothing(void *object) { return 1; }
-static void *placeholder_functions[] = {NULL, count_nothing, count_nothing};
+static HRESULT STDMETHODCALLTYPE turn_down(void *object) { return E_NOTIMPL; }
+static void *placeholder_functions[100] = {turn_down, count_nothing, count_nothing};
 static void *placeholder = placeholder_functions;
 
 static PFN_D3D11_CREATE_DEVICE create_device;
@@ -78,6 +79,8 @@ static FARPROC WINAPI find_function(HMODULE library, const char *name) {
 
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, void *reserved) {
   if (reason != DLL_PROCESS_ATTACH) return TRUE;
+  for (int i = 3; i < 100; i++) placeholder_functions[i] = turn_down;
+
   BYTE *program = (BYTE *)GetModuleHandleW(NULL);
   IMAGE_NT_HEADERS *headers = (IMAGE_NT_HEADERS *)(program + ((IMAGE_DOS_HEADER *)program)->e_lfanew);
   DWORD imports = headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;

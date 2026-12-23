@@ -17,6 +17,7 @@ import { storageRules } from '../shared/storage.ts'
 import { ENCODER_NAMES, type Encoder, findEncoder, SOFTWARE_ENCODER } from './ffmpeg/encoders.ts'
 import { Ffmpeg } from './ffmpeg/ffmpeg.ts'
 import { ffmpegPath } from './ffmpeg/path.ts'
+import { findScaler, type Scaler } from './ffmpeg/scalers.ts'
 import { Library } from './library/library.ts'
 import { saveClip } from './library/saveClip.ts'
 import { LOG_FILE, log } from './log.ts'
@@ -39,6 +40,7 @@ export class LitePulse {
   private readonly ffmpeg = new Ffmpeg(ffmpegPath())
   private readonly service: RecordingService
   private readonly tray: TrayIcon
+  private readonly scalerSearch: Promise<Scaler>
   private readonly encoderSearch: Promise<Encoder>
   private encoder: Encoder | undefined
   private library!: Library
@@ -55,6 +57,10 @@ export class LitePulse {
     const { LITEPULSE_TEST_GAME } = process.env
     const testGame = !app.isPackaged && LITEPULSE_TEST_GAME && createTestGame(LITEPULSE_TEST_GAME)
 
+    this.scalerSearch = findScaler(this.ffmpeg).then((scaler) => {
+      log(`Scaler: ${scaler}`)
+      return scaler
+    })
     this.encoderSearch = findEncoder(this.ffmpeg).then((encoder) => {
       this.encoder = encoder
       log(`Encoder: ${encoder.codec} (${encoder.input})`)
@@ -167,6 +173,7 @@ export class LitePulse {
     const settings = this.settings.get()
     return {
       ffmpeg: this.ffmpeg,
+      scaler: await this.scalerSearch,
       encoder: await this.encoderSearch,
       library: this.library,
       sound: createSoundSource(settings, (message, details) => this.warn(message, details)),

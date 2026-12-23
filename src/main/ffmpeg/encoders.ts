@@ -1,5 +1,6 @@
 import { type VideoFormat, videoBitrate } from '../../shared/quality.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
+import { tryOnGpu } from './tryOnGpu.ts'
 
 export interface Encoder {
   codec: 'h264_nvenc' | 'h264_amf' | 'h264_qsv' | 'h264_mf' | 'libx264'
@@ -51,19 +52,12 @@ export async function findEncoder(ffmpeg: Ffmpeg): Promise<Encoder> {
       'hwupload',
       ...ENCODER_FILTERS[encoder.input],
     ]
-    const works = await ffmpeg
-      .run([
-        ...['-init_hw_device', 'd3d11va=gpu', '-filter_hw_device', 'gpu'],
-        ...['-filter_complex', `${filters.join(',')}[video]`],
-        ...['-map', '[video]', '-frames:v', '5'],
-        ...encoderArgs(encoder, { width: 1280, height: 720, fps: 30, quality: 'balanced' }),
-        ...['-f', 'null', '-'],
-      ])
-      .then(
-        () => true,
-        () => false,
-      )
-    if (works) return encoder
+    const log = await tryOnGpu(ffmpeg, [
+      ...['-filter_complex', `${filters.join(',')}[video]`],
+      ...['-map', '[video]', '-frames:v', '5'],
+      ...encoderArgs(encoder, { width: 1280, height: 720, fps: 30, quality: 'balanced' }),
+    ])
+    if (log !== undefined) return encoder
   }
   return SOFTWARE_ENCODER
 }

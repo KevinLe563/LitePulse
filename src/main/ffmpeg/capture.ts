@@ -1,6 +1,7 @@
 import { AUDIO_BITRATE } from '../../shared/quality.ts'
 import type { Settings } from '../../shared/settings.ts'
 import { ENCODER_FILTERS, type Encoder, encoderArgs } from './encoders.ts'
+import { SCALER_FILTERS, type Scaler } from './scalers.ts'
 
 export interface Size {
   width: number
@@ -18,6 +19,7 @@ export type CaptureSource =
 
 export interface CaptureOptions {
   source: CaptureSource
+  scaler: Scaler
   encoder: Encoder
   fps: number
   quality: Settings['quality']
@@ -70,7 +72,7 @@ export function captureArgs(options: CaptureOptions): string[] {
   const { source, encoder, fps, quality, audioPort, file } = options
   const { capture } = source
   const look = lookSize(capture)
-  const onGpu = source.method !== 'input'
+  const isOnGpu = source.method === 'window' || (source.method === 'screen' && !isScaled(source))
 
   const inputs: string[] = []
   if (audioPort) {
@@ -80,11 +82,11 @@ export function captureArgs(options: CaptureOptions): string[] {
   if (source.method === 'input') inputs.push(...source.args)
 
   const graph = [
-    `${sourceFilter(source, fps, audioPort ? 1 : 0)},split[game][look]`,
-    `[game]${chain(onGpu ? ENCODER_FILTERS[encoder.input] : ['format=yuv420p'])}[video]`,
+    `${sourceFilter(options)},split[game][look]`,
+    `[game]${chain(isOnGpu ? ENCODER_FILTERS[encoder.input] : ['format=nv12'])}[video]`,
     `[look]${chain([
       `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${1 / LOOKS_PER_SECOND})'`,
-      ...(onGpu ? ['hwdownload', 'format=bgra'] : []),
+      ...(isOnGpu ? ['hwdownload', 'format=bgra'] : []),
       'crop=iw/2:ih/3:iw/2:ih*0.055',
       `scale=${look.width}:${look.height}`,
       'format=gbrp',
@@ -117,21 +119,23 @@ const AUDIO_ARGS = [
   ...['-af', 'asetpts=PTS+1/TB', '-bsf:a', 'setts=ts=TS-1/TB'],
 ]
 
-function sourceFilter(source: CaptureSource, fps: number, inputIndex: number): string {
+function sourceFilter({ source, scaler, fps, audioPort }: CaptureOptions): string {
   const { width, height } = source.capture
   switch (source.method) {
     case 'window':
       return `gfxcapture=hwnd=${source.handle}:width=${width}:height=${height}:resize_mode=scale_aspect:max_framerate=${fps}`
     case 'screen': {
       const grab = `ddagrab=output_idx=${source.output}:framerate=${fps}`
-      if (source.screen.width === width && source.screen.height === height) return grab
-      // Direct3D scales with the BT.601 colour matrix, but does not label the result.
-      const label = 'setparams=range=tv:colorspace=smpte170m'
-      return `${grab},scale_d3d11=width=${width}:height=${height}:format=nv12,${label}`
+      return chain([grab, ...(isScaled(source) ? SCALER_FILTERS[scaler](source.capture) : [])])
     }
     case 'input':
-      return `[${inputIndex}:v]scale=${width}:${height}`
+      return `[${audioPort ? 1 : 0}:v]scale=${width}:${height}`
   }
+}
+
+/** Whether a screen is larger than its recording. */
+function isScaled({ screen, capture }: CaptureSource & { method: 'screen' }): boolean {
+  return screen.width !== capture.width || screen.height !== capture.height
 }
 
 const chain = (filters: string[]) => (filters.length > 0 ? filters.join(',') : 'null')

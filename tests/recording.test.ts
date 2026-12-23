@@ -49,6 +49,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     const problems: unknown[] = []
     const all: RecordingTools = {
       ffmpeg,
+      scaler: 'cpu',
       encoder: SOFTWARE_ENCODER,
       library,
       settings: () => settings,
@@ -68,6 +69,8 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     await sleep(15_000)
     // The double kill is long over, so its clip is there while the match goes on.
     expect(all.library.list().map((v) => v.title)).toContain('Double kill')
+    // biome-ignore lint/complexity/useLiteralKeys: The recorder is private.
+    const pressedAt = recording['recorder'].time
     recording.clipLastSeconds(2)
     await sleep(3500)
     await recording.finish()
@@ -81,7 +84,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     expect(full.unfinished).toBeUndefined()
     const kinds = full.events.map((event) => event.kind)
     expect(kinds).toEqual(['kill', 'kill', 'death', 'bookmark'])
-    for (const [i, time] of [2, 4, 12, 15].entries()) {
+    for (const [i, time] of [2, 4, 12, pressedAt].entries()) {
       expect(Math.abs(full.events[i].time - time)).toBeLessThan(0.5)
     }
     expect([double.title, death.title, requested.title]).toEqual(['Double kill', 'Death', 'Clip'])

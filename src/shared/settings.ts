@@ -36,7 +36,7 @@ export const settingsSchema = z.object({
     .default(1080),
   fps: z.union([z.literal(30), z.literal(60), z.literal(120)]).default(60),
   quality: z.enum(['small', 'balanced', 'high']).default('balanced'),
-  /** "auto" records the game window on Windows 11 and the whole screen on Windows 10. */
+  /** "auto" goes by the version of Windows, see `chooseSource`. */
   captureMethod: z.enum(['auto', 'window', 'screen']).default('auto'),
   recordSound: z.boolean().default(true),
   recordMicrophone: z.boolean().default(false),

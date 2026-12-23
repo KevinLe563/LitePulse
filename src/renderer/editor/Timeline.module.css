@@ -1,48 +1,55 @@
 .timeline {
   position: relative;
+  height: 120px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--well);
+}
+
+.scale {
+  position: absolute;
+  /* Leaves room for the playhead at both ends, and for the scrollbar. */
+  inset: 0 8px 12px;
+  display: flex;
+  flex-direction: column;
   cursor: pointer;
   touch-action: none;
 }
 
 .ruler {
   position: relative;
-  height: 24px;
-  border-bottom: 1px solid var(--edge);
+  height: 26px;
 }
 
 .ruler span {
   position: absolute;
-  bottom: 0;
-  padding: 0 0 3px 5px;
-  border-left: 1px solid var(--edge);
-  color: var(--fog);
+  bottom: 3px;
+  padding-left: 6px;
+  color: var(--muted);
   font-size: 12px;
+}
+
+/* A little mark at the time that the number stands for. */
+.ruler span::before {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  width: 1px;
+  height: 9px;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
 }
 
 .track {
   position: relative;
-  height: 92px;
-}
-
-.pulse {
-  position: absolute;
-  inset: 10px 0;
-  pointer-events: none;
+  flex: 1;
 }
 
 .part {
   position: absolute;
-  inset-block: 5px;
-  border-radius: 7px;
+  inset-block: 0;
+  border-radius: 9px;
   background: var(--raised);
-  box-shadow: inset 0 0 0 2px var(--edge);
-}
-
-.part[data-current="true"] {
-  box-shadow: inset 0 0 0 2px var(--fog);
 }
 
 .edge {
@@ -52,24 +59,25 @@
   z-index: 1;
   /* Leaves something to see of a part that is only a few pixels wide. */
   width: min(10px, 30%);
-  border-radius: 7px 0 0 7px;
-  background: var(--signal);
+  border-radius: 9px 0 0 9px;
+  background: var(--lavender);
   cursor: ew-resize;
 }
 
 .edge + .edge {
   right: 0;
   left: auto;
-  border-radius: 0 7px 7px 0;
+  border-radius: 0 9px 9px 0;
 }
 
 /* A little grip. */
 .edge::after {
   content: "";
   position: absolute;
-  inset: 40% 4px;
+  inset: 38% 4px;
   border-radius: 1px;
-  background: var(--ink);
+  background: var(--on-lavender);
+  opacity: 0.55;
 }
 
 .playhead {
@@ -77,58 +85,68 @@
   inset-block: 0;
   width: 2px;
   margin-left: -1px;
-  background: var(--snow);
+  background: var(--text);
   pointer-events: none;
 }
 
 .playhead::before {
   content: "";
   position: absolute;
-  top: 0;
-  left: -5px;
-  width: 12px;
-  height: 14px;
-  background: var(--snow);
-  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+  top: 8px;
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text);
 }
 
-.overview {
-  position: relative;
-  height: 38px;
-  border-radius: 8px;
-  background: var(--well);
-  cursor: grab;
+.zoom {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  padding: 1px 4px 1px 20px;
+  background: linear-gradient(to right, transparent, var(--well) 16px);
+}
+
+.zoom button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.zoom button:hover {
+  background: var(--tint-strong);
+  color: var(--text);
+}
+
+@media (hover: hover) {
+  .timeline:not(:hover, :focus-within) .zoom {
+    opacity: 0;
+  }
+}
+
+.scrollbar {
+  position: absolute;
+  inset: auto 8px 0;
+  height: 12px;
   touch-action: none;
 }
 
-.overview:active {
-  cursor: grabbing;
+.scrollbar div {
+  position: absolute;
+  inset-block: 4px;
+  border-radius: 2px;
+  background: var(--lavender);
 }
 
-.overview svg {
-  position: absolute;
-  inset: 0;
-  opacity: 0.85;
-}
-
-.kept {
-  position: absolute;
-  inset-block: 0;
-  border-radius: 8px;
-  background: var(--raised);
-}
-
-.position {
-  position: absolute;
-  inset-block: 0;
-  width: 1px;
-  background: var(--snow);
-}
-
-.view {
-  position: absolute;
-  inset-block: 0;
-  min-width: 6px;
-  border: 1.5px solid var(--snow);
-  border-radius: 8px;
+.scrollbar:hover div {
+  background: var(--accent);
 }

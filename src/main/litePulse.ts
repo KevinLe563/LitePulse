@@ -7,6 +7,7 @@ import {
   ipcMain,
   Notification,
   nativeImage,
+  nativeTheme,
   shell,
 } from 'electron'
 import icon from '../../resources/icon.png?asset'
@@ -22,7 +23,7 @@ import { Library } from './library/library.ts'
 import { saveClip } from './library/saveClip.ts'
 import { LOG_FILE, log } from './log.ts'
 import { serveMedia } from './media.ts'
-import { openMainWindow } from './pages.ts'
+import { openMainWindow, paintWindow } from './pages.ts'
 import { chooseSource } from './recording/chooseSource.ts'
 import type { RecordingResult } from './recording/liveRecording.ts'
 import { RecordingService } from './recording/recordingService.ts'
@@ -90,6 +91,7 @@ export class LitePulse {
     this.openLibrary()
     serveMedia(() => this.library)
     this.handleCalls()
+    nativeTheme.on('updated', () => this.window && paintWindow(this.window))
     this.applySettings()
     this.service.start()
     this.publish()
@@ -159,7 +161,7 @@ export class LitePulse {
         library.mend().catch((error) => log('Mending the library failed.', error))
       },
       (error) => {
-        this.libraryProblem = `LitePulse can't open the folder ${library.folder}.`
+        this.libraryProblem = `Can't open ${library.folder}`
         log(this.libraryProblem, error)
         this.publish()
       },
@@ -181,7 +183,8 @@ export class LitePulse {
   }
 
   private applySettings(): void {
-    const { clipHotkey, startWithWindows } = this.settings.get()
+    const { clipHotkey, startWithWindows, theme } = this.settings.get()
+    nativeTheme.themeSource = theme
     globalShortcut.unregisterAll()
     try {
       const register = () => globalShortcut.register(clipHotkey, () => this.clipNow())
@@ -262,14 +265,14 @@ export class LitePulse {
     } catch (error) {
       if (signal.aborted) return undefined
       log('Saving a clip failed.', error)
-      throw new Error("The clip couldn't be saved. The log has the details.")
+      throw new Error("Couldn't save the clip. Check the log for details.")
     }
   }
 
   private async updateSettings(changes: Partial<Settings>): Promise<void> {
     const { state } = this.service.status
     if ('libraryFolder' in changes && state !== 'waiting' && state !== 'stopped') {
-      throw new Error('The folder can be changed once the recording is over.')
+      throw new Error('Stop recording before you change the folder')
     }
     await this.settings.update(changes)
     if ('libraryFolder' in changes) this.openLibrary()
@@ -281,7 +284,7 @@ export class LitePulse {
   private async chooseFolder(): Promise<void> {
     if (!this.window) return
     const { filePaths } = await dialog.showOpenDialog(this.window, {
-      title: 'Choose where LitePulse keeps its videos',
+      title: 'Choose a folder for your videos',
       defaultPath: this.library.folder,
       properties: ['openDirectory', 'createDirectory'],
     })
@@ -289,11 +292,13 @@ export class LitePulse {
   }
 
   private announce({ game, duration, clips, isKept }: RecordingResult): void {
-    const minutes = Math.max(1, Math.round(duration / 60))
     log(`Recorded ${GAMES[game].name}: ${Math.round(duration)} s, ${clips} clips, kept: ${isKept}`)
     if (clips === 0 && !isKept) return
-    const count = clips === 1 ? '1 clip' : `${clips} clips`
-    this.notify(`${GAMES[game].name}: ${count}`, `From ${minutes} min of play. Click to watch.`)
+    const minutes = Math.max(1, Math.round(duration / 60))
+    this.notify(
+      clips === 0 ? 'Recording saved' : clips === 1 ? '1 new clip' : `${clips} new clips`,
+      `From ${minutes} min of ${GAMES[game].name}`,
+    )
   }
 
   private warn(message: string, details?: unknown): void {

@@ -36,7 +36,7 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
       .waitFor()
     // The double kill has become a clip while the game goes on.
     await app.page.getByRole('listitem').getByText('Double kill').waitFor()
-    await recorder().getByRole('button', { name: 'Clip last 30 s' }).click()
+    await recorder().getByRole('button', { name: 'Clip last 30s' }).click()
     await recorder()
       .getByText(/Clips\s*2/)
       .waitFor()
@@ -44,7 +44,7 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     await closeGame()
     await recorder().getByText('Waiting for VALORANT').waitFor()
     await app.page.getByRole('button', { name: 'Recordings' }).click()
-    await app.page.getByText('2 kills, 1 death').waitFor()
+    await app.page.getByRole('img', { name: '2 kills, 1 death' }).waitFor()
 
     const { videos } = await app.state()
     const recording = videos.find((video) => video.kind === 'recording')
@@ -69,10 +69,10 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
       .getByText(/Kills\s*1/)
       .waitFor()
     await recorder().getByRole('button', { name: 'Stop recording' }).click()
-    await recorder().getByText('Not recording').waitFor()
+    await recorder().getByText('Recording stopped').waitFor()
     await expect.poll(async () => (await app.state()).videos.length).toBeGreaterThan(0)
 
-    await recorder().getByRole('button', { name: 'Record this game' }).click()
+    await recorder().getByRole('button', { name: 'Start recording' }).click()
     await recorder().getByRole('button', { name: 'Stop recording' }).waitFor()
   })
 

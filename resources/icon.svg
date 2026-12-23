@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>LitePulse</title>
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="#ffcc3d" />
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#b9a3f5" />
   <path
     d="M9 35h10.5l8.5-21 9 37 6-16h12"
     fill="none"
-    stroke="#10141a"
+    stroke="#22193c"
     stroke-width="6.5"
     stroke-linecap="round"
     stroke-linejoin="round"

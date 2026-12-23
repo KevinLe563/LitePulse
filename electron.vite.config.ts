@@ -21,7 +21,10 @@ const contentSecurityPolicy: Plugin = {
 
 export default defineConfig({
   main: {
-    build: { rollupOptions: { input: { index: resolve('src/main/index.ts') } } },
+    build: {
+      rollupOptions: { input: { index: resolve('src/main/index.ts') } },
+      license: { fileName: 'licenses.md' },
+    },
   },
   preload: {
     build: {
@@ -41,6 +44,7 @@ export default defineConfig({
           sound: resolve('src/renderer/sound.html'),
         },
       },
+      license: { fileName: 'licenses.md' },
     },
     plugins: [react(), contentSecurityPolicy],
   },

@@ -8,6 +8,16 @@ export interface GameEvent {
   headshot?: boolean
 }
 
+const KINDS: GameEventKind[] = ['kill', 'death', 'assist', 'bookmark']
+
+/** How many events of each kind there are. Leaves out what never happened. */
+export function countEvents(events: GameEvent[]): Array<[GameEventKind, number]> {
+  return KINDS.map((kind): [GameEventKind, number] => [
+    kind,
+    events.filter((event) => event.kind === kind).length,
+  ]).filter(([, amount]) => amount > 0)
+}
+
 const STREAK_NAMES = ['Kill', 'Double kill', 'Triple kill', 'Quad kill']
 
 /** A short title for a clip, such as "Triple kill". */

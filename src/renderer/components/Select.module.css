@@ -1,0 +1,69 @@
+/* Lets this file decide how the list looks, instead of the browser. */
+.select,
+.select::picker(select) {
+  appearance: base-select;
+}
+
+.select {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--raised);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.select:hover {
+  background: var(--tint);
+}
+
+.select::picker-icon {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: -4px 1px 0 2px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  rotate: 45deg;
+}
+
+.select::picker(select) {
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+  min-width: anchor-size(width);
+  margin: 4px 0;
+  padding: 5px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+.select option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 14px 0 9px;
+  border-radius: 7px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.select option:is(:hover, :focus-visible) {
+  background: var(--tint);
+  outline: none;
+}
+
+.select option:checked {
+  font-weight: 500;
+}
+
+.select option::checkmark {
+  color: var(--accent);
+}

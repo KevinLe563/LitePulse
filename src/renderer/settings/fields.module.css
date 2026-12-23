@@ -1,43 +1,46 @@
-.section {
-  margin-top: 34px;
+.group h3 {
+  margin: 0 0 8px 16px;
 }
 
-.section h2 {
-  margin-bottom: 4px;
-  font-size: 17px;
+.group + .group {
+  margin-top: 24px;
+}
+
+.card {
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--raised);
 }
 
 .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 28px;
-  min-height: 60px;
-  padding: 11px 0;
+  gap: 24px;
+  min-height: 56px;
+  margin: 0 16px;
+  padding: 10px 0;
 }
 
 .row + .row {
   border-top: 1px solid var(--edge);
 }
 
-.row p:last-child:not(.title) {
-  max-width: 62ch;
+.hint {
   margin-top: 1px;
+  color: var(--muted);
   font-size: 13px;
-}
-
-.title {
-  font-weight: 620;
 }
 
 .switch {
   position: relative;
   flex: none;
-  width: 42px;
-  height: 24px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--edge);
+  width: 36px;
+  height: 22px;
+  margin: 0;
+  border-radius: 11px;
+  background: color-mix(in oklab, var(--muted) 40%, var(--raised));
+  appearance: none;
   cursor: pointer;
 }
 
@@ -46,67 +49,98 @@
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: var(--fog);
+  background: var(--raised);
 }
 
-.switch[aria-checked="true"] {
-  background: var(--signal);
+.switch:checked {
+  background: var(--accent);
 }
 
-.switch[aria-checked="true"]::before {
-  background: var(--ink);
-  transform: translateX(18px);
+.switch:checked::before {
+  transform: translateX(14px);
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .switch,
   .switch::before {
-    transition: transform 0.12s ease-out;
+    transition:
+      transform 0.14s ease-out,
+      background-color 0.14s;
   }
 }
 
-.checkBox {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--signal);
-}
-
-.select,
-.number,
-.hotkey {
-  height: 34px;
+.toggle {
+  height: 30px;
+  padding: 0 13px;
   border: 1px solid var(--edge);
-  border-radius: 8px;
-  background: var(--raised);
-  color: var(--snow);
-  font-weight: 600;
-}
-
-.select {
-  min-width: 158px;
-  padding: 0 8px;
-}
-
-.hotkey {
-  min-width: 110px;
-  padding: 0 14px;
+  border-radius: 15px;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
   cursor: pointer;
 }
 
+.toggle + .toggle {
+  margin-left: 6px;
+}
+
+.toggle:hover {
+  color: var(--text);
+}
+
+.toggle[aria-pressed="true"] {
+  border-color: var(--lavender);
+  background: var(--lavender);
+  color: var(--on-lavender);
+}
+
+.number,
+.hotkey {
+  flex: none;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--raised);
+}
+
 .number {
-  box-sizing: content-box;
-  height: 30px;
-  padding: 0 7px;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  cursor: text;
+}
+
+.number:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.number input {
+  /* As wide as the number in it. */
+  field-sizing: content;
+  min-width: 2ch;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font-weight: 500;
+  text-align: right;
   user-select: text;
 }
 
-.select:hover,
+.hotkey {
+  min-width: 64px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
 .number:hover,
 .hotkey:hover {
-  border-color: var(--fog);
+  background: var(--tint);
 }

@@ -1,19 +1,17 @@
-import { Check, Eye } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { count, formatTime } from '../format.ts'
+import { formatTime } from '../format.ts'
 import { call } from '../state.tsx'
 import styles from './SaveBar.module.css'
 
 interface SaveBarProps {
   suggestedTitle: string
-  parts: number
   /** Seconds. */
   length: number
-  onPreview: () => void
   onSave: (title: string) => Promise<void>
 }
 
-export function SaveBar({ suggestedTitle, parts, length, onPreview, onSave }: SaveBarProps) {
+/** How long the new clip is, and what it takes to save it. */
+export function SaveBar({ suggestedTitle, length, onSave }: SaveBarProps) {
   const [title, setTitle] = useState<string>()
   /** From 0 to 1 while saving. */
   const [progress, setProgress] = useState<number>()
@@ -29,7 +27,7 @@ export function SaveBar({ suggestedTitle, parts, length, onPreview, onSave }: Sa
   if (progress !== undefined) {
     return (
       <div className={styles.bar}>
-        <progress value={progress} aria-label="Saving the clip" />
+        <progress value={progress} aria-label="Saving" />
         <button type="button" className="button" onClick={() => call('cancelSave')}>
           Cancel
         </button>
@@ -44,32 +42,18 @@ export function SaveBar({ suggestedTitle, parts, length, onPreview, onSave }: Sa
         void save()
       }}
     >
-      <p>
-        <strong className="number" data-testid="length">
-          {formatTime(length, true)}
-        </strong>{' '}
-        <span className="quiet">
-          {parts > 1 ? `in ${count(parts, 'part')}, joined into one clip` : 'selected'}
-        </span>
-      </p>
+      <span className="quiet number" title="Clip length" data-testid="length">
+        {formatTime(length, true)}
+      </span>
       <input
-        aria-label="Name of the clip"
+        className="text-field"
+        aria-label="Clip name"
         value={title ?? suggestedTitle}
         maxLength={100}
         onChange={(event) => setTitle(event.target.value)}
       />
-      <button
-        type="button"
-        className="button"
-        title="Play only what you keep (P)"
-        onClick={onPreview}
-      >
-        <Eye size={16} />
-        Preview
-      </button>
       <button type="submit" className="button primary">
-        <Check size={17} />
-        Save as new clip
+        Save clip
       </button>
     </form>
   )

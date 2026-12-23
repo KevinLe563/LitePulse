@@ -2,7 +2,6 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-bottom: 8px;
 }
 
 .header h1 {
@@ -10,56 +9,44 @@
 }
 
 .header button {
-  color: var(--fog);
+  color: var(--muted);
 }
 
 .header button:hover {
-  color: var(--snow);
+  color: var(--text);
 }
 
 .header button[aria-pressed="true"] {
-  color: var(--signal);
+  background: var(--tint);
+  color: var(--accent);
 }
 
 .day {
-  padding-top: 18px;
+  margin-top: 22px;
 }
 
-.day h2 {
-  margin-bottom: 12px;
+.day h3 {
+  margin-bottom: 10px;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
-  gap: 22px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+  gap: 22px 18px;
 }
 
 .rows {
   display: grid;
-  gap: 4px;
-  margin: 0 -12px;
-}
-
-.nothing {
-  max-width: 46ch;
-  padding-top: 30px;
-  color: var(--fog);
+  gap: 2px;
+  margin: 0 -10px;
 }
 
 .empty {
-  max-width: 440px;
-  margin-top: 12vh;
-  margin-inline: auto;
+  max-width: 340px;
+  margin: 24vh auto 0;
   text-align: center;
 }
 
-.example {
-  height: 92px;
-  margin-bottom: 26px;
-}
-
 .empty h2 {
-  margin-bottom: 6px;
-  font-size: 18px;
+  margin-bottom: 4px;
 }

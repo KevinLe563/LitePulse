@@ -2,39 +2,17 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 38px;
 }
 
-.bar p {
-  margin-right: auto;
-}
-
-.bar strong {
-  font-size: 17px;
+.bar span {
+  margin-right: 6px;
 }
 
 .bar input {
-  width: 270px;
-  height: 34px;
-  padding: 0 11px;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  background: var(--well);
+  width: 260px;
 }
 
 .bar progress {
-  flex: 1;
-  height: 8px;
-  overflow: hidden;
-  border: 0;
-  border-radius: 4px;
-  background: var(--edge);
-}
-
-.bar progress::-webkit-progress-bar {
-  background: var(--edge);
-}
-
-.bar progress::-webkit-progress-value {
-  background: var(--signal);
+  width: 320px;
+  margin-right: 8px;
 }

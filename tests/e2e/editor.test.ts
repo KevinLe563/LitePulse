@@ -54,7 +54,7 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
     return minutes * 60 + seconds
   }
   const save = async (): Promise<Video> => {
-    await button('Save as new clip').click()
+    await button('Save clip').click()
     await app.page.getByText('Saved “').waitFor()
     const [clip] = (await app.state()).videos.filter((video) => video.kind === 'clip')
     return clip
@@ -72,7 +72,7 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
     expect((await probe(clip)).duration).toBeCloseTo(17, 0)
     expect(clip.events.map((event) => event.time)).toEqual([8, 12])
 
-    await button('Open it').click()
+    await button('Open').click()
     await app.page.getByRole('heading', { name: 'Double kill' }).waitFor()
     await button('Back').click()
     // The recording it came from is still there, and the list is where it was.
@@ -81,38 +81,39 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
   })
 
   it('joins several moments into one clip', async () => {
-    await button('Add Double kill to the clip').click()
-    await button('Add Kill to the clip').click()
+    await button('Add Double kill to clip').click()
+    await button('Add Death to clip').click()
+    await button('Add Kill to clip').click()
+    await expect.poll(length).toBeCloseTo(43)
+    await button('Remove Death from clip').click()
     await expect.poll(length).toBeCloseTo(30)
-    await app.page.getByText('in 2 parts, joined into one clip').waitFor()
-    await app.page.getByRole('textbox', { name: 'Name of the clip' }).fill('Best of today')
+    await app.page.getByRole('textbox', { name: 'Clip name' }).fill('Best of today')
     const clip = await save()
     expect(clip.title).toBe('Best of today')
     expect((await probe(clip)).duration).toBeCloseTo(30, 0)
     expect((await probe(clip)).hasAudio).toBe(true)
     expect(clip.events.map((event) => event.time)).toEqual([8, 12, 25])
+
+    // Without any moments, it is the whole recording again.
+    await button('Remove Double kill from clip').click()
+    await button('Remove Kill from clip').click()
+    await app.page.getByText('Pick a moment or drag the edges').waitFor()
   })
 
-  it('trims, splits, removes and undoes with the keyboard', async () => {
+  it('trims and undoes with the keyboard', async () => {
     const { keyboard } = app.page
     await seek(10)
     await keyboard.press('i')
     await seek(60)
     await keyboard.press('o')
-    await seek(30)
-    await keyboard.press('s')
-    await seek(40)
-    await keyboard.press('s')
-    await keyboard.press('ArrowLeft')
-    await keyboard.press('Delete')
-    // From 10 to 30, and from 40 to 60.
-    await expect.poll(length).toBeCloseTo(40, 0)
-    await keyboard.press('Control+z')
     await expect.poll(length).toBeCloseTo(50, 0)
+    await keyboard.press('Control+z')
+    await expect.poll(length).toBeCloseTo(80, 0)
     await keyboard.press('Control+y')
+    await expect.poll(length).toBeCloseTo(50, 0)
 
     // Space plays the video, even right after a button was used.
-    await button('Undo (Ctrl+Z)').click()
+    await button('Undo').click()
     await keyboard.press('Space')
     await button('Pause').waitFor()
     await keyboard.press('Space')
@@ -120,6 +121,54 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
 
     await keyboard.press('Escape')
     await app.page.getByRole('heading', { name: 'Recordings' }).waitFor()
+  })
+
+  it('plays and pauses in full screen', async () => {
+    const { keyboard, mouse } = app.page
+    const video = app.page.locator('video')
+    const isFullscreen = () => app.page.evaluate(() => document.fullscreenElement !== null)
+    /** Everything the video did since the last time. */
+    const changes = async () => {
+      await app.page.waitForTimeout(400)
+      return app.page.evaluate(() => {
+        const { changes } = window as unknown as { changes: string[] }
+        return changes.splice(0)
+      })
+    }
+    await video.evaluate((element) => {
+      const changes: string[] = []
+      Object.assign(window, { changes })
+      for (const name of ['play', 'pause']) {
+        element.addEventListener(name, () => changes.push(name))
+      }
+    })
+
+    await video.dblclick()
+    await expect.poll(isFullscreen).toBe(true)
+    await button('Play').waitFor()
+    await changes()
+    await video.click()
+    expect(await changes()).toEqual(['play'])
+    await video.click()
+    expect(await changes()).toEqual(['pause'])
+    await keyboard.press('Space')
+    expect(await changes()).toEqual(['play'])
+    await keyboard.press('Space')
+    expect(await changes()).toEqual(['pause'])
+
+    await app.page.getByRole('slider', { name: 'Position' }).fill('50')
+    await expect.poll(position).toBeCloseTo(50)
+    await mouse.move(200, 200)
+    await button('Exit full screen').click()
+    await expect.poll(isFullscreen).toBe(false)
+
+    // Escape only leaves full screen, and not the editor.
+    await keyboard.press('f')
+    await expect.poll(isFullscreen).toBe(true)
+    await keyboard.press('Escape')
+    await expect.poll(isFullscreen).toBe(false)
+    await app.page.waitForTimeout(300)
+    expect(await app.page.getByTestId('timeline').isVisible()).toBe(true)
   })
 
   it('changes a part by dragging its edges', async () => {
@@ -135,23 +184,32 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
     await drag(at(DURATION) - 3, at(50) - 3)
     await expect.poll(length).toBeCloseTo(20, 0)
     // Each drag counts as one change, even when they follow each other quickly.
-    await button('Undo (Ctrl+Z)').click()
+    await button('Undo').click()
     await expect.poll(length).toBeCloseTo(60, 0)
-    await button('Keep the whole video').click()
-    await expect.poll(length).toBe(90)
+    await button('Undo').click()
+    await app.page.getByText('Pick a moment or drag the edges').waitFor()
   })
 
-  it('plays only the chosen parts in the preview', async () => {
+  it('plays the clip the way it will be', async () => {
     const { keyboard } = app.page
     await seek(43)
     await keyboard.press('i')
-    await seek(45)
+    await seek(46)
     await keyboard.press('o')
-    await button('Add Kill to the clip').click()
-    await keyboard.press('p')
-    await expect.poll(position).toBeLessThan(45.5)
-    await expect.poll(position, { timeout: 5000 }).toBeGreaterThan(62)
-    await button('Pause').click()
+    await button('Add Kill to clip').click()
+    await seek(44)
+    await keyboard.press('Space')
+    await expect.poll(position).toBeLessThan(46)
+    // Goes on with the next part, 8 seconds before the kill.
+    await expect.poll(position).toBeGreaterThan(62)
+    await seek(74)
+    await keyboard.press('Space')
+    await keyboard.press('Space')
+    await button('Play').waitFor()
+    await expect.poll(position).toBeCloseTo(75)
+    // From the end, it starts all over.
+    await keyboard.press('Space')
+    await expect.poll(position).toBeLessThan(46)
   })
 
   it('leaves nothing behind when saving is cancelled', async () => {

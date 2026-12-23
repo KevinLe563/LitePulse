@@ -8,7 +8,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: 244px 1fr;
+  grid-template-columns: 224px 1fr;
   height: 100vh;
 }
 
@@ -16,5 +16,5 @@
 .page {
   margin-top: var(--title-bar);
   overflow-y: scroll;
-  padding: 6px 22px 48px 34px;
+  padding: 6px 24px 48px 36px;
 }

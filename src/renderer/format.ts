@@ -1,4 +1,4 @@
-import type { GameEvent } from '../shared/events.ts'
+import { countEvents, type GameEvent } from '../shared/events.ts'
 
 /** "3:07" or "1:03:07", and "3:07.4" when every tenth counts. */
 export function formatTime(seconds: number, withTenths = false): string {
@@ -47,14 +47,9 @@ export function count(amount: number, one: string, many = `${one}s`): string {
 
 /** "3 kills, 1 death", or an empty text when nothing happened. */
 export function summarize(events: GameEvent[]): string {
-  const of = (kind: GameEvent['kind']) => events.filter((event) => event.kind === kind).length
-  const [kills, deaths, assists] = [of('kill'), of('death'), of('assist')]
-  return [
-    kills > 0 && count(kills, 'kill'),
-    deaths > 0 && count(deaths, 'death'),
-    assists > 0 && count(assists, 'assist'),
-  ]
-    .filter(Boolean)
+  return countEvents(events)
+    .filter(([kind]) => kind !== 'bookmark')
+    .map(([kind, amount]) => count(amount, kind))
     .join(', ')
 }
 

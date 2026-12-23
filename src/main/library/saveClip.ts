@@ -37,7 +37,7 @@ export async function saveClip(request: ClipRequest, tools: SaveClipTools): Prom
   const { videoId, title, parts } = requestSchema.parse(request)
   const { ffmpeg, encoder, library, settings, onProgress, signal } = tools
   const video = library.get(videoId)
-  if (!video) throw new Error('This video is no longer in the library.')
+  if (!video) throw new Error('This video no longer exists')
 
   const source = library.pathOf(video)
   const file = library.newFile('clip', title)

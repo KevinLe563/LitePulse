@@ -32,8 +32,8 @@ navigator.mediaDevices.addEventListener('devicechange', () => {
 async function listen(): Promise<void> {
   for (const track of streams.flatMap((stream) => stream.getTracks())) track.stop()
   streams = []
-  if (wanted.has('game')) await add('the sound of the game', openGameSound)
-  if (wanted.has('microphone')) await add('the microphone', openMicrophone)
+  if (wanted.has('game')) await add('computer audio', openGameSound)
+  if (wanted.has('microphone')) await add('your microphone', openMicrophone)
 }
 
 /** Without one of its sources, a recording is still worth making. */
@@ -43,7 +43,7 @@ async function add(name: string, open: () => Promise<MediaStream>): Promise<void
     streams.push(stream)
     context.createMediaStreamSource(stream).connect(collector)
   } catch (error) {
-    window.soundBridge.reportProblem(`LitePulse can't record ${name}.`, `${error}`)
+    window.soundBridge.reportProblem(`Can't record ${name}`, `${error}`)
   }
 }
 

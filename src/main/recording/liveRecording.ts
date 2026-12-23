@@ -156,7 +156,7 @@ export class LiveRecording {
         .then(() => this.cutClip(part))
         .catch((error) => {
           this.hasLostClips = true
-          this.tools.onProblem("Couldn't save a clip.", error)
+          this.tools.onProblem("Couldn't save a clip", error)
         })
     }
   }

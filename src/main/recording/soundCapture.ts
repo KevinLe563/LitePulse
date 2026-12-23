@@ -26,7 +26,7 @@ export function createSoundSource(
     ipc.on('sound', (_event, pcm: ArrayBuffer) => onSound(Buffer.from(pcm)))
     ipc.on('problem', (_event, message: string, details: string) => onProblem(message, details))
     window.webContents.on('render-process-gone', (_event, { reason }) => {
-      onProblem('LitePulse stopped recording the sound.', reason)
+      onProblem('Audio recording stopped', reason)
     })
     return () => window.destroy()
   }

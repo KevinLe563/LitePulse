@@ -1,0 +1,36 @@
+.marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The sizes are known to `marks.ts`, which keeps the marks apart. */
+.mark {
+  position: absolute;
+  top: calc(50% - 12px);
+  display: flex;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  translate: -50%;
+}
+
+.mark > span {
+  display: flex;
+  flex: auto;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: var(--tint-strong);
+}
+
+.mark svg {
+  stroke-width: 2.4;
+}
+
+.mark > [data-kind="kill"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}

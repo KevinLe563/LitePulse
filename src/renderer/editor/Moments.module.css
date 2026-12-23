@@ -4,13 +4,15 @@
   min-height: 0;
 }
 
-.moments p {
-  margin: 2px 0 10px;
-  font-size: 13px;
+.moments h2 {
+  margin-bottom: 8px;
+  font-size: 14px;
 }
 
 .moments ul {
-  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 2px;
   margin: 0 -10px;
   overflow-y: auto;
 }
@@ -18,37 +20,54 @@
 .moments li {
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
-.moments li:hover {
-  background: var(--raised);
-}
-
-.moments li > :last-child {
-  color: var(--fog);
+.moments li:hover,
+.moments li[data-chosen="true"] {
+  background: var(--tint);
 }
 
 .pick {
-  display: grid;
-  grid-template-columns: 52px 1fr;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   flex: 1;
-  padding: 8px 0 8px 10px;
+  height: 36px;
+  padding: 0 4px 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
 
+.pick > :first-child {
+  width: 42px;
+  font-weight: 400;
+}
+
+.pick svg {
+  color: var(--muted);
+}
+
+li[data-chosen="true"] svg {
+  color: var(--accent);
+}
+
+.toggle {
+  color: var(--muted);
+}
+
 /* The list would cut off an outline around the row. */
-.pick:focus-visible {
+.pick:focus-visible,
+.toggle:focus-visible {
   outline-offset: -2px;
 }
 
-.pick small {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 450;
+@media (hover: hover) {
+  .moments li:not(:hover, :focus-within, [data-chosen="true"]) .toggle {
+    opacity: 0;
+  }
 }

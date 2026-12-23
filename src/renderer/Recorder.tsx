@@ -1,19 +1,19 @@
 import { Scissors, Square } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { GAME_IDS, GAMES } from '../shared/games.ts'
 import type { RecorderStatus } from '../shared/status.ts'
 import { formatTime } from './format.ts'
-import styles from './RecorderCard.module.css'
+import styles from './Recorder.module.css'
 import { call, useAppState } from './state.tsx'
 
 /** Shows what the recorder is doing, with the buttons that make sense at that moment. */
-export function RecorderCard() {
+export function Recorder() {
   const { recorder, libraryProblem } = useAppState()
   const problem = libraryProblem ?? recorder.problem
   return (
-    <section className={styles.card} aria-label="Recorder">
-      <Status recorder={recorder} />
+    <section className={styles.recorder} aria-label="Recorder">
       {problem && <p className={styles.problem}>{problem}</p>}
+      <Status recorder={recorder} />
     </section>
   )
 }
@@ -23,43 +23,30 @@ function Status({ recorder }: { recorder: RecorderStatus }) {
   switch (recorder.state) {
     case 'waiting': {
       const games = GAME_IDS.filter((game) => settings.games[game].record)
-      if (games.length === 0) return <Text title="Recording is off">Turn it on in Settings.</Text>
-      const names = games.map((game) => GAMES[game].name).join(', ')
-      return <Text title={`Waiting for ${names}`}>Recording starts when the game opens.</Text>
+      if (games.length === 0) return <Line>Recording is off</Line>
+      return <Line>Waiting for {games.map((game) => GAMES[game].name).join(' or ')}</Line>
     }
     case 'starting':
-      return <Text title={`${GAMES[recorder.game].name} is open`}>Starting to record…</Text>
+      return <Line isLive>Starting to record</Line>
     case 'saving':
-      return <Text title="Saving">The last clips are being made.</Text>
+      return <Line isLive>Saving your clips</Line>
     case 'stopped':
       return (
         <>
-          <Text title="Not recording">{GAMES[recorder.game].name} is open.</Text>
+          <Line>Recording stopped</Line>
           <button type="button" className="button" onClick={() => call('resumeRecording')}>
-            Record this game
+            Start recording
           </button>
         </>
       )
     case 'recording':
       return (
-        <>
-          <p className={styles.live}>
-            <span className={styles.dot} />
+        <div className={styles.recording}>
+          <div className={styles.clock}>
             <Clock since={recorder.since} />
-          </p>
-          <dl className={styles.counts}>
-            <Count name="Kills" value={recorder.kills} />
-            <Count name="Deaths" value={recorder.deaths} />
-            <Count name="Clips" value={recorder.clips} />
-          </dl>
-          <div className={styles.buttons}>
-            <button type="button" className="button" onClick={() => call('clipNow')}>
-              <Scissors size={16} />
-              Clip last {settings.clipHotkeySeconds} s
-            </button>
             <button
               type="button"
-              className="button icon"
+              className="button plain icon"
               title="Stop recording"
               aria-label="Stop recording"
               onClick={() => call('stopRecording')}
@@ -67,17 +54,26 @@ function Status({ recorder }: { recorder: RecorderStatus }) {
               <Square size={14} fill="currentColor" />
             </button>
           </div>
-        </>
+          <dl className={styles.counts}>
+            <Count name="Kills" value={recorder.kills} />
+            <Count name="Deaths" value={recorder.deaths} />
+            <Count name="Clips" value={recorder.clips} />
+          </dl>
+          <button type="button" className="button" onClick={() => call('clipNow')}>
+            <Scissors size={15} />
+            Clip last {settings.clipHotkeySeconds}s
+          </button>
+        </div>
       )
   }
 }
 
-function Text({ title, children }: { title: string; children: React.ReactNode }) {
+/** One line of text after a dot, which is red while something is going on. */
+function Line({ isLive = false, children }: { isLive?: boolean; children: ReactNode }) {
   return (
-    <div>
-      <p className={styles.title}>{title}</p>
-      <p className="quiet">{children}</p>
-    </div>
+    <p className={styles.line} data-live={isLive}>
+      <span>{children}</span>
+    </p>
   )
 }
 
@@ -96,5 +92,9 @@ function Clock({ since }: { since: number }) {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  return <span className="number">{formatTime((now - since) / 1000)}</span>
+  return (
+    <p className={`${styles.line} number`} data-live="true">
+      {formatTime((now - since) / 1000)}
+    </p>
+  )
 }

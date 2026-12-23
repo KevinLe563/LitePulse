@@ -1,32 +1,41 @@
-@import "@fontsource-variable/archivo/standard.css";
-
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 
-  --ink: #10141a;
-  /* Behind videos and timelines. */
-  --well: #090c10;
-  --raised: #1a2029;
-  --hover: #232b37;
-  --edge: #2b3441;
-  --snow: #e8ecf2;
-  --fog: #98a4b5;
-  /* The player's own kills, and whatever can be pressed. */
-  --signal: #ffcc3d;
-  --signal-dim: #ffcc3d2e;
-  /* The player's own deaths. */
-  --ice: #7fb4ff;
+  /* The first colour is for the light theme, the second for the dark one. */
+  --page: light-dark(#fbfaff, #15121e);
+  /* The bar at the side. */
+  --side: light-dark(#f2edfe, #1b1727);
+  /* Cards, dialogs and menus. */
+  --raised: light-dark(#ffffff, #211c2f);
+  /* Behind timelines and pictures. */
+  --well: light-dark(#f1edfd, #0e0b17);
+  --edge: light-dark(#e7e1f8, #3a334f);
+  /* Buttons, and whatever the mouse is on. See-through, so that it works on every colour. */
+  --tint: light-dark(#7a5bd81a, #c3b0fa1f);
+  --tint-strong: light-dark(#7a5bd82e, #c3b0fa33);
+  --text: light-dark(#241e39, #edeaf5);
+  --muted: light-dark(#635b7f, #a79fbd);
+  /* The logo, and the most important button on a page. */
+  --lavender: #b9a3f5;
+  --on-lavender: #22193c;
+  /* The player's own kills, stars, and whatever is switched on. */
+  --accent: light-dark(#7a5bd8, #c3b0fa);
+  --on-accent: light-dark(#ffffff, #22193c);
   /* Recording, and what can't be undone. */
-  --alarm: #ff6257;
+  --alarm: light-dark(#c4243a, #f77176);
+  /* Behind videos, and behind text on top of them. */
+  --screen: #0d0a15;
+  --shade: light-dark(#28204140, #05030aa6);
+  --shadow: light-dark(#2820411f, #00000080);
 
   --title-bar: 40px;
 
   font:
-    450 14px / 1.45 "Archivo Variable",
+    400 14px / 1.45 "Figtree Variable",
     system-ui,
     sans-serif;
-  color: var(--snow);
-  background: var(--ink);
+  color: var(--text);
+  background: var(--page);
 }
 
 * {
@@ -54,17 +63,22 @@ ul {
 }
 
 h1 {
-  font-size: 27px;
-  line-height: 1.15;
-  font-weight: 720;
-  font-stretch: 116%;
-  letter-spacing: -0.012em;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
 h2 {
-  font-size: 15px;
-  font-weight: 680;
-  font-stretch: 108%;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+/* Above a group of things. */
+h3 {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 ul {
@@ -74,11 +88,19 @@ ul {
 /* Times and counts, which should not jump around while they change. */
 .number {
   font-variant-numeric: tabular-nums;
-  font-stretch: 92%;
 }
 
 .quiet {
-  color: var(--fog);
+  color: var(--muted);
+}
+
+/* Short facts next to each other, such as a time and a size. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 button,
@@ -88,9 +110,19 @@ select {
   color: inherit;
 }
 
+::selection {
+  background: var(--lavender);
+  color: var(--on-lavender);
+}
+
 :focus-visible {
-  outline: 2px solid var(--signal);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.lucide {
+  flex: none;
+  stroke-width: 1.75;
 }
 
 .button {
@@ -98,45 +130,47 @@ select {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 34px;
+  height: 34px;
   padding: 0 14px;
   border: 0;
-  border-radius: 8px;
-  background: var(--hover);
-  font-weight: 600;
+  border-radius: 9px;
+  background: var(--tint);
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .button:hover {
-  background: var(--edge);
+  background: var(--tint-strong);
 }
 
 .button:disabled {
   opacity: 0.4;
-  cursor: default;
+  pointer-events: none;
 }
 
 .button.primary {
-  background: var(--signal);
-  color: var(--ink);
+  background: var(--lavender);
+  color: var(--on-lavender);
 }
 
-.button.primary:hover:not(:disabled) {
-  background: #ffd866;
+.button.primary:hover {
+  background: color-mix(in oklab, var(--lavender), var(--accent) 20%);
 }
 
 .button.danger {
   background: var(--alarm);
-  color: var(--ink);
+  color: var(--page);
 }
 
 .button.plain {
   background: none;
 }
 
-.button.plain:hover:not(:disabled) {
-  background: var(--hover);
+.button.plain:hover {
+  background: var(--tint);
 }
 
 .button.icon {
@@ -144,8 +178,55 @@ select {
   padding: 0;
 }
 
-.button svg {
-  flex: none;
+dialog {
+  width: 400px;
+  padding: 22px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 24px 64px var(--shadow);
+}
+
+dialog::backdrop {
+  background: var(--shade);
+}
+
+dialog h2 + p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+/* At the end of a dialog. */
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.text-field {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--raised);
+}
+
+progress {
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+}
+
+progress::-webkit-progress-bar {
+  background: var(--tint-strong);
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent);
 }
 
 ::-webkit-scrollbar {
@@ -153,11 +234,29 @@ select {
 }
 
 ::-webkit-scrollbar-thumb {
-  border: 3px solid var(--ink);
+  border: 3px solid var(--page);
   border-radius: 6px;
   background: var(--edge);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a4555;
+  background: var(--muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  select {
+    transition: background-color 0.12s;
+  }
+
+  dialog {
+    animation: appear 0.14s ease-out;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
 }

@@ -57,7 +57,7 @@ export function Toasts() {
           <button
             type="button"
             className={styles.close}
-            aria-label="Close message"
+            aria-label="Dismiss"
             onClick={() => closeToast(id)}
           >
             <X size={15} />

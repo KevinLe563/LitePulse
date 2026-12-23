@@ -6,6 +6,8 @@ export interface Game {
   process: string
   /** What LitePulse can detect in this game. */
   detects: GameEventKind[]
+  /** What the maker of the game wants its players to read. */
+  notice: string
 }
 
 export const GAMES = {
@@ -13,8 +15,10 @@ export const GAMES = {
     name: 'VALORANT',
     process: 'VALORANT-Win64-Shipping.exe',
     detects: ['kill', 'death', 'assist'],
+    notice:
+      "LitePulse isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.",
   },
-} as const satisfies Record<string, Game>
+} satisfies Record<string, Game>
 
 export type GameId = keyof typeof GAMES
 

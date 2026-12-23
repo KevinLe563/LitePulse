@@ -74,7 +74,7 @@ describe.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) > 1)
     await page.getByRole('button', { name: 'More for Double kill' }).click()
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
-    await page.getByText('Moved “Double kill” to the Recycle Bin.').waitFor()
+    await page.getByText('Moved “Double kill” to the Recycle Bin').waitFor()
     expect(existsSync(join(app.libraryFolder, clip.file))).toBe(false)
   })
 })

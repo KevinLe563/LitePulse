@@ -63,9 +63,11 @@ export class TestApp {
         ...(LITEPULSE_APP ? [] : ['.']),
       ],
       env: { ...(process.env as Record<string, string>), LITEPULSE_TEST_GAME: this.gameFile },
+      // Playwright would otherwise decide between light and dark, and not the app.
+      colorScheme: null,
     })
     this.page = await this.app.firstWindow()
-    await this.page.getByRole('navigation').waitFor()
+    await this.page.getByRole('navigation').first().waitFor()
   }
 
   /** Runs code in the main process. */

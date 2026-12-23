@@ -1,7 +1,6 @@
 import { FolderOpen, Star } from 'lucide-react'
 import { useState } from 'react'
 import type { Video } from '../../shared/library.ts'
-import { Pulse } from '../components/Pulse.tsx'
 import { formatDay } from '../format.ts'
 import { call, useAppState } from '../state.tsx'
 import { ClipCard } from './ClipCard.tsx'
@@ -31,7 +30,7 @@ export function LibraryPage({ kind, onOpen }: LibraryPageProps) {
           onClick={() => setStarredOnly(!starredOnly)}
         >
           <Star size={16} fill={starredOnly ? 'currentColor' : 'none'} />
-          Starred only
+          Starred
         </button>
         <button type="button" className="button plain" onClick={() => call('openFolder')}>
           <FolderOpen size={16} />
@@ -40,7 +39,7 @@ export function LibraryPage({ kind, onOpen }: LibraryPageProps) {
       </header>
       {groupByDay(videos).map(([day, ofDay]) => (
         <section key={day} className={styles.day}>
-          <h2 className="quiet">{day}</h2>
+          <h3>{day}</h3>
           <ul className={kind === 'clips' ? styles.grid : styles.rows}>
             {ofDay.map((video) => (
               <Item key={video.id} video={video} onOpen={() => onOpen(video.id)} />
@@ -48,16 +47,23 @@ export function LibraryPage({ kind, onOpen }: LibraryPageProps) {
           </ul>
         </section>
       ))}
-      {videos.length === 0 &&
-        (starredOnly ? (
-          <p className={styles.nothing}>
-            Nothing here has a star yet. Starred videos are never deleted to free up space.
+      {videos.length === 0 && (
+        <div className={styles.empty}>
+          <h2>{starredOnly ? `No starred ${kind}` : `No ${kind} yet`}</h2>
+          <p className="quiet">
+            {starredOnly
+              ? 'Star the ones you want to keep. They never get deleted to free up space.'
+              : EMPTY[kind]}
           </p>
-        ) : (
-          <Empty kind={kind} />
-        ))}
+        </div>
+      )}
     </>
   )
+}
+
+const EMPTY = {
+  clips: 'Play a match and your best moments show up here.',
+  recordings: 'Play a match and the full recording shows up here.',
 }
 
 function groupByDay(videos: Video[]): Array<[string, Video[]]> {
@@ -67,30 +73,4 @@ function groupByDay(videos: Video[]): Array<[string, Video[]]> {
     days.set(day, [...(days.get(day) ?? []), video])
   }
   return [...days]
-}
-
-/** What a good round looks like, to show what the lines in the library mean. */
-const EXAMPLE = [
-  { kind: 'kill', time: 14 },
-  { kind: 'kill', time: 32, headshot: true },
-  { kind: 'kill', time: 37 },
-  { kind: 'kill', time: 42 },
-  { kind: 'death', time: 58 },
-  { kind: 'kill', time: 80 },
-] as const
-
-function Empty({ kind }: { kind: 'clips' | 'recordings' }) {
-  return (
-    <div className={styles.empty}>
-      <div className={styles.example}>
-        <Pulse events={[...EXAMPLE]} range={{ start: 0, end: 96 }} />
-      </div>
-      <h2>{kind === 'clips' ? 'No clips yet' : 'No recordings yet'}</h2>
-      <p className="quiet">
-        {kind === 'clips'
-          ? 'Open VALORANT and play. LitePulse records the match, spots your kills and deaths, and saves the best moments here. Settings decide which moments those are.'
-          : 'Open VALORANT and play. The whole session ends up here, with a line that goes up at each kill and down at each death.'}
-      </p>
-    </div>
-  )
 }

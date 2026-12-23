@@ -1,81 +1,79 @@
 import { type KeyboardEvent, type ReactNode, useState } from 'react'
 import styles from './fields.module.css'
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+/** Settings that belong together. */
+export function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className={styles.section}>
-      <h2>{title}</h2>
-      {children}
+    <section className={styles.group}>
+      {title && <h3>{title}</h3>}
+      <div className={styles.card}>{children}</div>
     </section>
   )
 }
 
+interface RowProps {
+  title: string
+  hint?: ReactNode
+}
+
 /** One setting: what it does on the left, and the control on the right. */
-export function Row(props: { title: string; hint?: ReactNode; children?: ReactNode }) {
+export function Row({ title, hint, children }: RowProps & { children: ReactNode }) {
   return (
     <div className={styles.row}>
-      <div>
-        <p className={styles.title}>{props.title}</p>
-        {props.hint && <p className="quiet">{props.hint}</p>}
-      </div>
-      {props.children}
+      <Description title={title} hint={hint} />
+      {children}
     </div>
   )
 }
 
 interface FieldProps<T> {
-  label: string
   value: T
   onChange: (value: T) => void
 }
 
-export function Switch({ label, value, onChange }: FieldProps<boolean>) {
+/** A setting that is on or off. A click anywhere in the row changes it. */
+export function SwitchRow({ title, hint, value, onChange }: RowProps & FieldProps<boolean>) {
+  return (
+    <label className={styles.row}>
+      <Description title={title} hint={hint} />
+      <input
+        type="checkbox"
+        className={styles.switch}
+        aria-label={title}
+        checked={value}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </label>
+  )
+}
+
+function Description({ title, hint }: RowProps) {
+  return (
+    <div>
+      <p>{title}</p>
+      {hint && <p className={styles.hint}>{hint}</p>}
+    </div>
+  )
+}
+
+/** A button that stays pressed, for choosing any number of things from a few. */
+export function Toggle({ name, value, onChange }: FieldProps<boolean> & { name: string }) {
   return (
     <button
       type="button"
-      role="switch"
-      className={styles.switch}
-      aria-label={label}
-      aria-checked={value}
+      className={styles.toggle}
+      aria-pressed={value}
       onClick={() => onChange(!value)}
-    />
-  )
-}
-
-export function CheckBox({ label, value, onChange }: FieldProps<boolean>) {
-  return (
-    <input
-      type="checkbox"
-      className={styles.checkBox}
-      aria-label={label}
-      checked={value}
-      onChange={(event) => onChange(event.target.checked)}
-    />
-  )
-}
-
-type SelectProps<T> = FieldProps<T> & { options: Array<[value: T, name: string]> }
-
-export function Select<T extends string | number>(props: SelectProps<T>) {
-  const { label, value, options, onChange } = props
-  return (
-    <select
-      className={styles.select}
-      aria-label={label}
-      value={options.findIndex(([option]) => option === value)}
-      onChange={(event) => onChange(options[Number(event.target.value)][0])}
     >
-      {options.map(([option, name], index) => (
-        <option key={option} value={index}>
-          {name}
-        </option>
-      ))}
-    </select>
+      {name}
+    </button>
   )
 }
 
 interface NumberFieldProps {
   label: string
+  /** What the number counts, such as "GB". */
+  unit?: string
   value: number
   min: number
   max: number
@@ -84,7 +82,7 @@ interface NumberFieldProps {
 }
 
 /** A whole number. It only counts once the player is done typing. */
-export function NumberField({ label, value, min, max, onChange }: NumberFieldProps) {
+export function NumberField({ label, unit, value, min, max, onChange }: NumberFieldProps) {
   const [draft, setDraft] = useState<string>()
   const finish = async () => {
     const number = Math.round(Number(draft))
@@ -96,29 +94,29 @@ export function NumberField({ label, value, min, max, onChange }: NumberFieldPro
     setDraft(undefined)
   }
   return (
-    <input
-      type="text"
-      inputMode="numeric"
-      className={`${styles.number} number`}
-      aria-label={label}
-      title={`From ${min} to ${max}`}
-      value={draft ?? value}
-      size={Math.max(2, `${max}`.length)}
-      onFocus={(event) => event.target.select()}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={finish}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter') return
-        // Otherwise the same key press would also answer a question that this brings up.
-        event.preventDefault()
-        event.currentTarget.blur()
-      }}
-    />
+    <label className={`${styles.number} number`} title={`${min} to ${max}`}>
+      <input
+        type="text"
+        inputMode="numeric"
+        aria-label={label}
+        value={draft ?? value}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={finish}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return
+          // Otherwise the same key press would also answer a question that this brings up.
+          event.preventDefault()
+          event.currentTarget.blur()
+        }}
+      />
+      {unit}
+    </label>
   )
 }
 
 /** Sets a key by pressing it. Backspace leaves it without a key. */
-export function HotkeyField({ label, value, onChange }: FieldProps<string>) {
+export function HotkeyField({ label, value, onChange }: FieldProps<string> & { label: string }) {
   const [isListening, setIsListening] = useState(false)
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!isListening || event.key === 'Tab') return
@@ -134,6 +132,7 @@ export function HotkeyField({ label, value, onChange }: FieldProps<string>) {
       type="button"
       className={styles.hotkey}
       aria-label={label}
+      title="Backspace removes the hotkey"
       onClick={() => setIsListening(true)}
       onBlur={() => setIsListening(false)}
       onKeyDown={onKeyDown}

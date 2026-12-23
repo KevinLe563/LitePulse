@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
 import type { Video } from '../../shared/library.ts'
+import { EventCounts } from '../components/events.tsx'
 import { useVideoFile } from '../components/useVideoFile.ts'
-import { formatClock, formatTime, summarize } from '../format.ts'
+import { formatClock } from '../format.ts'
 import styles from './ClipCard.module.css'
+import { Thumbnail } from './Thumbnail.tsx'
 import { StarButton, VideoMenu } from './VideoActions.tsx'
 
 /** Resting the mouse on a clip for this long plays it. */
@@ -23,7 +25,7 @@ export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }
     <li className={styles.card} onMouseEnter={startPreview} onMouseLeave={stopPreview}>
       <button
         type="button"
-        className={styles.picture}
+        className={styles.open}
         aria-label={`Open ${video.title}`}
         draggable
         onDragStart={(event) => {
@@ -32,22 +34,21 @@ export function ClipCard({ video, onOpen }: { video: Video; onOpen: () => void }
         }}
         onClick={onOpen}
       >
-        <img src={`media://picture/${video.id}`} alt="" loading="lazy" draggable={false} />
-        {isPlaying && <Preview id={video.id} />}
-        <span className={`${styles.duration} number`}>{formatTime(video.duration)}</span>
+        <Thumbnail video={video}>{isPlaying && <Preview id={video.id} />}</Thumbnail>
       </button>
-      <div className={styles.text}>
-        <p className={styles.title} title={video.title}>
-          {video.title}
-        </p>
-        <p className="quiet">
-          {[formatClock(video.createdAt), summarize(video.events)].filter(Boolean).join(', ')}
-        </p>
-      </div>
-      <div className={styles.actions}>
+      <div className={styles.star}>
         <StarButton video={video} />
+      </div>
+      <div className={styles.menu}>
         <VideoMenu video={video} />
       </div>
+      <p className={styles.title} title={video.title}>
+        {video.title}
+      </p>
+      <p className="facts">
+        <span>{formatClock(video.createdAt)}</span>
+        <EventCounts events={video.events} />
+      </p>
     </li>
   )
 }

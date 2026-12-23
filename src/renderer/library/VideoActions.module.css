@@ -1,23 +1,18 @@
-.star,
-.star + button {
-  color: var(--fog);
-}
-
 .star[aria-pressed="true"] {
-  color: var(--signal);
+  color: var(--accent);
 }
 
 .menu {
   position-area: bottom span-left;
   position-try-fallbacks: flip-block;
-  width: 186px;
+  width: 176px;
   margin: 4px 0;
   padding: 5px;
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--raised);
-  color: var(--snow);
-  box-shadow: 0 12px 32px #000a;
+  color: var(--text);
+  box-shadow: 0 12px 32px var(--shadow);
 }
 
 .menu button {
@@ -28,47 +23,21 @@
   height: 34px;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: none;
   text-align: left;
   cursor: pointer;
 }
 
 .menu button:hover {
-  background: var(--hover);
+  background: var(--tint);
 }
 
-.rename {
-  width: 420px;
-  padding: 22px;
-  border: 1px solid var(--edge);
-  border-radius: 14px;
-  background: var(--raised);
-  color: var(--snow);
+.menu svg {
+  color: var(--muted);
 }
 
-.rename::backdrop {
-  background: #05070aa6;
-}
-
-.rename form {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: end;
-  gap: 10px;
-}
-
-.rename label {
-  display: grid;
-  gap: 6px;
-  font-weight: 600;
-}
-
-.rename input {
-  height: 36px;
-  padding: 0 11px;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  background: var(--well);
-  font-weight: 450;
+.name {
+  width: 100%;
+  margin-top: 14px;
 }

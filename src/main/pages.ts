@@ -1,7 +1,11 @@
 import { join } from 'node:path'
-import { BrowserWindow, shell } from 'electron'
+import { BrowserWindow, nativeTheme, shell } from 'electron'
 
-const BACKGROUND = '#10141a'
+/** The same as `--page` and `--text` in `app.css`, for the parts that Windows draws. */
+const COLORS = {
+  light: { page: '#fbfaff', text: '#241e39' },
+  dark: { page: '#15121e', text: '#edeaf5' },
+}
 const TITLE_BAR_HEIGHT = 40
 
 export function openMainWindow(icon: string): BrowserWindow {
@@ -13,14 +17,21 @@ export function openMainWindow(icon: string): BrowserWindow {
     show: false,
     icon,
     title: 'LitePulse',
-    backgroundColor: BACKGROUND,
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: BACKGROUND, symbolColor: '#e8ecf2', height: TITLE_BAR_HEIGHT },
+    titleBarOverlay: { height: TITLE_BAR_HEIGHT },
     webPreferences: { preload: preload('ui') },
   })
+  paintWindow(window)
   window.once('ready-to-show', () => window.show())
   loadPage(window, 'index')
   return window
+}
+
+/** Gives the window the colors of the current theme. */
+export function paintWindow(window: BrowserWindow): void {
+  const { page, text } = nativeTheme.shouldUseDarkColors ? COLORS.dark : COLORS.light
+  window.setBackgroundColor(page)
+  window.setTitleBarOverlay({ color: page, symbolColor: text, height: TITLE_BAR_HEIGHT })
 }
 
 export function openSoundWindow(sources: string[]): BrowserWindow {

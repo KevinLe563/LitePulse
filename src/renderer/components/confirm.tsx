@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import styles from './confirm.module.css'
 
 interface Question {
   title: string
@@ -34,14 +33,13 @@ export function ConfirmDialog() {
   return (
     <dialog
       ref={dialog}
-      className={styles.dialog}
       aria-labelledby="confirm-title"
       onClose={() => question?.answer(dialog.current?.returnValue === 'yes')}
     >
       <form method="dialog">
         <h2 id="confirm-title">{question?.title}</h2>
-        <p className="quiet">{question?.text}</p>
-        <div className={styles.buttons}>
+        <p>{question?.text}</p>
+        <div className="buttons">
           <button type="submit" className="button" value="no">
             Cancel
           </button>

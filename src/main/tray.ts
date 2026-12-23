@@ -38,9 +38,9 @@ export class TrayIcon {
         { label: text, enabled: false },
         { type: 'separator' },
         { label: 'Open LitePulse', click: open },
-        { label: 'Save a clip now', click: clip, visible: isRecording },
+        { label: 'Clip now', click: clip, visible: isRecording },
         { label: 'Stop recording', click: stop, visible: isRecording },
-        { label: 'Record this game', click: resume, visible: status.state === 'stopped' },
+        { label: 'Start recording', click: resume, visible: status.state === 'stopped' },
         { type: 'separator' },
         { label: 'Quit', click: quit },
       ]),
@@ -56,9 +56,9 @@ function describeStatus(status: RecorderStatus): string {
     case 'recording':
       return `Recording ${GAMES[status.game].name}`
     case 'stopped':
-      return `Not recording ${GAMES[status.game].name}`
+      return 'Recording stopped'
     case 'saving':
-      return 'Saving the recording'
+      return 'Saving your clips'
   }
 }
 

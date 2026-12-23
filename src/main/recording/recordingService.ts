@@ -99,7 +99,7 @@ export class RecordingService {
 
   private look(): void {
     this.looking ??= this.followGame()
-      .catch((error) => this.warn('LitePulse ran into a problem while looking for games.', error))
+      .catch((error) => this.warn("Couldn't check for running games", error))
       .finally(() => {
         this.looking = undefined
       })
@@ -137,7 +137,7 @@ export class RecordingService {
       const found = await tools()
       if ((await freeSpace(found.library.folder)) < FREE_SPACE) {
         launch.retryAt = Date.now() + 60_000
-        this.warn('LitePulse needs at least 2 GB of free disk space to record.')
+        this.warn('Not enough disk space. Free up at least 2 GB to record.')
         return
       }
       const recording = await LiveRecording.start(
@@ -172,7 +172,7 @@ export class RecordingService {
     launch.failures++
     launch.retryAt = Date.now() + Math.min(60_000, 3000 * launch.failures)
     // Once can happen, for example when the game has just closed its window.
-    if (launch.failures > 1) this.warn("LitePulse couldn't record your game.", reason)
+    if (launch.failures > 1) this.warn("Couldn't record your game", reason)
   }
 
   /** Lets the recording complete in the background, so that a new one can start right away. */
@@ -183,7 +183,7 @@ export class RecordingService {
     const saving = recording
       .finish()
       .then(this.options.onFinished)
-      .catch((error) => this.warn("LitePulse couldn't save the last recording.", error))
+      .catch((error) => this.warn("Couldn't save your last recording", error))
       .finally(() => {
         this.saving.delete(saving)
         this.options.onStatus()
@@ -199,7 +199,7 @@ export class RecordingService {
     if (this.current) await library.measure(this.current.recording.videoId)
     if ((await freeSpace(library.folder)) >= FREE_SPACE / 2) return
     this.stopRecording()
-    this.warn('Recording stopped because the disk was almost full.')
+    this.warn('Recording stopped because your disk is almost full')
   }
 
   /** Shows a problem until it is solved or a game is launched. */

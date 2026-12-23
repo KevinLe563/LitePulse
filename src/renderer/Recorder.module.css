@@ -1,0 +1,83 @@
+.recorder {
+  display: grid;
+  gap: 12px;
+  margin-top: auto;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.line::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lavender);
+}
+
+.line[data-live="true"]::before {
+  background: var(--alarm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .line[data-live="true"]::before {
+    animation: beat 1.6s ease-in-out infinite;
+  }
+}
+
+.recording {
+  display: grid;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--raised);
+}
+
+.clock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.clock p {
+  padding: 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 0 8px;
+}
+
+.counts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.counts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.problem {
+  padding: 0 10px;
+  color: var(--alarm);
+  font-size: 13px;
+  user-select: text;
+}
+
+@keyframes beat {
+  50% {
+    opacity: 0.35;
+  }
+}

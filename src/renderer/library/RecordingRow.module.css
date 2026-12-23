@@ -2,55 +2,56 @@
   display: flex;
   align-items: center;
   padding-right: 10px;
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 .row:hover {
-  background: var(--raised);
+  background: var(--tint);
 }
 
 .open {
   display: grid;
-  grid-template-columns: 150px 210px 1fr;
+  grid-template-columns: 144px 1fr 190px;
   align-items: center;
   gap: 18px;
   flex: 1;
   min-width: 0;
-  padding: 12px;
+  padding: 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 16px;
   background: none;
   text-align: left;
   cursor: pointer;
-}
-
-.open img {
-  width: 150px;
-  aspect-ratio: 16 / 9;
-  border-radius: 8px;
-  background: var(--well);
-  object-fit: cover;
 }
 
 .text {
   display: grid;
   gap: 2px;
   min-width: 0;
-  font-size: 13px;
 }
 
 .title {
   overflow: hidden;
-  font-size: 14.5px;
-  font-weight: 650;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.pulse {
-  height: 58px;
+/* Lines up the numbers of all recordings. */
+.open > [role="img"] {
+  gap: 0;
+}
+
+.open > [role="img"] > span {
+  width: 60px;
 }
 
 .actions {
   display: flex;
+}
+
+@media (hover: hover) {
+  .row:not(:hover, :focus-within) .actions > button:not([aria-pressed="true"]) {
+    opacity: 0;
+  }
 }

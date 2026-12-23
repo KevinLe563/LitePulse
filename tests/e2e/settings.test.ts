@@ -24,16 +24,20 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
   afterEach(() => app.remove())
 
   const field = (name: string) => app.page.getByRole('textbox', { name })
+  const openPage = (name: string) =>
+    app.page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name }).click()
   const forecast = (clips: string) =>
-    app.page.getByText(`With these rules, your last recording would give ${clips}.`).waitFor()
+    app.page.getByText(`Your last recording would get ${clips}`, { exact: true }).waitFor()
 
   it('shows at once what the rules for clips would do, and remembers them', async () => {
     const { page } = app
+    // The game comes first, without having to look for it.
+    await page.getByRole('region', { name: 'VALORANT' }).waitFor()
     await forecast('2 clips')
     await field('Kills in a row').fill('3')
     await page.keyboard.press('Enter')
     await forecast('1 clip')
-    await page.getByRole('checkbox', { name: 'Deaths' }).click()
+    await page.getByRole('button', { name: 'Deaths' }).click()
     await forecast('2 clips')
     await field('Kills in a row').fill('99')
     await page.keyboard.press('Enter')
@@ -50,7 +54,8 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
 
   it('takes a new key for clips by pressing it', async () => {
     const { page } = app
-    const hotkey = page.getByRole('button', { name: 'Key to save a clip' })
+    await openPage('Hotkey')
+    const hotkey = page.getByRole('button', { name: 'Clip hotkey' })
     await hotkey.click()
     await page.keyboard.press('Control+Shift+K')
     await expect.poll(() => hotkey.textContent()).toBe('Ctrl+Shift+K')
@@ -76,8 +81,9 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
       app.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] })
       }, folder)
-    const count = () => app.page.getByRole('navigation').getByText('Recordings').textContent()
+    const count = () => app.page.getByRole('button', { name: /^Recordings/ }).textContent()
 
+    await openPage('Storage')
     await expect.poll(count).toBe('Recordings1')
     await choose(other)
     await app.page.getByRole('button', { name: 'Change' }).click()
@@ -86,5 +92,24 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
     await choose(app.libraryFolder)
     await app.page.getByRole('button', { name: 'Change' }).click()
     await expect.poll(count).toBe('Recordings1')
+  })
+
+  it('is light at first, and switches to the dark theme at once', async () => {
+    const isDark = () => app.page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)
+    const background = () =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())
+    const page = () => app.page.evaluate(() => getComputedStyle(document.documentElement).color)
+
+    expect(await isDark()).toBe(false)
+    const light = { background: await background(), text: await page() }
+    await openPage('General')
+    await app.page.getByRole('combobox', { name: 'Theme' }).selectOption({ label: 'Dark' })
+    await expect.poll(isDark).toBe(true)
+    expect(await background()).not.toBe(light.background)
+    expect(await page()).not.toBe(light.text)
+
+    await app.close()
+    await app.open()
+    expect(await isDark()).toBe(true)
   })
 })

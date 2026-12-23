@@ -1,3 +1,4 @@
+import type { ClipPlan } from '../../shared/clips.ts'
 import type { Segment } from '../../shared/library.ts'
 
 /** The parts of a video that a new clip is made of, in order and without overlaps. */
@@ -6,40 +7,22 @@ export type Parts = Segment[]
 /** No part gets shorter than this, in seconds. */
 export const MIN_PART = 0.2
 
-/** Lets a part start at the given time: the one that is there, or else the next one. */
-export function startPartAt(parts: Parts, time: number): Parts {
+/** Lets the part that is at the given time start there, or else the next or the last one. */
+export function startPartAt(parts: Parts, time: number, duration: number): Parts {
   const index = parts.findIndex((part) => part.end > time)
-  return replacePart(parts, index, { start: time })
+  if (index < 0) return replacePart(parts, parts.length - 1, { start: time, end: duration })
+  return replacePart(parts, index, { ...parts[index], start: time })
 }
 
-/** Lets a part end at the given time: the one that is there, or else the one before. */
+/** Lets the part that is at the given time end there, or else the one before or the first one. */
 export function endPartAt(parts: Parts, time: number): Parts {
   const index = parts.findLastIndex((part) => part.start < time)
-  return replacePart(parts, index, { end: time })
+  if (index < 0) return replacePart(parts, 0, { start: 0, end: time })
+  return replacePart(parts, index, { ...parts[index], end: time })
 }
 
-function replacePart(parts: Parts, index: number, change: Partial<Segment>): Parts {
-  if (index < 0) return parts
-  const part = { ...parts[index], ...change }
+function replacePart(parts: Parts, index: number, part: Segment): Parts {
   return part.end - part.start >= MIN_PART ? parts.with(index, part) : parts
-}
-
-/** The position of the part at the given time, or -1 when that time is cut out. */
-export function partAt(parts: Parts, time: number): number {
-  return parts.findIndex((part) => time >= part.start && time < part.end)
-}
-
-export function splitAt(parts: Parts, time: number): Parts {
-  const index = partAt(parts, time)
-  if (index < 0) return parts
-  const { start, end } = parts[index]
-  if (time - start < MIN_PART || end - time < MIN_PART) return parts
-  return parts.toSpliced(index, 1, { start, end: time }, { start: time, end })
-}
-
-/** At least one part always stays. */
-export function removePart(parts: Parts, index: number): Parts {
-  return parts.length > 1 && index >= 0 ? parts.toSpliced(index, 1) : parts
 }
 
 /** Moves the start or end of a part, but not past its neighbours. */
@@ -62,12 +45,45 @@ export function moveEdge(
 /** Adds a part, and joins it with the parts that it touches. */
 export function addPart(parts: Parts, part: Segment): Parts {
   const joined: Parts = []
-  for (const next of [...parts, part].sort((a, b) => a.start - b.start)) {
+  for (const { start, end } of [...parts, part].sort((a, b) => a.start - b.start)) {
     const last = joined.at(-1)
-    if (last && next.start <= last.end) last.end = Math.max(last.end, next.end)
-    else joined.push({ ...next })
+    if (last && start <= last.end) last.end = Math.max(last.end, end)
+    else joined.push({ start, end })
   }
   return joined
+}
+
+/** The part that shows everything that happens in a moment, or nothing. */
+export function partWith(parts: Parts, { events }: ClipPlan): Segment | undefined {
+  const [first, last] = [events[0].time, events[events.length - 1].time]
+  return parts.find(({ start, end }) => start <= first && last <= end)
+}
+
+/** Takes out the part that shows a moment. Other moments that are in it stay. */
+export function removeMoment(parts: Parts, moment: ClipPlan, moments: ClipPlan[]): Parts {
+  const part = partWith(parts, moment)
+  if (!part) return parts
+  return moments
+    .filter((other) => other !== moment && partWith([part], other))
+    .map(({ start, end }) => ({
+      start: Math.max(start, part.start),
+      end: Math.min(end, part.end),
+    }))
+    .reduce(
+      addPart,
+      parts.filter((other) => other !== part),
+    )
+}
+
+/**
+ * Tells how to go on when the video has played from one time to another: it skips what is
+ * cut out, and stops after the last part. Outside of the parts it just keeps playing.
+ */
+export function playOn(parts: Parts, from: number, to: number): 'on' | 'stop' | { jumpTo: number } {
+  const index = parts.findIndex(({ start, end }) => from >= start && from < end && to >= end)
+  if (index < 0) return 'on'
+  const next = parts[index + 1]
+  return next ? { jumpTo: next.start } : 'stop'
 }
 
 export function lengthOf(parts: Parts): number {

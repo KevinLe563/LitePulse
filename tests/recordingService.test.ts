@@ -102,7 +102,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     service.start()
     const reach = (state: string) =>
       vi.waitFor(() => expect(service.status.state).toBe(state), { timeout: 15_000 })
-    return { ...world, world, service, library, reach }
+    return { world, service, library, reach }
   }
 
   it.concurrent('records from the launch of a game until it closes', async () => {
@@ -157,7 +157,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     const { world, service, reach } = await watch('fail', () => source)
     world.running = game(400)
     await vi.waitFor(() => expect(world.starts).toBe(3), { timeout: 20_000 })
-    expect(world.problems).toEqual(["LitePulse couldn't record your game."])
+    expect(world.problems).toEqual(["Couldn't record your game"])
     expect(service.status.problem).toBe(world.problems[0])
 
     source = match

@@ -12,13 +12,12 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  max-width: 560px;
-  padding: 11px 12px 11px 16px;
-  border-radius: 10px;
-  background: var(--snow);
-  color: var(--ink);
-  font-weight: 550;
-  box-shadow: 0 10px 30px #0009;
+  max-width: 520px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--page);
+  box-shadow: 0 10px 30px var(--shadow);
   pointer-events: auto;
   user-select: text;
 }
@@ -30,27 +29,27 @@
 }
 
 .action {
-  border: 0;
   padding: 0;
+  border: 0;
   background: none;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: light-dark(#c3b0fa, #6a48cf);
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .close {
   display: grid;
-  padding: 3px;
+  padding: 4px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: none;
+  opacity: 0.7;
   cursor: pointer;
 }
 
 .close:hover {
-  background: #0002;
+  opacity: 1;
 }
 
 @keyframes rise {

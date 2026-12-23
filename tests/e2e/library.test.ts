@@ -28,9 +28,9 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     const { page } = app
 
     await clip('Ace').getByRole('button', { name: 'Star' }).click()
-    await page.getByRole('button', { name: 'Starred only' }).click()
+    await page.getByRole('button', { name: 'Starred' }).click()
     await expect.poll(() => page.getByRole('listitem').count()).toBe(1)
-    await page.getByRole('button', { name: 'Starred only' }).click()
+    await page.getByRole('button', { name: 'Starred' }).click()
 
     await clip('Double kill').getByRole('button', { name: 'More for' }).click()
     await page.getByRole('button', { name: 'Rename' }).click()
@@ -46,7 +46,7 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     }, bin)
     await clip('Oops').getByRole('button', { name: 'More for' }).click()
     await page.getByRole('button', { name: 'Delete' }).click()
-    await page.getByText('Moved “Oops” to the Recycle Bin.').waitFor()
+    await page.getByText('Moved “Oops” to the Recycle Bin').waitFor()
     expect(existsSync(bin)).toBe(true)
 
     await app.close()
@@ -68,25 +68,26 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     const askToDelete = async (title: string) => {
       await page.getByRole('button', { name: `More for ${title}`, exact: true }).click()
       await page.getByRole('button', { name: 'Delete', exact: true }).click()
-      await page.getByRole('heading', { name: 'Delete it for good?' }).waitFor()
+      await page.getByRole('heading', { name: 'Delete permanently?' }).waitFor()
     }
+    const dialog = page.getByRole('dialog')
 
     await askToDelete('Huge')
-    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
     expect(await clipNames()).toEqual(['Also huge.mp4', 'Huge.mp4'])
 
     await askToDelete('Huge')
-    await page.getByRole('button', { name: 'Delete for good' }).click()
+    await dialog.getByRole('button', { name: 'Delete' }).click()
     await expect.poll(clipNames).toEqual(['Also huge.mp4'])
 
     // Escape never means yes, not even right after a yes.
     await askToDelete('Also huge')
     await page.keyboard.press('Escape')
-    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    await dialog.waitFor({ state: 'hidden' })
     expect(await clipNames()).toEqual(['Also huge.mp4'])
 
     await askToDelete('Also huge')
-    await page.getByRole('button', { name: 'Delete for good' }).click()
+    await dialog.getByRole('button', { name: 'Delete' }).click()
     await page.getByRole('heading', { name: 'No clips yet' }).waitFor()
   })
 
@@ -118,7 +119,8 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     await app.open()
     const { page } = app
     await page.getByRole('button', { name: 'Settings' }).click()
-    const cap = page.getByRole('textbox', { name: 'Most space to use, in gigabytes' })
+    await page.getByRole('button', { name: 'Storage' }).click()
+    const cap = page.getByRole('textbox', { name: 'Storage limit' })
 
     await cap.fill('1')
     await cap.press('Enter')
@@ -129,7 +131,7 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
 
     await cap.fill('1')
     await cap.press('Enter')
-    await page.getByRole('button', { name: 'Delete 2 videos' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
     await expect.poll(clipNames).toEqual(['Newest.mp4', 'Oldest.mp4'])
   })
 })

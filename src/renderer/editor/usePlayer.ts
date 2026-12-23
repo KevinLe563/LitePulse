@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useVideoFile } from '../components/useVideoFile.ts'
+import { type Parts, playOn } from './parts.ts'
 
 const VOLUME_KEY = 'volume'
 
-/** Plays a video from the library, and follows it closely enough to move a playhead smoothly. */
-export function usePlayer(videoId: string) {
+export type Player = ReturnType<typeof usePlayer>
+
+/**
+ * Plays a video from the library, and follows it closely enough to move a playhead smoothly.
+ * Once it plays one of the parts, it plays only the parts, just like the clip will be.
+ */
+export function usePlayer(videoId: string, parts: Parts) {
   const ref = useRef<HTMLVideoElement>(null)
   useVideoFile(ref, videoId)
   const [time, setTime] = useState(0)
+  /** The same as `time`, but always up to date. */
+  const position = useRef(0)
   const [isPlaying, setIsPlaying] = useState(false)
   const [volume, setVolume] = useState(() => Number(localStorage.getItem(VOLUME_KEY) ?? 1))
 
@@ -23,14 +31,33 @@ export function usePlayer(videoId: string) {
     }
   }, [])
 
+  const seek = useCallback((to: number) => {
+    if (!ref.current) return
+    ref.current.currentTime = to
+    position.current = to
+    setTime(to)
+  }, [])
+
+  const follow = useEffectEvent(() => {
+    const video = ref.current
+    if (!video) return
+    const next = playOn(parts, position.current, video.currentTime)
+    if (next === 'on') {
+      position.current = video.currentTime
+      setTime(video.currentTime)
+    } else if (next === 'stop') {
+      video.pause()
+      seek(parts[parts.length - 1].end)
+    } else {
+      seek(next.jumpTo)
+    }
+  })
   useEffect(() => {
     if (!isPlaying) return
-    let frame: number
-    const follow = () => {
-      if (ref.current) setTime(ref.current.currentTime)
-      frame = requestAnimationFrame(follow)
-    }
-    follow()
+    let frame = requestAnimationFrame(function onFrame() {
+      follow()
+      frame = requestAnimationFrame(onFrame)
+    })
     return () => cancelAnimationFrame(frame)
   }, [isPlaying])
 
@@ -39,13 +66,12 @@ export function usePlayer(videoId: string) {
     localStorage.setItem(VOLUME_KEY, `${volume}`)
   }, [volume])
 
-  const seek = useCallback((to: number) => {
-    if (!ref.current) return
-    ref.current.currentTime = to
-    setTime(to)
-  }, [])
-  const play = useCallback(() => void ref.current?.play(), [])
-  const pause = useCallback(() => ref.current?.pause(), [])
+  const play = () => {
+    const isAtEnd = Math.abs(position.current - parts[parts.length - 1].end) < 0.05
+    if (isAtEnd) seek(parts[0].start)
+    void ref.current?.play()
+  }
+  const toggle = () => (ref.current?.paused ? play() : ref.current?.pause())
 
-  return { ref, time, isPlaying, volume, setVolume, seek, play, pause }
+  return { ref, time, isPlaying, volume, setVolume, seek, play, toggle }
 }

@@ -47,6 +47,8 @@ export const settingsSchema = z.object({
   playSounds: z.boolean().default(true),
 
   startWithWindows: z.boolean().default(true),
+  /** "system" follows Windows. */
+  theme: z.enum(['light', 'dark', 'system']).default('light'),
 
   games: z.object({ valorant: gameSchema.prefault({}) }).prefault({}),
 })

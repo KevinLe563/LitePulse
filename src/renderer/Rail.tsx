@@ -1,9 +1,9 @@
-import { Clapperboard, Gamepad2, Settings2 } from 'lucide-react'
+import { Clapperboard, Film, Settings2 } from 'lucide-react'
 import logo from '../../resources/icon.svg'
-import { totalSize } from '../shared/storage.ts'
+import { GIGABYTE, totalSize } from '../shared/storage.ts'
 import { formatSize } from './format.ts'
 import styles from './Rail.module.css'
-import { RecorderCard } from './RecorderCard.tsx'
+import { Recorder } from './Recorder.tsx'
 import { useAppState } from './state.tsx'
 
 export type Page = 'clips' | 'recordings' | 'settings'
@@ -18,14 +18,14 @@ export function Rail({ page, onNavigate }: RailProps) {
   const clips = videos.filter((video) => video.kind === 'clip').length
   const items = [
     { name: 'clips', label: 'Clips', icon: Clapperboard, amount: clips },
-    { name: 'recordings', label: 'Recordings', icon: Gamepad2, amount: videos.length - clips },
+    { name: 'recordings', label: 'Recordings', icon: Film, amount: videos.length - clips },
     { name: 'settings', label: 'Settings', icon: Settings2, amount: undefined },
   ] as const
 
   return (
     <div className={styles.rail}>
       <div className={styles.brand}>
-        <img src={logo} alt="" width={24} height={24} />
+        <img src={logo} alt="" width={22} height={22} />
         LitePulse
       </div>
       <nav className={styles.nav}>
@@ -36,13 +36,13 @@ export function Rail({ page, onNavigate }: RailProps) {
             aria-current={name === page ? 'page' : undefined}
             onClick={() => onNavigate(name)}
           >
-            <Icon size={18} />
+            <Icon size={17} />
             {label}
             <span className={`${styles.amount} number`}>{amount}</span>
           </button>
         ))}
       </nav>
-      <RecorderCard />
+      <Recorder />
       <StorageMeter />
     </div>
   )
@@ -51,7 +51,7 @@ export function Rail({ page, onNavigate }: RailProps) {
 /** How full the library is, and how much of that is starred and will never be cleared up. */
 function StorageMeter() {
   const { videos, settings } = useAppState()
-  const cap = settings.storageCapGB * 1024 ** 3
+  const cap = settings.storageCapGB * GIGABYTE
   const starred = totalSize(videos.filter((video) => video.starred))
   const others = totalSize(videos) - starred
   const share = (size: number) => ({ width: `${Math.min(100, (100 * size) / cap)}%` })
@@ -62,14 +62,11 @@ function StorageMeter() {
         <div className={styles.starred} style={share(starred)} />
         <div className={styles.others} style={share(others)} />
       </div>
-      <p className="number">
-        {formatSize(starred + others)} <span className="quiet">of {settings.storageCapGB} GB</span>
+      <p className="quiet number">
+        {formatSize(starred + others)} of {settings.storageCapGB} GB used
       </p>
       {starred > 0.8 * cap && (
-        <p className={styles.warning}>
-          Starred videos leave little room, so new ones won't stay long. Raise the cap or remove
-          some stars.
-        </p>
+        <p>Starred videos take up most of your space. Unstar some or raise the limit.</p>
       )}
     </div>
   )

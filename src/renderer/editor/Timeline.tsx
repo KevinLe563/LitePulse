@@ -1,11 +1,12 @@
+import { ZoomIn, ZoomOut } from 'lucide-react'
 import { type PointerEvent, useEffect, useRef } from 'react'
 import type { GameEvent } from '../../shared/events.ts'
 import type { Segment } from '../../shared/library.ts'
-import { Pulse } from '../components/Pulse.tsx'
 import { useSize } from '../components/useSize.ts'
 import { formatTime } from '../format.ts'
 import { followPointer } from './followPointer.ts'
-import { moveEdge, type Parts, partAt } from './parts.ts'
+import { Marks } from './Marks.tsx'
+import { moveEdge, type Parts } from './parts.ts'
 import styles from './Timeline.module.css'
 import { moveView, ticksOf, type View, zoomView } from './view.ts'
 
@@ -21,7 +22,7 @@ interface TimelineProps {
   onPartsChange: (parts: Parts, isDone: boolean) => void
 }
 
-/** The part of the video that is being edited. What is cut out is shown darker. */
+/** The video from left to right, or a part of it when zoomed in. What is cut out is darker. */
 export function Timeline(props: TimelineProps) {
   const { duration, events, parts, time, view, onViewChange, onSeek, onPartsChange } = props
   const [ref, { width }] = useSize<HTMLDivElement>()
@@ -62,76 +63,87 @@ export function Timeline(props: TimelineProps) {
     return () => element?.removeEventListener('wheel', listener)
   }, [ref])
 
-  const current = partAt(parts, time)
+  const zoom = (factor: number) => {
+    const isVisible = time >= view.start && time <= view.end
+    onViewChange(zoomView(view, isVisible ? time : view.start + span / 2, factor, duration))
+  }
+
   return (
-    <div ref={ref} className={styles.timeline} data-testid="timeline" onPointerDown={scrub}>
-      <div className={styles.ruler}>
-        {ticksOf(view, width).map((tick) => (
-          <span key={tick} className="number" style={{ left: left(tick) }}>
-            {formatTime(tick, span < 12)}
-          </span>
-        ))}
-      </div>
-      <div className={styles.track}>
-        {parts.map(({ start, end }, index) => (
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: A part has no other identity.
-            key={index}
-            className={styles.part}
-            data-current={index === current && parts.length > 1}
-            style={{ left: left(start), width: `${(100 * (end - start)) / span}%` }}
-          >
-            <span
-              className={styles.edge}
-              title="Drag to change where this part starts"
-              onPointerDown={(event) => dragEdge(event, index, 'start')}
-            />
-            <span
-              className={styles.edge}
-              title="Drag to change where this part ends"
-              onPointerDown={(event) => dragEdge(event, index, 'end')}
-            />
-          </div>
-        ))}
-        <div className={styles.pulse}>
-          <Pulse events={events} range={view} />
+    <div className={styles.timeline}>
+      <div ref={ref} className={styles.scale} data-testid="timeline" onPointerDown={scrub}>
+        <div className={styles.ruler}>
+          {ticksOf(view, width).map((tick) => (
+            <span key={tick} className="number" style={{ left: left(tick) }}>
+              {formatTime(tick, span < 12)}
+            </span>
+          ))}
         </div>
+        <div className={styles.track}>
+          {parts.map(({ start, end }, index) => (
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: A part has no other identity.
+              key={index}
+              className={styles.part}
+              style={{ left: left(start), width: `${(100 * (end - start)) / span}%` }}
+            >
+              <span
+                className={styles.edge}
+                title="Drag to trim"
+                onPointerDown={(event) => dragEdge(event, index, 'start')}
+              />
+              <span
+                className={styles.edge}
+                title="Drag to trim"
+                onPointerDown={(event) => dragEdge(event, index, 'end')}
+              />
+            </div>
+          ))}
+          <Marks events={events} range={view} />
+        </div>
+        <div className={styles.playhead} style={{ left: left(time) }} />
       </div>
-      <div className={styles.playhead} style={{ left: left(time) }} />
+      <div className={styles.zoom}>
+        <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1.6)}>
+          <ZoomOut size={15} />
+        </button>
+        <button type="button" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1 / 1.6)}>
+          <ZoomIn size={15} />
+        </button>
+      </div>
+      {span < duration && <Scrollbar {...{ width, duration, view, onViewChange }} />}
     </div>
   )
 }
 
-type OverviewProps = Omit<TimelineProps, 'onSeek' | 'onPartsChange'>
+/** In pixels, so that there is always something to grab. */
+const MIN_THUMB = 32
 
-/** The whole video in one line, with a frame around what the timeline shows. */
-export function Overview({ duration, events, parts, time, view, onViewChange }: OverviewProps) {
-  const percent = (seconds: number) => `${(100 * seconds) / duration}%`
+/** Shows which part of the video is in the timeline. */
+function Scrollbar({
+  width,
+  duration,
+  view,
+  onViewChange,
+}: Pick<TimelineProps, 'duration' | 'view' | 'onViewChange'> & { width: number }) {
+  const span = view.end - view.start
+  const thumb = Math.max(MIN_THUMB, (width * span) / duration)
+  const secondsPerPixel = (duration - span) / (width - thumb)
+  const left = view.start / secondsPerPixel
+
   const pan = (event: PointerEvent<HTMLElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
-    const centre = (clientX: number) => {
-      const middle = ((clientX - box.left) / box.width) * duration
-      onViewChange(moveView(view, middle - (view.end - view.start) / 2, duration))
-    }
-    centre(event.clientX)
-    followPointer(event, centre)
+    const x = event.clientX - box.left
+    // A click next to the thumb brings the middle of it there.
+    const offset = x >= left && x <= left + thumb ? x - left : thumb / 2
+    const move = (clientX: number) =>
+      onViewChange(moveView(view, (clientX - box.left - offset) * secondsPerPixel, duration))
+    move(event.clientX)
+    followPointer(event, move)
   }
 
   return (
-    <div className={styles.overview} data-testid="overview" onPointerDown={pan}>
-      {parts.map(({ start, end }) => (
-        <div
-          key={start}
-          className={styles.kept}
-          style={{ left: percent(start), width: percent(end - start) }}
-        />
-      ))}
-      <Pulse events={events} range={{ start: 0, end: duration }} />
-      <div className={styles.position} style={{ left: percent(time) }} />
-      <div
-        className={styles.view}
-        style={{ left: percent(view.start), width: percent(view.end - view.start) }}
-      />
+    <div className={styles.scrollbar} data-testid="scrollbar" onPointerDown={pan}>
+      <div style={{ left, width: thumb }} />
     </div>
   )
 }

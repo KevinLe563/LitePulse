@@ -1,0 +1,14 @@
+.counts {
+  display: flex;
+  gap: 14px;
+}
+
+.counts > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.counts > [data-kind="kill"] svg {
+  color: var(--accent);
+}

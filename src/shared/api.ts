@@ -27,13 +27,15 @@ export interface Api {
   openLog(): void
 
   updateVideo(id: string, changes: VideoChanges): void
-  /** Moves the file to the Recycle Bin. */
-  deleteVideo(id: string): void
+  /** Moves the file to the Recycle Bin, or deletes it for good. */
+  deleteVideo(id: string, isForGood: boolean): void
   /** Shows the file in Explorer. */
   revealVideo(id: string): void
+  /** Lets the player drop the file into another program, such as a chat. */
+  dragVideo(id: string): void
 
-  /** Makes a new clip from parts of a video, and returns its ID. */
-  saveClip(request: ClipRequest): string
+  /** Makes a new clip from parts of a video. Returns its ID, or nothing if it was cancelled. */
+  saveClip(request: ClipRequest): string | undefined
   cancelSave(): void
 
   clipNow(): void

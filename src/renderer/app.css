@@ -1,0 +1,163 @@
+@import "@fontsource-variable/archivo/standard.css";
+
+:root {
+  color-scheme: dark;
+
+  --ink: #10141a;
+  /* Behind videos and timelines. */
+  --well: #090c10;
+  --raised: #1a2029;
+  --hover: #232b37;
+  --edge: #2b3441;
+  --snow: #e8ecf2;
+  --fog: #98a4b5;
+  /* The player's own kills, and whatever can be pressed. */
+  --signal: #ffcc3d;
+  --signal-dim: #ffcc3d2e;
+  /* The player's own deaths. */
+  --ice: #7fb4ff;
+  /* Recording, and what can't be undone. */
+  --alarm: #ff6257;
+
+  --title-bar: 40px;
+
+  font:
+    450 14px / 1.45 "Archivo Variable",
+    system-ui,
+    sans-serif;
+  color: var(--snow);
+  background: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+}
+
+#root {
+  height: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font-size: 27px;
+  line-height: 1.15;
+  font-weight: 720;
+  font-stretch: 116%;
+  letter-spacing: -0.012em;
+}
+
+h2 {
+  font-size: 15px;
+  font-weight: 680;
+  font-stretch: 108%;
+}
+
+ul {
+  list-style: none;
+}
+
+/* Times and counts, which should not jump around while they change. */
+.number {
+  font-variant-numeric: tabular-nums;
+  font-stretch: 92%;
+}
+
+.quiet {
+  color: var(--fog);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--hover);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--edge);
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.button.primary {
+  background: var(--signal);
+  color: var(--ink);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: #ffd866;
+}
+
+.button.danger {
+  background: var(--alarm);
+  color: var(--ink);
+}
+
+.button.plain {
+  background: none;
+}
+
+.button.plain:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.button.icon {
+  width: 34px;
+  padding: 0;
+}
+
+.button svg {
+  flex: none;
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  background: var(--edge);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3a4555;
+}

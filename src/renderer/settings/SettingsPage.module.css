@@ -1,0 +1,22 @@
+.settings {
+  max-width: 760px;
+}
+
+.unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fog);
+}
+
+.path {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.legal {
+  max-width: 68ch;
+  margin-top: 34px;
+  color: var(--fog);
+  font-size: 12px;
+}

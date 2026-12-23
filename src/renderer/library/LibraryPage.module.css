@@ -1,0 +1,65 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.header h1 {
+  margin-right: auto;
+}
+
+.header button {
+  color: var(--fog);
+}
+
+.header button:hover {
+  color: var(--snow);
+}
+
+.header button[aria-pressed="true"] {
+  color: var(--signal);
+}
+
+.day {
+  padding-top: 18px;
+}
+
+.day h2 {
+  margin-bottom: 12px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 22px 16px;
+}
+
+.rows {
+  display: grid;
+  gap: 4px;
+  margin: 0 -12px;
+}
+
+.nothing {
+  max-width: 46ch;
+  padding-top: 30px;
+  color: var(--fog);
+}
+
+.empty {
+  max-width: 440px;
+  margin-top: 12vh;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.example {
+  height: 92px;
+  margin-bottom: 26px;
+}
+
+.empty h2 {
+  margin-bottom: 6px;
+  font-size: 18px;
+}

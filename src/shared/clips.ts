@@ -1,5 +1,5 @@
-import type { GameEvent } from '../../shared/events.ts'
-import type { AutoClipRules } from '../../shared/settings.ts'
+import type { GameEvent } from './events.ts'
+import type { AutoClipRules } from './settings.ts'
 
 /** Part of a recording that is worth a clip. */
 export interface ClipPlan {

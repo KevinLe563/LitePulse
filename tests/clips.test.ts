@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LivePlanner, planClips } from '../src/main/clips/plan.ts'
+import { LivePlanner, planClips } from '../src/shared/clips.ts'
 import { describeEvents, eventsBetween, type GameEvent } from '../src/shared/events.ts'
 import { type AutoClipRules, settingsSchema } from '../src/shared/settings.ts'
 

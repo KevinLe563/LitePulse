@@ -6,10 +6,11 @@ import {
   globalShortcut,
   ipcMain,
   Notification,
+  nativeImage,
   shell,
 } from 'electron'
 import icon from '../../resources/icon.png?asset'
-import type { ApiHandlers, AppState, Messages } from '../shared/api.ts'
+import type { ApiHandlers, AppState, ClipRequest, Messages } from '../shared/api.ts'
 import { GAMES } from '../shared/games.ts'
 import type { Settings } from '../shared/settings.ts'
 import { storageRules } from '../shared/storage.ts'
@@ -214,29 +215,47 @@ export class LitePulse {
           ...(title?.trim() && { title: title.trim() }),
           ...(starred !== undefined && { starred }),
         }),
-      deleteVideo: (id) => this.library.remove(id, (path) => shell.trashItem(path)),
+      deleteVideo: (id, isForGood) =>
+        this.library.remove(id, isForGood ? undefined : (path) => shell.trashItem(path)),
       revealVideo: (id) => {
         const video = this.library.get(id)
         if (video) shell.showItemInFolder(this.library.pathOf(video))
       },
 
-      saveClip: async (request) => {
-        this.savingClip = new AbortController()
-        const clip = await saveClip(request, {
-          ffmpeg: this.ffmpeg,
-          encoder: await this.encoderSearch,
-          library: this.library,
-          settings: this.settings.get(),
-          onProgress: (progress) => this.send('saveProgress', progress),
-          signal: this.savingClip.signal,
-        })
-        return clip.id
+      dragVideo: (id) => {
+        const video = this.library.get(id)
+        const picture = nativeImage.createFromPath(this.library.picturePathOf(id))
+        if (!video || picture.isEmpty()) return
+        const file = this.library.pathOf(video)
+        this.window?.webContents.startDrag({ file, icon: picture.resize({ width: 160 }) })
       },
+
+      saveClip: (request) => this.saveClip(request),
       cancelSave: () => this.savingClip?.abort(),
 
       clipNow: () => this.clipNow(),
       stopRecording: () => this.service.stopRecording(),
       resumeRecording: () => this.service.resumeRecording(),
+    }
+  }
+
+  private async saveClip(request: ClipRequest): Promise<string | undefined> {
+    this.savingClip = new AbortController()
+    const { signal } = this.savingClip
+    try {
+      const clip = await saveClip(request, {
+        ffmpeg: this.ffmpeg,
+        encoder: await this.encoderSearch,
+        library: this.library,
+        settings: this.settings.get(),
+        onProgress: (progress) => this.send('saveProgress', progress),
+        signal,
+      })
+      return clip.id
+    } catch (error) {
+      if (signal.aborted) return undefined
+      log('Saving a clip failed.', error)
+      throw new Error("The clip couldn't be saved. The log has the details.")
     }
   }
 

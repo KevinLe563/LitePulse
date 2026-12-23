@@ -1,0 +1,18 @@
+/* The window has no title bar of its own. It is moved by this invisible strip. */
+.titleBar {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--title-bar);
+  app-region: drag;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 244px 1fr;
+  height: 100vh;
+}
+
+.page {
+  overflow-y: scroll;
+  padding: calc(var(--title-bar) + 6px) 22px 48px 34px;
+}

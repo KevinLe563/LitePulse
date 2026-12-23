@@ -55,14 +55,15 @@ jobs:
       - run: npm run ffmpeg -- ffplay
       - run: npm run package
 
-      - name: Install LitePulse and record a pretend game with it
+      - name: Install LitePulse
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Start-Process -Wait (Get-Item dist/LitePulse-Setup-*.exe) /S
           $folder = "$env:LOCALAPPDATA/Programs/LitePulse"
           gcc -shared -o "$folder/resources/ffmpeg/avicap32.dll" tests/installed/withoutGpu.c
-          $env:LITEPULSE_APP = "$folder/LitePulse.exe"
-          npm run test:installed
+          "LITEPULSE_APP=$folder/LitePulse.exe" >> $env:GITHUB_ENV
+
+      - run: npm run test:installed
 
       - name: Remove LitePulse again
         run: |

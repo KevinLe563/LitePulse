@@ -54,6 +54,12 @@ export class TestApp {
     return join(this.userData, 'settings.json')
   }
 
+  get processId(): number {
+    const id = this.app?.process().pid
+    if (!id) throw new Error('The app is not open')
+    return id
+  }
+
   async open(): Promise<void> {
     await this.launch()
     await this.waitForWindow()

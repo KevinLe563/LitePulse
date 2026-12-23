@@ -1,0 +1,40 @@
+import { type ChildProcess, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { copyFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { type MatchRow, makeMatch } from '../support/ffmpeg.ts'
+
+/**
+ * A window that Windows believes to be VALORANT: a video player with the name of the
+ * game's program, which shows a drawn match on the whole screen.
+ */
+export class PretendGame {
+  private readonly program: string
+  private readonly match: string
+  private player: ChildProcess | undefined
+
+  static async create(folder: string, seconds: number, rows: MatchRow[]): Promise<PretendGame> {
+    const game = new PretendGame(folder)
+    await makeMatch(game.match, seconds, rows, 1080)
+    await copyFile(join('vendor', 'ffplay', 'ffplay.exe'), game.program)
+    return game
+  }
+
+  private constructor(folder: string) {
+    this.program = join(folder, 'VALORANT-Win64-Shipping.exe')
+    this.match = join(folder, 'match.mp4')
+  }
+
+  open(): void {
+    const place = ['-noborder', '-alwaysontop', '-left', '0', '-top', '0']
+    const size = ['-x', '1920', '-y', '1080']
+    const args = ['-loglevel', 'error', ...place, ...size, this.match]
+    this.player = spawn(this.program, args, { stdio: 'inherit' })
+  }
+
+  async close(): Promise<void> {
+    if (this.player?.exitCode !== null) return
+    this.player.kill()
+    await once(this.player, 'exit')
+  }
+}

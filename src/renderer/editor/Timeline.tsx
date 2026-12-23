@@ -71,13 +71,7 @@ export function Timeline(props: TimelineProps) {
   return (
     <div className={styles.timeline}>
       <div ref={ref} className={styles.scale} data-testid="timeline" onPointerDown={scrub}>
-        <div className={styles.ruler}>
-          {ticksOf(view, width).map((tick) => (
-            <span key={tick} className="number" style={{ left: left(tick) }}>
-              {formatTime(tick, span < 12)}
-            </span>
-          ))}
-        </div>
+        <Ruler view={view} width={width} />
         <div className={styles.track}>
           {parts.map(({ start, end }, index) => (
             <div
@@ -111,6 +105,34 @@ export function Timeline(props: TimelineProps) {
         </button>
       </div>
       {span < duration && <Scrollbar {...{ width, duration, view, onViewChange }} />}
+    </div>
+  )
+}
+
+/** How tall the lines at the written times are, and the ones in between. */
+const LONG_LINE = 14
+const SHORT_LINE = 6
+
+/** Times above the timeline, with lines that stand on it. */
+function Ruler({ view, width }: { view: View; width: number }) {
+  const span = view.end - view.start
+  const { labels, lines } = ticksOf(view, width)
+  // Lines on whole pixels all look equally sharp.
+  const xOf = (time: number) => Math.round(((time - view.start) / span) * width)
+  const draw = (times: number[], height: number) =>
+    times.map((time) => `M${xOf(time) + 0.5} ${LONG_LINE}v${-height}`).join('')
+
+  return (
+    <div className={styles.ruler}>
+      <svg height={LONG_LINE} aria-hidden="true">
+        <path d={draw(lines, SHORT_LINE)} />
+        <path d={draw(labels, LONG_LINE)} />
+      </svg>
+      {labels.map((time) => (
+        <span key={time} className="number" style={{ left: xOf(time) }}>
+          {formatTime(time, span < 12)}
+        </span>
+      ))}
     </div>
   )
 }

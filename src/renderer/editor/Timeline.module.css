@@ -18,26 +18,32 @@
 
 .ruler {
   position: relative;
-  height: 26px;
+  height: 28px;
 }
 
 .ruler span {
   position: absolute;
-  bottom: 3px;
-  padding-left: 6px;
+  bottom: 6px;
+  padding-left: 8px;
   color: var(--muted);
   font-size: 12px;
 }
 
-/* A little mark at the time that the number stands for. */
-.ruler span::before {
-  content: "";
+.ruler svg {
   position: absolute;
-  bottom: 4px;
+  bottom: 0;
   left: 0;
-  width: 1px;
-  height: 9px;
-  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  width: 100%;
+  overflow: visible;
+}
+
+.ruler path {
+  stroke: var(--muted);
+  stroke-opacity: 0.45;
+}
+
+.ruler path:last-child {
+  stroke-opacity: 0.8;
 }
 
 .track {

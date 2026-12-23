@@ -29,8 +29,28 @@ it('shows a moment with some room around it', () => {
 })
 
 it('writes round times along the timeline, with room to read them', () => {
-  expect(ticksOf(all, 1000)).toEqual([0, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600])
-  expect(ticksOf({ start: 10.5, end: 14.5 }, 1000)).toEqual([
+  expect(ticksOf(all, 1000).labels).toEqual([0, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600])
+  expect(ticksOf({ start: 10.5, end: 14.5 }, 1000).labels).toEqual([
     10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5,
   ])
+})
+
+it('puts lines between the written times', () => {
+  expect(ticksOf({ start: 8, end: 40 }, 320)).toEqual({
+    labels: [10, 20, 30, 40],
+    lines: [8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19].concat([
+      21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    ]),
+  })
+})
+
+it.each([2, 5, 33, 90, 600, 1500, 7200])('divides %i seconds evenly', (duration) => {
+  for (const width of [600, 1000, 2400]) {
+    const { labels, lines } = ticksOf({ start: 0, end: duration }, width)
+    const all = [...labels, ...lines].sort((a, b) => a - b)
+    const gaps = all.slice(1).map((time, i) => ((time - all[i]) * width) / duration)
+    expect(Math.min(...gaps)).toBeGreaterThan(8.9)
+    expect(Math.max(...gaps)).toBeCloseTo(Math.min(...gaps))
+    expect(labels[1] / all[1]).toBeCloseTo(Math.round(labels[1] / all[1]))
+  }
 })

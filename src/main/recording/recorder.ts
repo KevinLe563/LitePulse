@@ -3,7 +3,13 @@ import { once } from 'node:events'
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net'
 import { constants, setPriority } from 'node:os'
 import type { Readable, Writable } from 'node:stream'
-import { type CaptureOptions, captureArgs, lookSize, type Size } from '../ffmpeg/capture.ts'
+import {
+  type CaptureOptions,
+  captureArgs,
+  lookSize,
+  readTime,
+  type Size,
+} from '../ffmpeg/capture.ts'
 import { FfmpegError, lastLines } from '../ffmpeg/ffmpeg.ts'
 import type { RgbImage } from '../games/valorant/killFeed.ts'
 import { AudioTimeline } from './audioTimeline.ts'
@@ -15,7 +21,10 @@ export interface RecorderOptions {
   ffmpegPath: string
   capture: Omit<CaptureOptions, 'audioPort'>
   sound?: SoundSource
-  /** Gets the part of the picture with the kill feed a few times a second. */
+  /**
+   * Gets the part of the picture with the kill feed a few times a second, and the time
+   * of the video that it shows. It can come in late when the computer is busy.
+   */
   onLook: (image: RgbImage, time: number) => void
 }
 
@@ -43,7 +52,10 @@ export class Recorder {
   private readonly server: Server | undefined
   private readonly sound: SoundSource | undefined
   private readonly started = Promise.withResolvers<void>()
+  /** When the video began, by this computer's clock. */
   private startTime: number | undefined
+  /** The moment of the video that was looked at last, and when that was by the clock. */
+  private lastLook: { time: number; arrival: number } | undefined
   private wasStopped = false
   private log = ''
 
@@ -96,7 +108,7 @@ export class Recorder {
 
   /** Seconds of video so far. */
   get time(): number {
-    return this.startTime === undefined ? 0 : now() - this.startTime
+    return this.lastLook ? this.lastLook.time + now() - this.lastLook.arrival : 0
   }
 
   /** Finishes the file. */
@@ -109,18 +121,22 @@ export class Recorder {
   }
 
   private readLooks({ width, height }: Size, onLook: RecorderOptions['onLook']): void {
-    const data = Buffer.alloc(width * height * 3)
+    const size = width * height * 3
+    const buffer = Buffer.alloc(size + width * 3)
+    const image = { width, height, data: buffer.subarray(0, size) }
     let filled = 0
     this.process.stdout.on('data', (chunk: Buffer) => {
-      this.startTime ??= now()
-      this.started.resolve()
       while (chunk.length > 0) {
-        const copied = chunk.copy(data, filled)
+        const copied = chunk.copy(buffer, filled)
         chunk = chunk.subarray(copied)
         filled += copied
-        if (filled < data.length) return
+        if (filled < buffer.length) return
         filled = 0
-        onLook({ width, height, data }, this.time)
+        const time = readTime(buffer.subarray(size))
+        this.lastLook = { time, arrival: now() }
+        this.startTime ??= now() - time
+        this.started.resolve()
+        onLook(image, time)
       }
     })
   }

@@ -24,7 +24,7 @@ const hum: SoundSource = (onSound) => {
 describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
   const ffmpeg = new Ffmpeg(FFMPEG)
   let folder: string
-  let match: CaptureSource
+  let match: CaptureSource & { method: 'input' }
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'litepulse-'))
@@ -38,7 +38,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     const capture = { width: 1280, height: 720 }
     match = { method: 'input', args: ['-re', '-i', file], capture }
   }, 60_000)
-  afterAll(() => rm(folder, { recursive: true, force: true }))
+  afterAll(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }))
 
   async function tools(name: string, changes: (settings: Settings) => void) {
     const rules = () => ({ cap: 1e12, recordingsFirst: false })
@@ -124,6 +124,22 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     expect(full.events).toHaveLength(2)
   })
 
+  it.concurrent('goes by the time of the video when FFmpeg falls behind', async () => {
+    const all = await tools('slow', ({ games }) => {
+      Object.assign(games.valorant.autoClip, { minKills: 1, secondsBefore: 2, secondsAfter: 1 })
+    })
+    const file = join(folder, 'match.mp4')
+    // Rows stay in the kill feed for far longer than they should by the computer's clock.
+    const source = { ...match, args: ['-readrate', '0.6', '-i', file] }
+    const recording = await LiveRecording.start('valorant', source, { ...all, sound: undefined })
+    await sleep(18_000)
+    await recording.finish()
+    const [full] = all.library.list().filter((video) => video.kind === 'recording')
+    expect(full.events.map((event) => event.kind)).toEqual(['kill', 'kill'])
+    expect(full.events[0].time).toBeCloseTo(2, 0)
+    expect(full.events[1].time).toBeCloseTo(4, 0)
+  })
+
   it.concurrent('explains why a recording could not start', async () => {
     const all = await tools('broken', () => {})
     const args = ['-i', join(folder, 'missing.mp4')]
@@ -149,11 +165,11 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
       ],
       hasAudio: false,
       encoder: SOFTWARE_ENCODER,
-      format: { width: 1920, height: 1080, fps: 60, quality: 'small' },
+      format: { width: 1280, height: 720, fps: 30, quality: 'small' },
       target: joined,
       onProgress: (time) => seconds.push(time),
     })
-    expect(await ffmpeg.probe(joined)).toMatchObject({ width: 1920, height: 1080 })
+    expect(await ffmpeg.probe(joined)).toMatchObject({ width: 1280, height: 720 })
     expect((await ffmpeg.probe(joined)).duration).toBeCloseTo(3.5, 1)
     expect(seconds.at(-1)).toBeGreaterThan(3)
   })

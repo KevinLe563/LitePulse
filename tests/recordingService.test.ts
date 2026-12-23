@@ -62,7 +62,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     match = join(folder, 'match.mp4')
     await makeMatch(match, 40, [{ at: 2, killer: 'me', victim: 'enemy' }])
   }, 60_000)
-  afterAll(() => rm(folder, { recursive: true, force: true }))
+  afterAll(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }))
 
   /** A service that watches a game which the test opens and closes. */
   async function watch(name: string, source: () => string) {
@@ -91,7 +91,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     })
     service.start()
     const reach = (state: string) =>
-      vi.waitFor(() => expect(service.status.state).toBe(state), { timeout: 8000 })
+      vi.waitFor(() => expect(service.status.state).toBe(state), { timeout: 15_000 })
     return { ...world, world, service, library, reach }
   }
 
@@ -102,7 +102,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
 
     world.running = game(100)
     await reach('recording')
-    await vi.waitFor(() => expect(service.status).toMatchObject({ kills: 1 }), { timeout: 8000 })
+    await vi.waitFor(() => expect(service.status).toMatchObject({ kills: 1 }), { timeout: 15_000 })
     expect(service.clipNow()).toBe(true)
 
     world.running = undefined
@@ -137,7 +137,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     world.running = game(300, 1)
     await reach('recording')
     world.running = game(300, 2)
-    await vi.waitFor(() => expect(world.starts).toBe(2), { timeout: 8000 })
+    await vi.waitFor(() => expect(world.starts).toBe(2), { timeout: 15_000 })
     await reach('recording')
     await service.shutDown()
   })

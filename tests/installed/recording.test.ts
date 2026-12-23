@@ -4,7 +4,7 @@ import { copyFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TestApp } from '../e2e/testApp.ts'
-import { makeMatch } from '../support/ffmpeg.ts'
+import { type MatchRow, makeMatch } from '../support/ffmpeg.ts'
 
 /**
  * Records a window that Windows believes to be VALORANT: a video player with the name
@@ -23,11 +23,12 @@ describe.each(['window', 'screen'] as const)('recording the %s', (captureMethod)
   it('finds the game, records it and spots what happens', async () => {
     app = await TestApp.create({ captureMethod, maxHeight: 720, quality: 'small' })
     const match = join(app.folder, 'match.mp4')
-    await makeMatch(match, 45, [
+    const rows: MatchRow[] = [
       { at: 10, killer: 'me', victim: 'enemy' },
       { at: 13, killer: 'me', victim: 'enemy', headshot: true, names: [90, 130] },
       { at: 22, killer: 'enemy', victim: 'me' },
-    ])
+    ]
+    await makeMatch(match, 45, rows, 1080)
     const program = join(app.folder, 'VALORANT-Win64-Shipping.exe')
     await copyFile(join('vendor', 'ffplay', 'ffplay.exe'), program)
     await app.open()

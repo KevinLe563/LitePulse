@@ -49,8 +49,22 @@ export function lookSize({ width, height }: Size): Size {
 }
 
 /**
+ * Raw images don't say which moment of the video they show. So FFmpeg adds a line of
+ * pixels below each image, whose colour is the time in hundredths of a second.
+ */
+const TIME_LINE = [
+  'crop=iw:1:0:0',
+  "geq=r='mod(round(T*100),256)':g='mod(floor(round(T*100)/256),256)':b='floor(round(T*100)/65536)'",
+]
+
+/** Reads the time from the first pixel of that line. */
+export function readTime([red, green, blue]: Uint8Array): number {
+  return (red + green * 256 + blue * 65536) / 100
+}
+
+/**
  * The FFmpeg command for recording. It writes the video to a file, and raw images
- * for the detector to its standard output.
+ * for the detector to its standard output, each followed by a line with its time.
  */
 export function captureArgs(options: CaptureOptions): string[] {
   const { source, encoder, fps, quality, audioPort, file } = options
@@ -73,8 +87,10 @@ export function captureArgs(options: CaptureOptions): string[] {
       ...(onGpu ? ['hwdownload', 'format=bgra'] : []),
       'crop=iw/2:ih/3:iw/2:ih*0.055',
       `scale=${look.width}:${look.height}`,
-      'format=rgb24',
-    ])}[feed]`,
+      'format=gbrp',
+    ])},split[image][copy]`,
+    `[copy]${chain(TIME_LINE)}[time]`,
+    '[image][time]vstack,format=rgb24[feed]',
   ]
 
   return [

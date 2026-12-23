@@ -1,7 +1,11 @@
 import { defineConfig } from 'vitest/config'
 
+/** The computers that run the tests on GitHub are too slow to record several games at once. */
+const oneByOne = process.env.CI ? { maxWorkers: 1, maxConcurrency: 1 } : {}
+
 export default defineConfig({
   test: {
+    ...oneByOne,
     projects: [
       { test: { name: 'unit', include: ['tests/*.test.ts'], testTimeout: 30_000 } },
       // Starts the real app. Needs a build, a screen and FFmpeg.

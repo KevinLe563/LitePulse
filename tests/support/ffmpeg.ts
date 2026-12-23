@@ -16,8 +16,17 @@ export type MatchRow = FeedRow & { at: number }
 const FEED_RATE = 10
 
 /** Makes a video that looks like a match to LitePulse: a moving picture with a kill feed. */
-export async function makeMatch(file: string, seconds: number, rows: MatchRow[]): Promise<void> {
-  const picture = `testsrc2=size=1920x1080:rate=60:duration=${seconds},eq=brightness=-0.3:saturation=0.4`
+export async function makeMatch(
+  file: string,
+  seconds: number,
+  rows: MatchRow[],
+  height = 720,
+): Promise<void> {
+  const width = (height * 16) / 9
+  const scale = height / 1080
+  const picture = `testsrc2=size=${width}x${height}:rate=30:duration=${seconds}`
+  const feed = `scale=${FEED_WIDTH * scale}:${FEED_HEIGHT * scale}`
+  const place = `overlay=${width / 2}:${Math.round(59 * scale)}:shortest=1`
   const ffmpeg = spawn(
     FFMPEG,
     [
@@ -31,10 +40,8 @@ export async function makeMatch(file: string, seconds: number, rows: MatchRow[])
         `${FEED_WIDTH}x${FEED_HEIGHT}`,
       ],
       ...['-framerate', `${FEED_RATE}`, '-i', 'pipe:0'],
-      ...[
-        '-filter_complex',
-        `${picture}[game];[game][0:v]overlay=960:59:shortest=1,format=yuv420p`,
-      ],
+      '-filter_complex',
+      `${picture},eq=brightness=-0.3:saturation=0.4[game];[0:v]${feed}[feed];[game][feed]${place},format=yuv420p`,
       ...['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', file],
     ],
     { stdio: ['pipe', 'ignore', 'inherit'] },

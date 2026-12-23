@@ -1,0 +1,9 @@
+// The website on Cloudflare, see "The website" in the README.
+{
+  "name": "litepulse",
+  "compatibility_date": "2026-12-23",
+  "assets": {
+    "directory": "public",
+    "not_found_handling": "404-page"
+  }
+}

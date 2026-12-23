@@ -98,6 +98,7 @@ Updates and games come from the releases of the repository in `package.json`. If
 | `src/main/windows`   | Finds the game's window through the Windows API                     |
 | `src/renderer`       | The window: library, editor, settings                               |
 | `src/shared`         | Used by both sides: settings, rules for clips, the API between them |
+| `site`               | The website, which isn't part of the app                            |
 
 ### Adding a game
 
@@ -105,6 +106,16 @@ Updates and games come from the releases of the repository in `package.json`. If
 2. Give it a folder in `src/main/games`. Its `index.ts` exports a `GamePack` with a detector, which gets the picture a few times a second and returns what has happened.
 
 The build turns each of these folders into one file in `dist/games`. They aren't part of the app, which only knows their checksums and downloads them from the release of its own version. So a game costs nothing for those who don't play it.
+
+### The website
+
+The pages are in `site/public`, in plain HTML and CSS. There is nothing to build. To see them the way Cloudflare serves them, run this in `site`:
+
+```bash
+npx wrangler dev
+```
+
+To put them online with every push to `master`, connect the repository to Cloudflare under **Workers & Pages**, with the name `litepulse` and the root directory `site`.
 
 ## Licences
 

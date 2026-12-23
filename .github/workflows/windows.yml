@@ -5,9 +5,12 @@ on:
   workflow_dispatch:
   release:
     types: [published]
+  # The website has nothing to do with the app.
   push:
     branches: [master]
+    paths-ignore: [site/**]
   pull_request:
+    paths-ignore: [site/**]
 
 permissions:
   contents: read

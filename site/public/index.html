@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>LitePulse: your kills, clipped while you play</title>
+    <meta
+      name="description"
+      content="LitePulse records VALORANT and League of Legends on Windows, finds your kills and deaths, and saves the good moments as clips. Free and open source."
+    />
+    <meta name="theme-color" content="#b9a3f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#2a2045" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon.png" />
+    <link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script src="download.js" defer></script>
+  </head>
+  <body>
+    <div class="hero">
+      <header>
+        <a class="logo" href="./"><img src="icon.svg" alt="" width="32" height="32" /> LitePulse</a>
+        <nav>
+          <a href="https://github.com/LiteSuite/LitePulse">GitHub</a>
+          <a class="button small" href="#download">Download</a>
+        </nav>
+      </header>
+
+      <div class="intro">
+        <h1>Your kills, clipped while you play</h1>
+        <div>
+          <p>
+            LitePulse records VALORANT and League of Legends, finds your kills and deaths, and
+            saves the good moments as clips.
+          </p>
+          <a class="button" href="https://github.com/LiteSuite/LitePulse/releases/latest" data-installer>
+            Download for Windows
+          </a>
+          <p class="note">Free and open source, for Windows 10 and 11</p>
+        </div>
+      </div>
+
+      <!-- The line of the logo, with a few more beats. -->
+      <svg class="pulse" viewBox="0 0 3840 190" width="3840" height="190" aria-hidden="true">
+        <path
+          pathLength="1"
+          d="M0 110h120l20-42 26 80 17-38h317l25-58 31 108 21-50h193l20-42 26 80 17-38h182l34-92 38 154 25-62h146l20-42 26 80 17-38h204l25-58 31 108 21-50h298l34-92 38 154 25-62h273l25-58 31 108 21-50h165l20-42 26 80 17-38h185l34-92 38 154 25-62h183l20-42 26 80 17-38h207l25-58 31 108 21-50h273l20-42 26 80 17-38h117"
+        />
+      </svg>
+
+      <picture class="window">
+        <source
+          media="(prefers-color-scheme: dark)"
+          srcset="pictures/clips-dark-1280.webp 1280w, pictures/clips-dark.webp 2560w"
+          sizes="(min-width: 1240px) 1120px, max(90vw, 720px)"
+        />
+        <img
+          src="pictures/clips.webp"
+          srcset="pictures/clips-1280.webp 1280w, pictures/clips.webp 2560w"
+          sizes="(min-width: 1240px) 1120px, max(90vw, 720px)"
+          width="2560"
+          height="1640"
+          fetchpriority="high"
+          alt="The library of LitePulse, with clips called Triple kill, Double kill and Quad kill"
+        />
+      </picture>
+    </div>
+
+    <main>
+      <section aria-labelledby="how">
+        <h2 id="how">How it works</h2>
+        <div class="steps">
+          <article>
+            <h3>Pick your games</h3>
+            <p>Add the ones you play. LitePulse records those and ignores everything else.</p>
+            <picture class="games">
+              <source media="(prefers-color-scheme: dark)" srcset="pictures/games-dark.webp" />
+              <img
+                src="pictures/games.webp"
+                width="1304"
+                height="660"
+                loading="lazy"
+                alt="The list of games: VALORANT is downloaded, and League of Legends has a button to download it"
+              />
+            </picture>
+          </article>
+
+          <article>
+            <h3>Play</h3>
+            <p>Recording starts with the game and stops when you close it.</p>
+            <div class="screen">
+              <img src="pictures/scene.webp" width="1200" height="675" loading="lazy" alt="" />
+              <img
+                class="overlay"
+                src="pictures/overlay.webp"
+                width="484"
+                height="136"
+                loading="lazy"
+                alt="A note in the corner of the game: Recording VALORANT. Press F8 to save a clip."
+              />
+            </div>
+          </article>
+
+          <article class="wide">
+            <h3>Keep the best parts</h3>
+            <p>
+              Kills in a row become clips on their own. For anything else, open the match, pick a
+              moment and trim it.
+            </p>
+            <picture class="editor">
+              <source media="(prefers-color-scheme: dark)" srcset="pictures/editor-dark.webp" />
+              <img
+                src="pictures/editor.webp"
+                width="1920"
+                height="1230"
+                loading="lazy"
+                alt="The editor: a match with its kills on the timeline, and a list of all moments next to it"
+              />
+            </picture>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="more">
+        <h2 id="more">Good to know</h2>
+        <dl>
+          <div>
+            <dt>Your own rules</dt>
+            <dd>Only triple kills? Only headshots? Deaths too? You choose what becomes a clip.</dd>
+          </div>
+          <div>
+            <dt>A clip key</dt>
+            <dd>Press F8 to save the last 30 seconds. You can change the key and the length.</dd>
+          </div>
+          <div>
+            <dt>Full recordings</dt>
+            <dd>LitePulse also keeps everything you played, so you can go back to any moment.</dd>
+          </div>
+          <div>
+            <dt>A storage limit</dt>
+            <dd>When it's full, your oldest videos are deleted. Starred ones always stay.</dd>
+          </div>
+          <div>
+            <dt>Normal video files</dt>
+            <dd>Your clips are MP4 files in your Videos folder, ready to send to your friends.</dd>
+          </div>
+          <div>
+            <dt>Automatic updates</dt>
+            <dd>New versions install themselves while you're not playing.</dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+
+    <section class="trust" aria-label="Fair play and privacy">
+      <div>
+        <h2>Stays out of your game</h2>
+        <p>
+          LitePulse never opens the game's process, reads its memory or changes its files. In
+          VALORANT, it finds your kills in the kill feed of its own recording. In League of
+          Legends, it asks Riot's
+          <a href="https://developer.riotgames.com/docs/lol#game-client-api">official Game Client API</a>.
+          League of Legends is still an experiment.
+        </p>
+      </div>
+      <div>
+        <h2>Stays on your computer</h2>
+        <p>
+          There's no account, and nothing gets uploaded. LitePulse only goes online for updates
+          and for the games you add. <a href="https://github.com/LiteSuite/LitePulse">The code is public</a>,
+          so anyone can check that. There's more in the <a href="privacy">privacy policy</a>.
+        </p>
+      </div>
+    </section>
+
+    <section class="download" id="download">
+      <h2>Get LitePulse</h2>
+      <p>You need Windows 10 or 11, 64-bit. The download is about 140 MB.</p>
+      <a class="button" href="https://github.com/LiteSuite/LitePulse/releases/latest" data-installer>
+        Download for Windows
+      </a>
+      <p class="note">
+        The installer isn't signed yet, so Windows warns you about it. Choose <b>More info</b>,
+        then <b>Run anyway</b>.
+      </p>
+    </section>
+
+    <footer>
+      <nav>
+        <a href="privacy">Privacy</a>
+        <a href="terms">Terms</a>
+        <a href="https://github.com/LiteSuite/LitePulse">GitHub</a>
+        <a href="https://github.com/LiteSuite/LitePulse/issues">Report a problem</a>
+      </nav>
+      <p>
+        LitePulse isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot
+        Games or anyone officially involved in producing or managing Riot Games properties. Riot
+        Games, and all associated properties are trademarks or registered trademarks of Riot
+        Games, Inc.
+      </p>
+      <p>© 2026 LiteSuite</p>
+    </footer>
+  </body>
+</html>

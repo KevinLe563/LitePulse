@@ -6,6 +6,7 @@ import type { GameId } from '../../src/shared/games.ts'
 import { DEFAULT_GAME_SETTINGS } from '../../src/shared/settings.ts'
 import { hasFfmpeg, makeMatch } from '../support/ffmpeg.ts'
 import { LeagueServer, PLAYER } from '../support/leagueServer.ts'
+import { PATIENCE } from '../support/patience.ts'
 import { TestApp } from './testApp.ts'
 
 describe.skipIf(!hasFfmpeg)('recording a game', () => {
@@ -100,7 +101,7 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     // It joins the library after its clips.
     const findRecording = async () =>
       (await app.state()).videos.find((video) => video.kind === 'recording')
-    const recording = await vi.waitUntil(findRecording, { timeout: 10_000 })
+    const recording = await vi.waitUntil(findRecording, { timeout: 10_000 * PATIENCE })
     expect(recording).toMatchObject({ game: 'league', title: expect.stringMatching(/^League of/) })
     expect(kinds(recording.events)).toEqual(['kill', 'kill', 'assist', 'death'])
     const [first, second] = recording.events

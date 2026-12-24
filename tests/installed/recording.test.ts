@@ -3,9 +3,11 @@ import { cp, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { afterEach, expect, it } from 'vitest'
+import { findOwnRows } from '../../src/main/games/valorant/killFeed.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { TestApp } from '../e2e/testApp.ts'
 import { usualGap } from '../support/ffmpeg.ts'
+import { PATIENCE } from '../support/patience.ts'
 import { PretendGame } from './pretendGame.ts'
 
 /**
@@ -29,6 +31,17 @@ async function takePicture(name: string): Promise<void> {
   await mkdir(results, { recursive: true })
   const screen = ['-f', 'gdigrab', '-i', 'desktop', '-frames:v', '1']
   await app.ffmpeg.run([...screen, join(results, `${name}.png`)])
+}
+
+/** How many rows about the player there are in the kill feed at some point of a recording. */
+async function countRows(file: string, time: number): Promise<number> {
+  const picture = join(app.folder, 'feed.rgb')
+  const [width, height] = [960, 360]
+  // A recording only has a picture where something has changed.
+  const filters = `fps=20,crop=iw/2:ih/3:iw/2:ih*0.055,scale=${width}:${height},format=rgb24`
+  const output = ['-ss', `${time}`, '-frames:v', '1', '-f', 'rawvideo', '-y', picture]
+  await app.ffmpeg.run(['-i', file, '-an', '-vf', filters, ...output])
+  return findOwnRows({ width, height, data: await readFile(picture) }).length
 }
 
 it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
@@ -56,7 +69,7 @@ it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     // The computers of GitHub have no sound card.
     if (process.env.CI) await recorder.getByText("Can't record computer audio").waitFor()
 
-    await recorder.getByText(/Deaths\s*1/).waitFor({ timeout: 60_000 })
+    await recorder.getByText(/Deaths\s*1/).waitFor({ timeout: 60_000 * PATIENCE })
     await game.close()
     await recorder.getByText('Waiting for VALORANT').waitFor()
 
@@ -65,11 +78,15 @@ it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     const [clip] = videos.filter((video) => video.kind === 'clip')
     expect(recording.events.map((event) => event.kind)).toEqual(['kill', 'kill', 'death'])
     expect(recording.events[1].headshot).toBe(true)
-    expect(recording.events[1].time - recording.events[0].time).toBeCloseTo(3, 0)
-    const file = await app.ffmpeg.probe(join(app.libraryFolder, recording.file))
-    expect(file).toMatchObject({ width: (maxHeight * 16) / 9, height: maxHeight })
-    expect(file.duration).toBeCloseTo(recording.duration, 1)
-    console.log(`Recorded ${file.duration} seconds with ${encoder?.name}`)
+    const file = join(app.libraryFolder, recording.file)
+    for (const { time } of recording.events) {
+      // On a slow computer, the pretend game itself stands still at times.
+      expect(await countRows(file, time + 0.1)).toBe((await countRows(file, time - 0.5)) + 1)
+    }
+    const { duration, width, height } = await app.ffmpeg.probe(file)
+    expect([width, height]).toEqual([(maxHeight * 16) / 9, maxHeight])
+    expect(duration).toBeCloseTo(recording.duration, 1)
+    console.log(`Recorded ${duration} seconds with ${encoder?.name}`)
 
     // Windows can refuse to delete a file that is open, and the editor has it open.
     const { page } = app

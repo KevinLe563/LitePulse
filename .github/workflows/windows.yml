@@ -35,7 +35,7 @@ jobs:
 
   tests:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,10 +48,12 @@ jobs:
       - run: npm run test:e2e
         if: ${{ !cancelled() }}
 
-  # Compares the sound in recordings with what Windows really played.
+  # Compares the sound in recordings with what Windows really played. A version has been
+  # through this before it is released.
   sound:
+    if: github.event_name != 'release'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -73,7 +75,7 @@ jobs:
 
   installer:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -124,7 +126,7 @@ jobs:
 
   release:
     if: github.event_name == 'release'
-    needs: [hold, tests, sound, installer]
+    needs: [hold, tests, installer]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -48,7 +48,7 @@ C:\msys64\usr\bin\bash.exe -lc 'pacman -Sy --noconfirm --needed mingw-w64-ucrt-x
 $env:PATH = "$tools;$env:PATH"
 $options = '/v:127.0.0.1', '/u:player', "/p:$password", '/cert:ignore', '/size:1280x720', '/sound:sys:fake', '/log-level:ERROR'
 $session = Start-Process "$tools\sdl-freerdp.exe" $options -PassThru
-$end = (Get-Date).AddMinutes(12)
+$end = (Get-Date).AddMinutes(30)
 while (!(Test-Path $result) -and !$session.HasExited -and (Get-Date) -lt $end) { Start-Sleep 1 }
 if (!$session.HasExited) { Stop-Process $session }
 

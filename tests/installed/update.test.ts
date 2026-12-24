@@ -7,6 +7,7 @@ import { _electron } from 'playwright'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Ffmpeg } from '../../src/main/ffmpeg/ffmpeg.ts'
 import { FFMPEG } from '../support/ffmpeg.ts'
+import { PATIENCE } from '../support/patience.ts'
 import { UpdateServer } from '../support/updateServer.ts'
 
 const run = promisify(execFile)
@@ -47,19 +48,20 @@ describe('updating', () => {
     await page.getByRole('button', { name: 'Download VALORANT' }).click()
     await page.getByRole('region', { name: 'Downloaded' }).getByText('VALORANT').waitFor()
     const button = page.getByRole('button', { name: 'Update to 99.0.0' })
-    await button.waitFor({ timeout: 60_000 })
-    await Promise.all([app.waitForEvent('close'), button.click()])
+    await button.waitFor({ timeout: 60_000 * PATIENCE })
+    const closing = app.waitForEvent('close', { timeout: 30_000 * PATIENCE })
+    await Promise.all([closing, button.click()])
 
     await setTimeout(2000)
     await mkdir('test-results', { recursive: true })
     const screen = ['-f', 'gdigrab', '-i', 'desktop', '-frames:v', '1']
     await new Ffmpeg(FFMPEG).run([...screen, 'test-results/installing.png'])
-    await expect.poll(findApp, { timeout: 60_000 }).toMatch(/--updated\s*\|LitePulse/)
+    await expect.poll(findApp, { timeout: 60_000 * PATIENCE }).toMatch(/--updated\s*\|LitePulse/)
   })
 
   it('happens in the background while the window is closed', async () => {
     spawn(program, ['--hidden'], { detached: true, stdio: 'ignore' }).unref()
-    await expect.poll(findApp, { timeout: 90_000 }).toContain('--updated')
+    await expect.poll(findApp, { timeout: 90_000 * PATIENCE }).toContain('--updated')
     // By then, the window would be open.
     await setTimeout(5000)
     expect(await findApp()).toMatch(/--updated\s*\|\s*$/)

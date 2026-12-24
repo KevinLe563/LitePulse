@@ -10,6 +10,7 @@ import type { GameEvent } from '../../src/shared/events.ts'
 import type { Video } from '../../src/shared/library.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { FFMPEG } from '../support/ffmpeg.ts'
+import { PATIENCE } from '../support/patience.ts'
 
 /**
  * The app, with a folder of its own for its settings and videos. That is the app that
@@ -84,7 +85,17 @@ export class TestApp {
       },
       // Playwright would otherwise decide between light and dark, and not the app.
       colorScheme: null,
+      timeout: 30_000 * PATIENCE,
     })
+    const context = this.app.context()
+    context.setDefaultTimeout(30_000 * PATIENCE)
+    // The overlay closes itself at the end of its animation.
+    await context.addInitScript((patience) => {
+      if (!location.pathname.endsWith('overlay.html')) return
+      addEventListener('DOMContentLoaded', () => {
+        document.getElementsByTagName('main')[0].style.animationDuration = `${6 * patience}s`
+      })
+    }, PATIENCE)
   }
 
   /** What happens when the player starts the app while it is running. */
@@ -105,7 +116,8 @@ export class TestApp {
     if (!this.app) throw new Error('The app is not open')
     const isOverlay = (page: Page) => page.url().includes('overlay.html')
     const open = this.app.windows().find(isOverlay)
-    return open ? Promise.resolve(open) : this.app.waitForEvent('window', isOverlay)
+    if (open) return Promise.resolve(open)
+    return this.app.waitForEvent('window', { predicate: isOverlay, timeout: 30_000 * PATIENCE })
   }
 
   private get args() {

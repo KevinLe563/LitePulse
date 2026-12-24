@@ -5,6 +5,7 @@ import { setTimeout } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { afterEach, expect, it } from 'vitest'
 import { TestApp } from '../e2e/testApp.ts'
+import { PATIENCE } from '../support/patience.ts'
 import { PretendGame } from './pretendGame.ts'
 
 interface Usage {
@@ -34,15 +35,15 @@ it('uses little of the processor and the memory', async () => {
   await app.launch('--hidden')
   // First of all, the app finds out what the graphics card can do.
   const log = () => readFile(app.logFile, 'utf8').catch(() => '')
-  await expect.poll(log, { timeout: 60_000 }).toContain('Scaler:')
-  await expect.poll(log, { timeout: 60_000 }).toContain('Encoder:')
+  await expect.poll(log, { timeout: 60_000 * PATIENCE }).toContain('Scaler:')
+  await expect.poll(log, { timeout: 60_000 * PATIENCE }).toContain('Encoder:')
   await setTimeout(3000)
   const waiting = await measure('Waiting for a game', 10)
 
   game.open()
   const videos = async () =>
     (await readdir(app.libraryFolder, { recursive: true })).filter((it) => it.endsWith('.mp4'))
-  await expect.poll(videos, { timeout: 30_000 }).toHaveLength(1)
+  await expect.poll(videos, { timeout: 30_000 * PATIENCE }).toHaveLength(1)
   await setTimeout(5000)
   const recording = await measure('Recording', 20)
   await saveProfile(10)

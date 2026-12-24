@@ -6,6 +6,7 @@ import { setTimeout } from 'node:timers/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Settings } from '../../src/shared/settings.ts'
 import { hasFfmpeg } from '../support/ffmpeg.ts'
+import { PATIENCE } from '../support/patience.ts'
 import { UpdateServer } from '../support/updateServer.ts'
 import { TestApp } from './testApp.ts'
 
@@ -61,7 +62,7 @@ describe.skipIf(!hasFfmpeg)('updates', () => {
     await app.launch('--updated')
     // By the second time that this is in the log, there would be a window.
     const starts = async () => (await log()).split('Encoder:').length - 1
-    await expect.poll(starts, { timeout: 30_000 }).toBe(2)
+    await expect.poll(starts, { timeout: 30_000 * PATIENCE }).toBe(2)
     expect(await countWindows()).toBe(0)
   })
 

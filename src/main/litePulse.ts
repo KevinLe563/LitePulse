@@ -403,7 +403,12 @@ export class LitePulse {
     const { playSounds, showOverlay } = this.settings.get()
     const seconds = Math.ceil(clip.seconds)
     this.send('clipped', seconds)
-    if (playSounds) this.playChime?.()
+    try {
+      if (playSounds) this.playChime?.()
+    } catch (error) {
+      // There may be no speakers.
+      log("Couldn't play the sound for a clip.", error)
+    }
     // The window shows it too, and nobody needs to see it twice.
     if (!showOverlay || this.window?.isFocused()) return
     openOverlay(clip.window.screen, GAMES[clip.game], { clipped: `${seconds}` })

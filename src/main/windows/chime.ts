@@ -1,19 +1,41 @@
 import { readFileSync } from 'node:fs'
 import koffi from 'koffi'
-import sound from '../../../resources/clip.wav?asset'
+import file from '../../../resources/clip.wav?asset'
+import {
+  ANY_CONTEXT,
+  AUDIO_CLIENT,
+  type AudioApi,
+  ask,
+  CONVERT,
+  FOR_GAMES,
+  OUTPUT,
+  pcmFormat,
+  RENDER_CLIENT,
+  SHARED,
+} from './audioApi.ts'
 
-/** Go on right away, stay quiet if it doesn't work, and take the sound from memory. */
-const FLAGS = 0x1 + 0x2 + 0x4
+/** Creates a function that plays the sound for a new clip, so that it is heard almost at once. */
+export function createChime(audio: AudioApi): () => void {
+  const wav = readFileSync(file)
+  const format = pcmFormat(wav.readUInt16LE(22), wav.readUInt32LE(24))
+  const samples = wav.subarray(44)
+  const length = samples.length / format.nBlockAlign
+  const seconds = length / format.nSamplesPerSec
 
-/** Creates a function that plays the sound for a new clip, even while no window is open. */
-export function createChime(): () => void {
-  const winmm = koffi.load('winmm.dll')
-  const play = winmm.func(
-    'int __stdcall PlaySoundW(const void *sound, void *module, uint32_t flags)',
-  )
-  const file = readFileSync(sound)
-  // Windows goes on reading from here while the app does something else.
-  const memory = koffi.alloc('uint8_t', file.length)
-  koffi.encode(memory, 'uint8_t', file, file.length)
-  return () => play(memory, null, FLAGS)
+  return () => {
+    using objects = new DisposableStack()
+    const keep = (object: unknown) => objects.adopt(object, audio.release)
+
+    const list = keep(audio.createDeviceList())
+    const device = keep(ask(audio.getDefaultDevice, list, OUTPUT, FOR_GAMES))
+    const client = keep(ask(audio.activate, device, AUDIO_CLIENT, ANY_CONTEXT, null))
+    audio.initialize(client, SHARED, CONVERT, Math.ceil(1e7 * seconds), 0, format, null)
+    const player = keep(ask(audio.getService, client, RENDER_CLIENT))
+    koffi.encode(ask(audio.getRoom, player, length), 'uint8_t', samples, samples.length)
+    audio.handOver(player, length, 0)
+    audio.start(client)
+    // It stops as soon as nobody needs these objects any more.
+    const kept = objects.move()
+    setTimeout(() => kept.dispose(), 1000 * (seconds + 1))
+  }
 }

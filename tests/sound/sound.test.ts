@@ -108,8 +108,11 @@ it('plays a sound of its own when the player clips something', async () => {
       .map(readSound),
   )
   const { time, likeness } = findSound(whole, chime)
-  const delay = time - (pressedAt - recording.createdAt) / 1000
-  console.log(`Heard after ${Math.round(1000 * delay)} ms, ${Math.round(100 * likeness)} % alike`)
+  const [noticed] = recording.events.filter((event) => event.kind === 'bookmark')
+  const [reaction, delay] = [noticed.time, time].map(
+    (time) => time - (pressedAt - recording.createdAt) / 1000,
+  )
+  console.log(`Clipped after ${1000 * reaction} ms, heard after ${1000 * delay} ms: ${likeness}`)
   expect(likeness).toBeGreaterThan(0.5)
   expect(delay).toBeGreaterThan(0)
   expect(delay).toBeLessThan(0.5)

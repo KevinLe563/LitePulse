@@ -22,7 +22,10 @@ export class TestApp {
   updateConfig: string | undefined
   /** Whether the app looks for real games. An installed one always does. */
   findsRealGames = false
-  /** The player's folder on the computer, for tests that put something of a game into it. */
+  /**
+   * The player's folder on the computer, for tests that put something of a game into it. There is
+   * no folder for videos in it, which can happen on a real computer too.
+   */
   home: string | undefined
   page!: Page
   private app: ElectronApplication | undefined

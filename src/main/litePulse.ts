@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import packFiles from 'virtual:game-packs'
 import {
@@ -91,7 +92,7 @@ export class LitePulse {
     this.readIcon = readIcon
     this.soundDevices = soundDevices
     this.settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'), {
-      libraryFolder: join(app.getPath('videos'), 'LitePulse'),
+      libraryFolder: join(findVideosFolder(), 'LitePulse'),
       // Version 0.3 and later always save which games there are. The ones before that came
       // with everything for VALORANT, so whoever has used them goes on recording it.
       games: hasRunBefore ? { valorant: DEFAULT_GAME_SETTINGS.valorant } : {},
@@ -520,5 +521,15 @@ export class LitePulse {
     this.notification = new Notification({ title, body, silent: true })
     this.notification.on('click', () => this.openWindow())
     this.notification.show()
+  }
+}
+
+/** Windows only names the folder for videos while it is there, so not without its drive. */
+function findVideosFolder(): string {
+  try {
+    return app.getPath('videos')
+  } catch (error) {
+    log("Windows doesn't say where videos go.", error)
+    return join(homedir(), 'Videos')
   }
 }

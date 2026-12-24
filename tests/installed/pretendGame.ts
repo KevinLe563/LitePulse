@@ -10,8 +10,9 @@ import { type MatchRow, makeMatch } from '../support/ffmpeg.ts'
  * program, which shows a drawn match of VALORANT on the whole screen.
  */
 export class PretendGame {
+  /** The video that it shows. */
+  readonly match: string
   private readonly program: string
-  private readonly match: string
   private player: ChildProcess | undefined
 
   static async create(

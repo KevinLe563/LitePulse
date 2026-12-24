@@ -1,3 +1,4 @@
+import { release } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, nativeTheme, type Point, screen, shell } from 'electron'
 import type { Game } from '../shared/games.ts'
@@ -56,6 +57,8 @@ export function openMicrophoneWindow(): BrowserWindow {
 
 const OVERLAY_SIZE = { width: 380, height: 68 }
 const OVERLAY_MARGIN = 24
+/** The first version of Windows that can leave a window out of a video, and not only black it out. */
+const WINDOWS_10_2004 = 19_041
 
 /**
  * Tells the player that a game is being recorded, on the screen that starts at the given
@@ -82,6 +85,8 @@ export function openOverlay(origin: Point, { name, overlayCorner }: Game, hotkey
     title: 'LitePulse overlay',
     webPreferences: { backgroundThrottling: false },
   })
+  // Otherwise, it would also be in recordings of the whole screen.
+  window.setContentProtection(Number(release().split('.')[2]) >= WINDOWS_10_2004)
   window.setAlwaysOnTop(true, 'screen-saver')
   window.once('ready-to-show', () => window.showInactive())
   // A game that is starting can put itself on top of everything more than once.

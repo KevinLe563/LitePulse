@@ -37,15 +37,26 @@ async function takePicture(name: string): Promise<void> {
   await app.ffmpeg.run([...screen, join(results, `${name}.png`)])
 }
 
-/** How many rows about the player there are in the kill feed at some point of a recording. */
-async function countRows(file: string, time: number): Promise<number> {
-  const picture = join(app.folder, 'feed.rgb')
-  const [width, height] = [960, 360]
+/** Part of the picture at some point of a video, in another size. */
+async function readPicture(file: string, time: number, crop: string, size: string) {
+  const picture = join(app.folder, 'picture.rgb')
   // A recording only has a picture where something has changed.
-  const filters = `fps=20,crop=iw/2:ih/3:iw/2:ih*0.055,scale=${width}:${height},format=rgb24`
+  const filters = `fps=20,crop=${crop},scale=${size}:flags=area,format=rgb24`
   const output = ['-ss', `${time}`, '-frames:v', '1', '-f', 'rawvideo', '-y', picture]
   await app.ffmpeg.run(['-i', file, '-an', '-vf', filters, ...output])
-  return findOwnRows({ width, height, data: await readFile(picture) }).length
+  return readFile(picture)
+}
+
+/** How many rows about the player there are in the kill feed at some point of a recording. */
+async function countRows(file: string, time: number): Promise<number> {
+  const [width, height] = [960, 360]
+  const data = await readPicture(file, time, 'iw/2:ih/3:iw/2:ih*0.055', `${width}:${height}`)
+  return findOwnRows({ width, height, data }).length
+}
+
+/** The average color at the place of the overlay, five seconds after the start of a video. */
+async function colorUnderOverlay(file: string): Promise<number[]> {
+  return [...(await readPicture(file, 5, 'iw*0.12:ih*0.06:iw*0.865:ih*0.918', '1:1'))]
 }
 
 it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
@@ -69,7 +80,6 @@ it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     game.open()
     const overlay = await app.waitForOverlay()
     await overlay.getByText('Recording VALORANT').waitFor()
-    await takePicture('overlay')
     // The computers of GitHub have no sound card.
     if (process.env.CI) await recorder.getByText("Can't record computer audio").waitFor()
 
@@ -87,6 +97,11 @@ it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
       // On a slow computer, the pretend game itself stands still at times.
       expect(await countRows(file, time + 0.1)).toBe((await countRows(file, time - 0.5)) + 1)
     }
+    // Nothing of the overlay is in the recording, even if that has the whole screen.
+    const [recorded, played] = await Promise.all([file, game.match].map(colorUnderOverlay))
+    console.log(`Under the overlay: ${recorded}, in the game: ${played}`)
+    for (const [i, value] of recorded.entries())
+      expect(Math.abs(value - played[i])).toBeLessThan(20)
     const { duration, width, height } = await app.ffmpeg.probe(file)
     expect([width, height]).toEqual([(maxHeight * 16) / 9, maxHeight])
     expect(duration).toBeCloseTo(recording.duration, 1)

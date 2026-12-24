@@ -1,5 +1,5 @@
 /**
- * Finds the player's own rows in VALORANT's kill feed.
+ * Finds the rows of VALORANT's kill feed, and what the player did in them.
  *
  * A feed row is a bar about 34 px tall (at 1080p): killer on the left, victim on
  * the right, split by an arrow. Teal marks the player's team and red the enemy.
@@ -15,14 +15,21 @@
 
 import type { RgbImage } from '../detector.ts'
 
-export interface OwnRow {
-  kind: 'kill' | 'death' | 'assist'
+export interface Row {
   /** Top edge of the row. */
   y: number
-  /** Outer edge of the player's yellow frame or badge. */
-  x: number
   /** Where the killer's half meets the victim's half. */
   arrow: number
+  /** Whether the player's team got the kill. */
+  isByTeam: boolean
+  /** What the player did, if this is a row of theirs. */
+  own?: OwnPart
+}
+
+export interface OwnPart {
+  kind: 'kill' | 'death' | 'assist'
+  /** Outer edge of the player's yellow frame or badge. */
+  x: number
   headshot: boolean
 }
 
@@ -42,33 +49,46 @@ const YELLOW = 1
 const VIVID_YELLOW = 2
 const TEAL = 4
 const RED = 8
+/** Names, icons, and what other things write or draw on top of a row. */
+const WHITE = 16
 
-export function findOwnRows(image: RgbImage): OwnRow[] {
+/** Finds the rows, from the top to the bottom. */
+export function findRows(image: RgbImage): Row[] {
   const pixels = classify(image)
-  const rows: OwnRow[] = []
+  const rows: Row[] = []
 
   for (const { leftIsTeal, x, y } of findArrows(pixels)) {
     const band = measureRow(pixels, x, y, leftIsTeal)
-    if (!band || rows.some((row) => Math.abs(row.y - band.top) < ROW_HEIGHT / 2)) continue
+    if (!band) continue
+    const known = rows.findIndex((row) => Math.abs(row.y - band.top) < ROW_HEIGHT / 2)
+    if (rows[known]?.own) continue
     const arrow = measureArrow(pixels, band, x, leftIsTeal)
-
-    const headshot = hasHeadshotIcon(image, band, arrow)
-    if (!leftIsTeal) {
-      const x = findFrame(pixels, band, arrow + MIN_REACH, arrow + VICTIM_REACH, 'right')
-      if (x !== undefined) rows.push({ kind: 'death', y: band.top, x, arrow, headshot })
-      continue
-    }
-    const from = arrow - KILLER_REACH
-    const to = arrow - MIN_REACH
-    const frame = findFrame(pixels, band, from, to, 'left')
-    if (frame !== undefined) {
-      rows.push({ kind: 'kill', y: band.top, x: frame, arrow, headshot })
-      continue
-    }
-    const badge = findAssistBadge(pixels, band, from, to)
-    if (badge !== undefined) rows.push({ kind: 'assist', y: band.top, x: badge, arrow, headshot })
+    const part = findOwnPart(pixels, band, arrow, leftIsTeal)
+    const own = part && { ...part, headshot: hasHeadshotIcon(image, band, arrow) }
+    const row = { y: band.top, arrow, isByTeam: leftIsTeal, own }
+    if (known < 0) rows.push(row)
+    // Something in a portrait can look like an arrow too.
+    else if (own) rows[known] = row
   }
   return rows.sort((a, b) => a.y - b.y)
+}
+
+function findOwnPart(
+  pixels: Pixels,
+  band: Band,
+  arrow: number,
+  isByTeam: boolean,
+): Pick<OwnPart, 'kind' | 'x'> | undefined {
+  if (!isByTeam) {
+    const x = findFrame(pixels, band, arrow + MIN_REACH, arrow + VICTIM_REACH, 'right')
+    return x === undefined ? undefined : { kind: 'death', x }
+  }
+  const from = arrow - KILLER_REACH
+  const to = arrow - MIN_REACH
+  const frame = findFrame(pixels, band, from, to, 'left')
+  if (frame !== undefined) return { kind: 'kill', x: frame }
+  const badge = findAssistBadge(pixels, band, from, to)
+  return badge === undefined ? undefined : { kind: 'assist', x: badge }
 }
 
 /** The image reduced to the few colours the feed uses. */
@@ -96,6 +116,8 @@ function classify({ width, height, data }: RgbImage): Pixels {
       flags[i] = TEAL
     } else if (r >= 148 && r - g >= 72 && r - b >= 66 && Math.abs(g - b) <= 72) {
       flags[i] = RED
+    } else if (r >= 130 && g >= 130 && b >= 130) {
+      flags[i] = WHITE
     }
   }
   return { width, height, flags }
@@ -119,7 +141,10 @@ interface Arrow {
   score: number
 }
 
-/** Finds every place where a teal block and a red block meet, a row's height tall. */
+/**
+ * Finds every place where a teal block and a red block meet, a row's height tall. White parts
+ * don't count, because VALORANT can show graphs with the player's statistics on top of the feed.
+ */
 function findArrows(pixels: Pixels): Arrow[] {
   const { width, height } = pixels
   const sums = sumTable(pixels)
@@ -136,12 +161,16 @@ function findArrows(pixels: Pixels): Arrow[] {
       const right = x + gap
       const before = blockSum(sums, width, left, y, blockWidth, blockHeight)
       const most = Math.max(before.teal, before.red)
-      if (most < 0.6 * area) continue
+      if (most < 0.3 * area) continue
 
       const leftIsTeal = before.teal >= before.red
       const after = blockSum(sums, width, right, y, blockWidth, blockHeight)
       const other = leftIsTeal ? after.red : after.teal
-      if (other < 0.6 * area) continue
+      if (other < 0.3 * area) continue
+      const isSolid = (count: number, x: number) =>
+        count >= 0.6 * area ||
+        count >= 0.8 * (area - countWhite(pixels, x, y, blockWidth, blockHeight))
+      if (!isSolid(most, left) || !isSolid(other, right)) continue
       found.push({ x, y, leftIsTeal, score: most + other })
     }
   }
@@ -162,25 +191,38 @@ function measureRow(
 ): Band | undefined {
   const before = leftIsTeal ? TEAL : RED
   const after = leftIsTeal ? RED : TEAL
-  const isRowLine = (line: number) => {
-    if (line < 0 || line >= pixels.height) return false
+  /** Of 16 pixels on a line, how many have the colours that a row has on either side. */
+  const count = (line: number, left: number, right: number, step = 1) => {
+    if (line < 0 || line >= pixels.height) return 0
     let hits = 0
-    for (let dx = 0; dx < 8; dx++) {
-      if (has(pixels, arrow - 1 - dx, line, before)) hits++
-      if (has(pixels, arrow + 14 + dx, line, after)) hits++
+    for (let dx = 0; dx < 8 * step; dx += step) {
+      if (has(pixels, arrow - 1 - dx, line, left)) hits++
+      if (has(pixels, arrow + 14 + dx, line, right)) hits++
     }
-    return hits >= 9
+    return hits
   }
-  // Thin overlay lines can cross a row, but the gap to the next row is five lines.
-  const nextRowLine = (line: number, step: number) =>
-    [1, 2, 3, 4].map((n) => line + n * step).find(isRowLine)
+  /** Whether there is text on a line, or it is the blurred edge of a row in front of something bright. */
+  const isHalfWhite = (line: number) => {
+    const hits = count(line, before, after, 3)
+    return hits >= 4 && hits + count(line, WHITE, WHITE, 3) >= 14
+  }
+  const findEdge = (step: 1 | -1) => {
+    let edge = y + 12
+    // Thin lines can cross a row, but the gap to the next row is five lines.
+    let missing = 0
+    for (let line = edge + step; missing < 4; line += step) {
+      if (count(line, before, after) >= 9) {
+        edge = line
+        missing = 0
+      } else {
+        missing = isHalfWhite(line) ? Math.max(missing, 1) : missing + 1
+      }
+    }
+    return edge
+  }
 
-  let top = y + 12
-  let bottom = y + 12
-  for (let line = nextRowLine(top, -1); line !== undefined; line = nextRowLine(top, -1)) top = line
-  for (let line = nextRowLine(bottom, 1); line !== undefined; line = nextRowLine(bottom, 1)) {
-    bottom = line
-  }
+  const top = findEdge(-1)
+  const bottom = findEdge(1)
   const height = bottom - top + 1
   return height >= MIN_ROW_HEIGHT && height <= MAX_ROW_HEIGHT ? { top, bottom } : undefined
 }
@@ -189,7 +231,9 @@ function measureRow(
 function measureArrow(pixels: Pixels, band: Band, x: number, leftIsTeal: boolean): number {
   const after = leftIsTeal ? RED : TEAL
   for (let column = x - 12; column <= x + 24; column++) {
-    if (columnShare(pixels, column, band.top, band.bottom, after) >= 0.5) return column
+    const white = columnShare(pixels, column, band.top, band.bottom, WHITE)
+    const share = columnShare(pixels, column, band.top, band.bottom, after)
+    if (share >= 0.25 && share >= 0.5 * (1 - white)) return column
   }
   return x
 }
@@ -348,6 +392,14 @@ function similarity({ width, height, data }: RgbImage, icon: Icon, x: number, y:
   const count = strokes.length
   const spread = (squares - sum ** 2 / count) * (strokeCount - strokeCount ** 2 / count)
   return spread > 0 ? (onStrokes - (sum * strokeCount) / count) / Math.sqrt(spread) : 0
+}
+
+function countWhite({ width, flags }: Pixels, x: number, y: number, w: number, h: number): number {
+  let count = 0
+  for (let row = y; row < y + h; row++) {
+    for (let i = row * width + x; i < row * width + x + w; i++) if (flags[i] === WHITE) count++
+  }
+  return count
 }
 
 const has = ({ width, flags }: Pixels, x: number, y: number, flag: number) =>

@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { findOwnRows } from '../src/main/games/valorant/killFeed.ts'
+import { findRows } from '../src/main/games/valorant/killFeed.ts'
 import { drawFeed, type FeedRow, type FeedScene } from './support/feed.ts'
 
 const KILL: FeedRow = { killer: 'me', victim: 'enemy' }
 const DEATH: FeedRow = { killer: 'enemy', victim: 'me' }
 const ASSIST: FeedRow = { killer: 'teammate', victim: 'enemy', assistedByMe: true }
 
-const kindsIn = (scene: FeedScene) => findOwnRows(drawFeed(scene)).map((row) => row.kind)
+/** What the player did in the rows of a feed. */
+const ownIn = (scene: FeedScene) => findRows(drawFeed(scene)).flatMap(({ own }) => own ?? [])
+const kindsIn = (scene: FeedScene) => ownIn(scene).map((own) => own.kind)
 
-describe('findOwnRows', () => {
+describe('findRows', () => {
   it("finds the player's kills, deaths and assists", () => {
     expect(kindsIn({ rows: [KILL, DEATH, ASSIST] })).toEqual(['kill', 'death', 'assist'])
   })
 
-  it("leaves out other players' rows", () => {
+  it("tells other players' rows from the player's", () => {
     const rows: FeedRow[] = [
       { killer: 'teammate', victim: 'enemy' },
       { killer: 'enemy', victim: 'teammate', headshot: true },
@@ -22,11 +24,15 @@ describe('findOwnRows', () => {
     ]
     expect(kindsIn({ rows })).toEqual([])
     expect(kindsIn({ rows: [...rows, KILL] })).toEqual(['kill'])
+    // They still take up a place in the feed.
+    const found = findRows(drawFeed({ rows: [...rows, KILL] }))
+    expect(found.map((row) => row.y)).toEqual([37, 76, 154])
+    expect(found.map((row) => row.isByTeam)).toEqual([true, false, true])
   })
 
   it.each([1, 4 / 3])('tells headshots from other kills, with a stretch of %f', (stretch) => {
-    const rows = findOwnRows(drawFeed({ rows: [{ ...KILL, headshot: true }, KILL], stretch }))
-    expect(rows.map((row) => row.headshot)).toEqual([true, false])
+    const kills = ownIn({ rows: [{ ...KILL, headshot: true }, KILL], stretch })
+    expect(kills.map((kill) => kill.headshot)).toEqual([true, false])
   })
 
   it('finds a kill when hair covers the yellow behind the portrait', () => {
@@ -67,6 +73,21 @@ describe('findOwnRows', () => {
   it('works on a stretched 4:3 resolution', () => {
     const rows = [KILL, DEATH, ASSIST]
     expect(kindsIn({ rows, stretch: 4 / 3 })).toEqual(['kill', 'death', 'assist'])
+  })
+
+  it.each([28, 60, 90, 130])('finds a row under graphs, with a name of %i pixels', (name) => {
+    const fourth = (row: FeedRow): FeedScene => {
+      return { rows: [KILL, DEATH, KILL, { ...row, names: [110, name] }], hasGraphs: true }
+    }
+    expect(kindsIn(fourth(KILL))).toEqual(['kill', 'death', 'kill', 'kill'])
+    expect(findRows(drawFeed(fourth(DEATH)))).toHaveLength(4)
+  })
+
+  it('finds the row of a death while the edge of the screen is red', () => {
+    const scene: FeedScene = { rows: [KILL, DEATH], isEdgeRed: true }
+    // The frame looks orange then.
+    expect(kindsIn(scene)).toEqual(['kill'])
+    expect(findRows(drawFeed(scene))).toHaveLength(2)
   })
 
   it('finds nothing without a feed', () => {

@@ -3,7 +3,7 @@ import { cp, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { afterEach, expect, it } from 'vitest'
-import { findOwnRows } from '../../src/main/games/valorant/killFeed.ts'
+import { findRows } from '../../src/main/games/valorant/killFeed.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { TestApp } from '../e2e/testApp.ts'
 import { AimlabsHistory } from '../support/aimlabsHistory.ts'
@@ -51,7 +51,7 @@ async function readPicture(file: string, time: number, crop: string, size: strin
 async function countRows(file: string, time: number): Promise<number> {
   const [width, height] = [960, 360]
   const data = await readPicture(file, time, 'iw/2:ih/3:iw/2:ih*0.055', `${width}:${height}`)
-  return findOwnRows({ width, height, data }).length
+  return findRows({ width, height, data }).filter((row) => row.own).length
 }
 
 /** The average color at the place of the overlay, five seconds after the start of a video. */

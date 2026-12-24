@@ -14,12 +14,15 @@ export interface FeedRow {
 }
 
 export interface FeedScene {
-  rows: FeedRow[]
+  /** A row that has left keeps its place for a moment, which is empty then. */
+  rows: Array<FeedRow | undefined>
   background?: Rgb
-  /** How far the rows have slid up towards the place of the row before them. */
-  slide?: number
   /** Width compared to normal, such as 4 / 3 for a stretched resolution. */
   stretch?: number
+  /** Graphs with the player's statistics. VALORANT can show them on top of the fourth row. */
+  hasGraphs?: boolean
+  /** The edge of the screen turns red for a moment when the player dies. */
+  isEdgeRed?: boolean
 }
 
 export const FEED_WIDTH = 960
@@ -33,6 +36,7 @@ const RIGHT_EDGE = 930
 
 const TEAL: Rgb = [104, 193, 170]
 const RED: Rgb = [240, 90, 86]
+const DARK_RED: Rgb = [196, 30, 30]
 const YELLOW: Rgb = [232, 238, 118]
 const WHITE: Rgb = [250, 252, 250]
 const SKIN: Rgb = [166, 116, 92]
@@ -47,8 +51,14 @@ export function drawFeed(scene: FeedScene): RgbImage {
   const { rows, background = CONCRETE, stretch } = scene
   const canvas = new Canvas(FEED_WIDTH, FEED_HEIGHT, background, stretch, RIGHT_EDGE)
   rows.forEach((row, index) => {
-    drawRow(canvas, row, Math.round(FIRST_ROW + index * ROW_PITCH - (scene.slide ?? 0)))
+    if (row) drawRow(canvas, row, FIRST_ROW + index * ROW_PITCH)
   })
+  if (scene.hasGraphs) for (const x of [645, 803]) drawGraph(canvas, x, 161)
+  if (scene.isEdgeRed) {
+    for (let x = 800; x < FEED_WIDTH; x++) {
+      canvas.fill(x, 0, 1, FEED_HEIGHT, DARK_RED, (0.4 * (x - 800)) / 130)
+    }
+  }
   return canvas
 }
 
@@ -126,6 +136,20 @@ function drawBadge(canvas: Canvas, x: number, top: number): void {
   canvas.fill(x + 6, top + 2, 20, 14, HAIR)
   canvas.fill(x, top, 4, 18, YELLOW)
   drawPointer(canvas, x, 1, top + 8.5, 6)
+}
+
+/** A title, and below it a box with two numbers and a line. */
+function drawGraph(canvas: Canvas, x: number, y: number): void {
+  const [width, height] = [118, 42]
+  drawSmallText(canvas, x, y, 85)
+  for (const dy of [14, 12 + height]) canvas.fill(x, y + dy, width, 2, WHITE)
+  for (const dx of [0, width - 2]) canvas.fill(x + dx, y + 14, 2, height, WHITE)
+  for (const dy of [17, 38]) drawSmallText(canvas, x + 4, y + dy, 27)
+  canvas.fill(x + width - 9, y + 16, 2, height - 4, [110, 220, 240])
+}
+
+function drawSmallText(canvas: Canvas, x: number, y: number, width: number): void {
+  for (let i = 0; i + 4 <= width; i += 7) canvas.fill(x + i, y, 4, 11, WHITE)
 }
 
 /** White strokes that stand in for letters. */

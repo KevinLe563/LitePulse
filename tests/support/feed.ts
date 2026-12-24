@@ -1,6 +1,5 @@
 import type { RgbImage } from '../../src/main/games/detector.ts'
-
-type Rgb = [red: number, green: number, blue: number]
+import { Canvas, type Rgb } from './canvas.ts'
 
 /** One row of a drawn kill feed. */
 export interface FeedRow {
@@ -45,8 +44,9 @@ const CONCRETE: Rgb = [92, 96, 104]
  * hands it to the detector. Drawn from scratch, so the tests need no game footage.
  */
 export function drawFeed(scene: FeedScene): RgbImage {
-  const canvas = new Canvas(FEED_WIDTH, FEED_HEIGHT, scene.background ?? CONCRETE, scene.stretch)
-  scene.rows.forEach((row, index) => {
+  const { rows, background = CONCRETE, stretch } = scene
+  const canvas = new Canvas(FEED_WIDTH, FEED_HEIGHT, background, stretch, RIGHT_EDGE)
+  rows.forEach((row, index) => {
     drawRow(canvas, row, Math.round(FIRST_ROW + index * ROW_PITCH - (scene.slide ?? 0)))
   })
   return canvas
@@ -144,40 +144,6 @@ function drawCrosshair(canvas: Canvas, centreX: number, centreY: number): void {
       const isLine = near <= 1 && far >= 4
       const isTriangle = near >= 5 && near + far <= 13
       if (isLine || isTriangle) canvas.blend(centreX + dx, centreY + dy, WHITE, 1)
-    }
-  }
-}
-
-class Canvas implements RgbImage {
-  readonly data: Uint8Array
-  readonly width: number
-  readonly height: number
-  private readonly stretch: number
-
-  constructor(width: number, height: number, background: Rgb, stretch = 1) {
-    this.width = width
-    this.height = height
-    this.stretch = stretch
-    this.data = new Uint8Array(width * height * 3)
-    for (let i = 0; i < this.data.length; i++) this.data[i] = background[i % 3]
-  }
-
-  /** Mixes a colour into one pixel. A stretched image widens it, keeping the right edge in place. */
-  blend(x: number, y: number, colour: Rgb, strength: number): void {
-    const from = Math.round(RIGHT_EDGE - (RIGHT_EDGE - x) * this.stretch)
-    const to = Math.round(RIGHT_EDGE - (RIGHT_EDGE - x - 1) * this.stretch)
-    if (y < 0 || y >= this.height) return
-    for (let column = Math.max(0, from); column < Math.min(this.width, to); column++) {
-      const at = (y * this.width + column) * 3
-      for (let i = 0; i < 3; i++) {
-        this.data[at + i] += Math.round((colour[i] - this.data[at + i]) * strength)
-      }
-    }
-  }
-
-  fill(x: number, y: number, width: number, height: number, colour: Rgb): void {
-    for (let dy = 0; dy < height; dy++) {
-      for (let dx = 0; dx < width; dx++) this.blend(x + dx, y + dy, colour, 1)
     }
   }
 }

@@ -1,7 +1,7 @@
 import type { GameEventKind } from './events.ts'
 
 /** The games that LitePulse supports. The player downloads what is needed for each of them. */
-export const GAME_IDS = ['valorant', 'league'] as const
+export const GAME_IDS = ['valorant', 'league', 'tft'] as const
 
 export type GameId = (typeof GAME_IDS)[number]
 
@@ -15,6 +15,10 @@ export interface Game {
   starter: string
   /** What LitePulse can find in this game. */
   detects: GameEventKind[]
+  /** The same in words. */
+  finds: string
+  /** What it counts while recording, by the name of the number. */
+  counts: Record<string, GameEventKind[]>
   hasHeadshots: boolean
   /** What one kill, two kills and so on are called, if the game has its own names for that. */
   streaks?: string[]
@@ -33,6 +37,8 @@ export const GAMES: Record<GameId, Game> = {
     process: 'VALORANT-Win64-Shipping.exe',
     starter: 'VALORANT.exe',
     detects: ['kill', 'death', 'assist'],
+    finds: 'kills, deaths and assists',
+    counts: { Kills: ['kill'], Deaths: ['death'] },
     hasHeadshots: true,
     overlayCorner: 'bottom right',
     notice: RIOT_NOTICE,
@@ -43,8 +49,22 @@ export const GAMES: Record<GameId, Game> = {
     process: 'League of Legends.exe',
     starter: 'LeagueClient.exe',
     detects: ['kill', 'death', 'assist'],
+    finds: 'kills, deaths and assists',
+    counts: { Kills: ['kill'], Deaths: ['death'] },
     hasHeadshots: false,
     streaks: ['Kill', 'Double kill', 'Triple kill', 'Quadra kill', 'Pentakill'],
+    overlayCorner: 'top left',
+    notice: RIOT_NOTICE,
+  },
+  tft: {
+    name: 'Teamfight Tactics',
+    nickname: 'TFT',
+    process: 'TFTClient-Win64-Shipping.exe',
+    starter: 'TFTClient.exe',
+    detects: ['victory', 'knockout', 'win', 'loss'],
+    finds: 'won and lost rounds, and the end of the match',
+    counts: { Won: ['win', 'victory'], Lost: ['loss', 'knockout'] },
+    hasHeadshots: false,
     overlayCorner: 'top left',
     notice: RIOT_NOTICE,
   },

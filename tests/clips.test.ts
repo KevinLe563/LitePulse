@@ -8,6 +8,8 @@ const rules = (changes: Partial<AutoClipRules>): AutoClipRules => ({ ...defaults
 const kill = (time: number, headshot = false): GameEvent => ({ kind: 'kill', time, headshot })
 const death = (time: number): GameEvent => ({ kind: 'death', time })
 const assist = (time: number): GameEvent => ({ kind: 'assist', time })
+const win = (start: number, time: number): GameEvent => ({ kind: 'win', start, time })
+const victory = (start: number, time: number): GameEvent => ({ kind: 'victory', start, time })
 const spans = (events: GameEvent[], changes: Partial<AutoClipRules>) =>
   planClips(events, rules(changes)).map(({ start, end }) => [start, end])
 
@@ -40,6 +42,17 @@ describe('planClips', () => {
     expect(spans(events, { deaths: true, assists: true })).toEqual([
       [22, 35],
       [92, 105],
+    ])
+  })
+
+  it('clips the end of a match from the start of its last fight, and rounds when asked to', () => {
+    const events = [win(100, 125), victory(180, 210)]
+    const changes = { secondsBefore: 8, secondsAfter: 5 }
+    expect(spans(events, changes)).toEqual([[172, 215]])
+    expect(spans(events, { ...changes, matchEnds: false })).toEqual([])
+    expect(spans(events, { ...changes, roundsWon: true })).toEqual([
+      [92, 130],
+      [172, 215],
     ])
   })
 
@@ -102,6 +115,7 @@ describe('events', () => {
     expect(describeEvents([kill(1), death(2), kill(3)])).toBe('Double kill')
     expect(describeEvents(Array.from({ length: 6 }, (_, i) => kill(i)))).toBe('6 kills')
     expect(describeEvents([assist(1), death(2)])).toBe('Death')
+    expect(describeEvents([win(1, 9), victory(20, 30)])).toBe('Victory')
     expect(describeEvents([])).toBe('Clip')
     // Every game has its own words for this.
     const five = Array.from({ length: 5 }, (_, i) => kill(i))
@@ -111,5 +125,7 @@ describe('events', () => {
 
   it('counts event times from the start of a clip', () => {
     expect(eventsBetween([kill(5), kill(20), death(31)], 18, 30)).toEqual([kill(2)])
+    // A clip may begin in the middle of a fight.
+    expect(eventsBetween([win(10, 40), win(60, 80)], 20, 90)).toEqual([win(0, 20), win(40, 60)])
   })
 })

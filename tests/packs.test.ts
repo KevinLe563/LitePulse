@@ -31,7 +31,7 @@ describe('GamePacks', () => {
   function open(files = [describeFile('valorant-1.mjs', code(1)), LEAGUE]) {
     const packs: GamePacks = new GamePacks({
       folder: join(folder, 'games'),
-      files: { valorant: files[0], league: files[1] },
+      files: { valorant: files[0], league: files[1], tft: files[1] },
       source: () => 'https://example.com/v1',
       fetch: async (address) => {
         requests.push(address)

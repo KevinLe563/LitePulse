@@ -8,12 +8,13 @@ import type { CaptureSource } from '../src/main/ffmpeg/capture.ts'
 import { copyPart, joinParts } from '../src/main/ffmpeg/edit.ts'
 import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
+import tft from '../src/main/games/tft/index.ts'
 import valorant from '../src/main/games/valorant/index.ts'
 import { Library } from '../src/main/library/library.ts'
 import { LiveRecording, type RecordingTools } from '../src/main/recording/liveRecording.ts'
 import type { SoundSource } from '../src/main/recording/recorder.ts'
 import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../src/shared/settings.ts'
-import { FFMPEG, hasFfmpeg, makeMatch } from './support/ffmpeg.ts'
+import { FFMPEG, hasFfmpeg, makeMatch, makeRounds } from './support/ffmpeg.ts'
 
 /** A quiet hum, delivered the way the sound capture does it. */
 const hum: SoundSource = (onSound) => {
@@ -26,18 +27,32 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
   const ffmpeg = new Ffmpeg(FFMPEG)
   let folder: string
   let match: CaptureSource & { method: 'input' }
+  /** A match of Teamfight Tactics. */
+  let rounds: CaptureSource
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'litepulse-'))
-    const file = join(folder, 'match.mp4')
-    await makeMatch(file, 24, [
-      { at: 2, killer: 'me', victim: 'enemy' },
-      { at: 4, killer: 'me', victim: 'enemy', headshot: true, names: [90, 130] },
-      { at: 6, killer: 'teammate', victim: 'enemy' },
-      { at: 12, killer: 'enemy', victim: 'me' },
+    const files = [join(folder, 'match.mp4'), join(folder, 'rounds.mp4')]
+    await Promise.all([
+      makeMatch(files[0], 24, [
+        { at: 2, killer: 'me', victim: 'enemy' },
+        { at: 4, killer: 'me', victim: 'enemy', headshot: true, names: [90, 130] },
+        { at: 6, killer: 'teammate', victim: 'enemy' },
+        { at: 12, killer: 'enemy', victim: 'me' },
+      ]),
+      makeRounds(files[1], 24, [
+        { from: 0, place: 2, health: 100 },
+        { from: 2, place: 2, health: 100, sign: 'dots' },
+        { from: 6, place: 2, health: 100, sign: 'tick' },
+        { from: 8, place: 1, health: 12 },
+        { from: 10, place: 1, health: 12, sign: 'dots' },
+        { from: 13, place: 1, health: 0, sign: 'cross' },
+        { from: 15 },
+      ]),
     ])
     const capture = { width: 1280, height: 720 }
-    match = { method: 'input', args: ['-re', '-i', file], capture }
+    match = { method: 'input', args: ['-re', '-i', files[0]], capture }
+    rounds = { method: 'input', args: ['-re', '-i', files[1]], capture }
   }, 60_000)
   afterAll(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }))
 
@@ -113,6 +128,28 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     await recording.finish()
     expect(all.problems).toEqual([])
     expect(all.library.list().map((v) => v.title)).toEqual(['Double kill'])
+  })
+
+  it.concurrent('follows a match of Teamfight Tactics', async () => {
+    const all = await tools('rounds', ({ autoClip }) => {
+      Object.assign(autoClip, { roundsWon: true, secondsBefore: 1, secondsAfter: 1 })
+    })
+    const recording = await LiveRecording.start('tft', rounds, { ...all, pack: tft })
+    await sleep(20_500)
+    await recording.finish()
+
+    expect(all.problems).toEqual([])
+    const videos = all.library.list()
+    const [full] = videos.filter((video) => video.kind === 'recording')
+    expect(full.events.map((event) => event.kind)).toEqual(['win', 'knockout'])
+    const times = full.events.flatMap(({ start = 0, time }) => [start, time])
+    for (const [i, time] of [2, 6, 10, 14.5].entries()) {
+      expect(Math.abs(times[i] - time)).toBeLessThan(1)
+    }
+    const clips = videos.filter((video) => video.kind === 'clip').reverse()
+    expect(clips.map((clip) => clip.title)).toEqual(['Round won', 'Knocked out'])
+    // From the start of the fight.
+    expect(clips[0].duration).toBeGreaterThan(5)
   })
 
   it.concurrent('saves the recording when FFmpeg is killed', async () => {

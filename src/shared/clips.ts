@@ -1,4 +1,4 @@
-import type { GameEvent } from './events.ts'
+import type { GameEvent, GameEventKind } from './events.ts'
 import type { AutoClipRules } from './settings.ts'
 
 /** Part of a recording that is worth a clip. */
@@ -8,22 +8,37 @@ export interface ClipPlan {
   events: GameEvent[]
 }
 
+type Switch = 'kills' | 'deaths' | 'assists' | 'matchEnds' | 'roundsWon' | 'roundsLost'
+
+/** What the switches in the settings stand for. */
+export const SWITCHES: Record<Switch, GameEventKind[]> = {
+  kills: ['kill'],
+  deaths: ['death'],
+  assists: ['assist'],
+  matchEnds: ['victory', 'knockout'],
+  roundsWon: ['win'],
+  roundsLost: ['loss'],
+}
+
 /** Decides which parts of a recording become clips. */
 export function planClips(events: GameEvent[], rules: AutoClipRules): ClipPlan[] {
   if (!rules.enabled) return []
 
-  const moments: GameEvent[][] = []
-  if (rules.kills) {
-    const kills = events.filter((e) => e.kind === 'kill' && (e.headshot || !rules.headshotsOnly))
-    moments.push(...streaksOf(kills, rules.streakGap).filter((s) => s.length >= rules.minKills))
-  }
-  if (rules.deaths) moments.push(...events.filter((e) => e.kind === 'death').map((e) => [e]))
-  if (rules.assists) moments.push(...events.filter((e) => e.kind === 'assist').map((e) => [e]))
+  const wanted = Object.entries(SWITCHES)
+    .filter(([name]) => rules[name as Switch])
+    .flatMap(([, kinds]) => kinds)
+  const found = events.filter(({ kind }) => wanted.includes(kind))
+  const kills = found.filter((e) => e.kind === 'kill' && (e.headshot || !rules.headshotsOnly))
+  const moments = [
+    ...streaksOf(kills, rules.streakGap).filter((streak) => streak.length >= rules.minKills),
+    ...found.filter(({ kind }) => kind !== 'kill').map((event) => [event]),
+  ]
 
   const plans: ClipPlan[] = []
   for (const moment of moments.sort((a, b) => a[0].time - b[0].time)) {
+    const [{ time, start = time }] = moment
     const plan = {
-      start: Math.max(0, moment[0].time - rules.secondsBefore),
+      start: Math.max(0, start - rules.secondsBefore),
       end: moment[moment.length - 1].time + rules.secondsAfter,
       events: moment,
     }

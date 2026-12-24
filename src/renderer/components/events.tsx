@@ -1,4 +1,12 @@
-import { Bookmark, createLucideIcon, Handshake, type LucideIcon } from 'lucide-react'
+import {
+  Bookmark,
+  CircleCheck,
+  CircleX,
+  createLucideIcon,
+  Handshake,
+  type LucideIcon,
+  Trophy,
+} from 'lucide-react'
 import { countEvents, type GameEvent, type GameEventKind } from '../../shared/events.ts'
 import { summarize } from '../format.ts'
 import styles from './events.module.css'
@@ -25,6 +33,10 @@ const ICONS: Record<GameEventKind, LucideIcon> = {
   kill: Crosshair,
   death: Skull,
   assist: Handshake,
+  victory: Trophy,
+  knockout: Skull,
+  win: CircleCheck,
+  loss: CircleX,
   bookmark: Bookmark,
 }
 
@@ -33,7 +45,7 @@ export function EventIcon({ kind, size = 15 }: { kind: GameEventKind; size?: num
   return <Icon size={size} />
 }
 
-/** Kills, deaths and assists as icons with numbers. */
+/** What has happened, as icons with numbers. */
 export function EventCounts({ events }: { events: GameEvent[] }) {
   const text = summarize(events)
   if (!text) return null

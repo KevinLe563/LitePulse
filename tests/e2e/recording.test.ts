@@ -2,9 +2,9 @@ import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GameId } from '../../src/shared/games.ts'
+import { GAME_IDS, type GameId } from '../../src/shared/games.ts'
 import { DEFAULT_GAME_SETTINGS } from '../../src/shared/settings.ts'
-import { hasFfmpeg, makeMatch } from '../support/ffmpeg.ts'
+import { hasFfmpeg, makeMatch, makeRounds } from '../support/ffmpeg.ts'
 import { LeagueServer, PLAYER } from '../support/leagueServer.ts'
 import { PATIENCE } from '../support/patience.ts'
 import { TestApp } from './testApp.ts'
@@ -13,7 +13,7 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
   let app: TestApp
   let match: string
   beforeEach(async () => {
-    const games = { valorant: DEFAULT_GAME_SETTINGS, league: DEFAULT_GAME_SETTINGS }
+    const games = Object.fromEntries(GAME_IDS.map((game) => [game, DEFAULT_GAME_SETTINGS]))
     app = await TestApp.create({ games, recordSound: false, quality: 'small' })
     match = join(app.folder, 'match.mp4')
     await makeMatch(match, 40, [
@@ -24,7 +24,8 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
   })
   afterEach(() => app.remove())
 
-  const openGame = (game: GameId = 'valorant') => writeFile(app.gameFile, `${match}\n${game}`)
+  const openGame = (game: GameId = 'valorant', video = match) =>
+    writeFile(app.gameFile, `${video}\n${game}`)
   const closeGame = () => rm(app.gameFile)
   const recorder = () => app.page.getByRole('region', { name: 'Recorder' })
   const kinds = (events: Array<{ kind: string }>) => events.map((event) => event.kind)
@@ -108,6 +109,33 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     expect(first.time).toBeGreaterThan(7)
     expect(first.time).toBeLessThan(11)
     expect(second.time - first.time).toBeCloseTo(3, 0)
+  })
+
+  it('counts rounds in Teamfight Tactics, and clips the end of the match', async () => {
+    const rounds = join(app.folder, 'rounds.mp4')
+    await makeRounds(rounds, 60, [
+      { from: 0, place: 3, health: 100 },
+      { from: 3, place: 3, health: 100, sign: 'dots' },
+      { from: 7, place: 3, health: 100, sign: 'tick' },
+      { from: 9, place: 2, health: 100 },
+      { from: 12, place: 2, health: 100, sign: 'dots' },
+      { from: 16, place: 2, health: 100, sign: 'tick' },
+      // The match is over, and the game goes back to the lobby.
+      { from: 18 },
+    ])
+    await app.open()
+    await openGame('tft', rounds)
+    await recorder()
+      .getByText(/Won\s*1/)
+      .waitFor()
+    await recorder()
+      .getByText(/Won\s*2/)
+      .waitFor({ timeout: 60_000 * PATIENCE })
+    await recorder().getByText('Lost').waitFor()
+    await app.page.getByRole('listitem').getByText('Victory').waitFor()
+    await closeGame()
+    await app.page.getByRole('button', { name: 'Recordings' }).click()
+    await app.page.getByRole('img', { name: '1 victory, 1 round won' }).waitFor()
   })
 
   it('leaves the game alone once the player has stopped the recording', async () => {

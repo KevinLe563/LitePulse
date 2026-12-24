@@ -58,8 +58,13 @@ function Status({ recorder }: { recorder: RecorderStatus }) {
             </button>
           </div>
           <dl className={styles.counts}>
-            <Count name="Kills" value={recorder.kills} />
-            <Count name="Deaths" value={recorder.deaths} />
+            {Object.entries(GAMES[recorder.game].counts).map(([name, kinds]) => (
+              <Count
+                key={name}
+                name={name}
+                value={kinds.reduce((sum, kind) => sum + (recorder.events[kind] ?? 0), 0)}
+              />
+            ))}
             <Count name="Clips" value={recorder.clips} />
           </dl>
           <button type="button" className="button" onClick={() => call('clipNow')}>

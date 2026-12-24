@@ -1,4 +1,4 @@
-import { countEvents, type GameEvent } from '../shared/events.ts'
+import { countEvents, type GameEvent, type GameEventKind } from '../shared/events.ts'
 
 /** "3:07" or "1:03:07", and "3:07.4" when every tenth counts. */
 export function formatTime(seconds: number, withTenths = false): string {
@@ -55,16 +55,23 @@ export function count(amount: number, one: string, many = `${one}s`): string {
   return `${amount} ${amount === 1 ? one : many}`
 }
 
-/** "kills, deaths and assists". */
-export function formatList(names: string[]): string {
-  return new Intl.ListFormat('en-GB').format(names)
+/** What one event is called, and several of them. */
+const EVENT_NAMES: Record<GameEventKind, [one: string, many: string]> = {
+  kill: ['kill', 'kills'],
+  death: ['death', 'deaths'],
+  assist: ['assist', 'assists'],
+  victory: ['victory', 'victories'],
+  knockout: ['knockout', 'knockouts'],
+  win: ['round won', 'rounds won'],
+  loss: ['round lost', 'rounds lost'],
+  bookmark: ['bookmark', 'bookmarks'],
 }
 
 /** "3 kills, 1 death", or an empty text when nothing happened. */
 export function summarize(events: GameEvent[]): string {
   return countEvents(events)
     .filter(([kind]) => kind !== 'bookmark')
-    .map(([kind, amount]) => count(amount, kind))
+    .map(([kind, amount]) => count(amount, ...EVENT_NAMES[kind]))
     .join(', ')
 }
 

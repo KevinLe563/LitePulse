@@ -8,6 +8,10 @@ import { TestApp } from './testApp.ts'
 const DAY = 24 * 60 * 60_000
 const VALORANT_FILE = expect.stringMatching(/^valorant-\w{8}\.mjs$/)
 
+/** What the list says about games that haven't been played yet. */
+const FINDS = 'Finds kills, deaths and assists'
+const TFT = ['Teamfight Tactics', 'Finds won and lost rounds, and the end of the match', 'Download']
+
 describe.skipIf(!hasFfmpeg)('the games', () => {
   let app: TestApp
   afterEach(() => app.remove())
@@ -30,10 +34,10 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     const { page } = app
     await recorder().getByText('No games yet').waitFor()
     await page.getByRole('button', { name: 'Choose games' }).click()
-    const finds = 'Finds kills, deaths and assists'
     expect(await list()).toEqual([
       'Download the games you want LitePulse to record',
-      ...['All games', 'League of Legends', finds, 'Download', 'VALORANT', finds, 'Download'],
+      ...['All games', 'League of Legends', FINDS, 'Download', ...TFT],
+      ...['VALORANT', FINDS, 'Download'],
     ])
     expect(await files()).toEqual([])
     // A game that isn't installed has a drawn icon instead of a broken picture.
@@ -52,8 +56,8 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     await app.close()
     await app.open()
     await openGames()
-    const more = ['More games', 'League of Legends', finds, 'Download']
-    await expect.poll(list).toEqual(['Downloaded', 'VALORANT', finds, ...more])
+    const more = ['More games', 'League of Legends', FINDS, 'Download', ...TFT]
+    await expect.poll(list).toEqual(['Downloaded', 'VALORANT', FINDS, ...more])
   })
 
   it('can be searched, also by the names that players use', async () => {
@@ -65,6 +69,10 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     await expect
       .poll(async () => (await list()).slice(0, 2))
       .toEqual(['More games', 'League of Legends'])
+    await search.fill('tft')
+    await expect
+      .poll(async () => (await list()).slice(0, 2))
+      .toEqual(['More games', 'Teamfight Tactics'])
     await search.fill('valo')
     await expect.poll(async () => (await list()).slice(0, 2)).toEqual(['Downloaded', 'VALORANT'])
     await search.fill('chess')
@@ -80,6 +88,7 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     const league = (day: string) => ['League of Legends', `Last played ${day}`]
     expect((await list()).slice(1)).toEqual([
       ...['Recently played', ...valorant, 'Download', ...league('3 days ago'), 'Download'],
+      ...['More games', ...TFT],
     ])
 
     // It counts as played whether LitePulse records it or not.
@@ -90,7 +99,8 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
       await app.page.getByRole('button', { name: `Download ${name}` }).click()
       await app.page.getByRole('button', { name: `Download ${name}` }).waitFor({ state: 'hidden' })
     }
-    await expect.poll(list).toEqual(['Downloaded', ...league('today'), ...valorant])
+    const downloaded = ['Downloaded', ...league('today'), ...valorant]
+    await expect.poll(list).toEqual([...downloaded, 'More games', ...TFT])
   })
 
   it('can be removed, but their videos stay', async () => {

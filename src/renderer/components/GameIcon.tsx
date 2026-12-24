@@ -1,10 +1,10 @@
-import { Crosshair, type LucideIcon, Swords } from 'lucide-react'
+import { Crosshair, Hexagon, type LucideIcon, Swords } from 'lucide-react'
 import { useState } from 'react'
 import type { GameId } from '../../shared/games.ts'
 import styles from './GameIcon.module.css'
 
 /** Drawn, because the makers of the games don't allow others to use their logos. */
-const DRAWN: Record<GameId, LucideIcon> = { valorant: Crosshair, league: Swords }
+const DRAWN: Record<GameId, LucideIcon> = { valorant: Crosshair, league: Swords, tft: Hexagon }
 
 /** The icon that Windows shows for a game, or a drawn one if the game isn't installed. */
 export function GameIcon({ game }: { game: GameId }) {

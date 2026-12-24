@@ -34,7 +34,7 @@
   stroke-width: 2.4;
 }
 
-.mark > [data-kind="kill"] {
+.mark > :is([data-kind="kill"], [data-kind="victory"], [data-kind="win"]) {
   background: var(--accent);
   color: var(--on-accent);
 }

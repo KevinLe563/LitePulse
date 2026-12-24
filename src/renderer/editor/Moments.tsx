@@ -1,6 +1,6 @@
 import { Check, Plus } from 'lucide-react'
-import { type ClipPlan, planClips } from '../../shared/clips.ts'
-import { describeEvents } from '../../shared/events.ts'
+import { type ClipPlan, planClips, SWITCHES } from '../../shared/clips.ts'
+import { describeEvents, mainKindOf } from '../../shared/events.ts'
 import type { GameId } from '../../shared/games.ts'
 import type { Video } from '../../shared/library.ts'
 import type { AutoClipRules } from '../../shared/settings.ts'
@@ -10,10 +10,12 @@ import styles from './Moments.module.css'
 
 /** Everything that happened in a video, with some room before and after. */
 export function findMoments({ events, duration }: Video, rules: AutoClipRules): ClipPlan[] {
-  const everything = { enabled: true, kills: true, deaths: true, assists: true }
-  return planClips(events, { ...rules, ...everything, minKills: 1, headshotsOnly: false }).map(
-    (moment) => ({ ...moment, end: Math.min(moment.end, duration) }),
-  )
+  const all = Object.fromEntries(Object.keys(SWITCHES).map((rule) => [rule, true]))
+  const everything = { ...rules, ...all, enabled: true, minKills: 1, headshotsOnly: false }
+  return planClips(events, everything).map((moment) => ({
+    ...moment,
+    end: Math.min(moment.end, duration),
+  }))
 }
 
 interface MomentsProps {
@@ -39,7 +41,7 @@ export function Moments({ game, moments, chosen, onPick, onToggle }: MomentsProp
             <li key={moment.start} data-chosen={isChosen}>
               <button type="button" className={styles.pick} onClick={() => onPick(moment)}>
                 <span className="quiet number">{formatTime(moment.events[0].time)}</span>
-                <EventIcon kind={kindOf(moment)} />
+                <EventIcon kind={mainKindOf(moment.events)} />
                 {title}
               </button>
               <button
@@ -57,10 +59,4 @@ export function Moments({ game, moments, chosen, onPick, onToggle }: MomentsProp
       </ul>
     </section>
   )
-}
-
-/** What a moment is named after. */
-function kindOf({ events }: ClipPlan) {
-  const kinds = events.map((event) => event.kind)
-  return kinds.includes('kill') ? 'kill' : kinds.includes('death') ? 'death' : 'assist'
 }

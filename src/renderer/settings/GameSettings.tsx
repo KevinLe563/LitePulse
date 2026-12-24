@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react'
-import { planClips } from '../../shared/clips.ts'
+import { planClips, SWITCHES } from '../../shared/clips.ts'
 import { GAMES, type GameId } from '../../shared/games.ts'
 import type { AutoClipRules, GameSettings as Settings } from '../../shared/settings.ts'
 import { confirm } from '../components/confirm.tsx'
@@ -21,6 +21,7 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
   const update = useUpdateSettings()
   const { name, detects, hasHeadshots, notice } = GAMES[game]
   const rules = settings.autoClip
+  const events = EVENTS.filter(({ rule }) => SWITCHES[rule].some((kind) => detects.includes(kind)))
   const set = (changes: Partial<Settings>) =>
     update({ games: { ...games, [game]: { ...settings, ...changes } } })
   const setRules = (changes: Partial<AutoClipRules>) => set({ autoClip: { ...rules, ...changes } })
@@ -72,9 +73,9 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
           onChange={(enabled) => setRules({ enabled })}
         />
         {rules.enabled && (
-          <Row title="Clip my">
+          <Row title="Make clips of">
             <div>
-              {EVENTS.filter(({ kind }) => detects.includes(kind)).map(({ rule, label }) => (
+              {events.map(({ rule, label }) => (
                 <Toggle
                   key={rule}
                   name={label}
@@ -85,7 +86,7 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
             </div>
           </Row>
         )}
-        {rules.enabled && rules.kills && (
+        {rules.enabled && rules.kills && detects.includes('kill') && (
           <>
             <Row title="Kills in a row" hint="How many it takes to get a clip">
               <NumberField
@@ -163,9 +164,12 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
 }
 
 const EVENTS = [
-  { kind: 'kill', rule: 'kills', label: 'Kills' },
-  { kind: 'death', rule: 'deaths', label: 'Deaths' },
-  { kind: 'assist', rule: 'assists', label: 'Assists' },
+  { rule: 'kills', label: 'Kills' },
+  { rule: 'deaths', label: 'Deaths' },
+  { rule: 'assists', label: 'Assists' },
+  { rule: 'matchEnds', label: 'End of the match' },
+  { rule: 'roundsWon', label: 'Rounds won' },
+  { rule: 'roundsLost', label: 'Rounds lost' },
 ] as const
 
 /** Tries the rules on the last recording, to show what they would do. */

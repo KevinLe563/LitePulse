@@ -7,6 +7,7 @@ import { CLOCK_PIPE, captureArgs } from '../src/main/ffmpeg/capture.ts'
 import { copyPart, joinParts } from '../src/main/ffmpeg/edit.ts'
 import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
+import { NO_VIEW } from '../src/main/games/detector.ts'
 import { Recorder } from '../src/main/recording/recorder.ts'
 import { FFMPEG, hasFfmpeg, usualGap } from './support/ffmpeg.ts'
 import { findSignals, playSignals } from './support/signals.ts'
@@ -18,6 +19,7 @@ const settings = {
   encoder: SOFTWARE_ENCODER,
   fps: 60,
   quality: 'small',
+  view: NO_VIEW,
   looksPerSecond: 1 / LOOK_EVERY,
 } as const
 

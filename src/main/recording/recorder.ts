@@ -103,7 +103,8 @@ export class Recorder {
     // FFmpeg may be gone by the time it is told to stop.
     this.process.stdin.on('error', () => {})
     this.readClock()
-    this.readLooks(lookSize(options.capture.source.capture), options.onLook)
+    const { source, view } = options.capture
+    this.readLooks(lookSize(source.capture, view), options.onLook)
 
     const stopSound = this.sendSound(options.capture.fps)
     this.ended = new Promise((resolve) => {

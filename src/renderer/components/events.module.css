@@ -9,6 +9,6 @@
   gap: 5px;
 }
 
-.counts > [data-kind="kill"] svg {
+.counts > :is([data-kind="kill"], [data-kind="victory"], [data-kind="win"]) svg {
   color: var(--accent);
 }

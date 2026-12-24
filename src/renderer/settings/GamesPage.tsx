@@ -2,7 +2,7 @@ import { ChevronRight, Search } from 'lucide-react'
 import { useState } from 'react'
 import { GAME_IDS, GAMES, type GameId } from '../../shared/games.ts'
 import { GameIcon } from '../components/GameIcon.tsx'
-import { formatDaysAgo, formatList, formatSize } from '../format.ts'
+import { formatDaysAgo, formatSize } from '../format.ts'
 import { call, useAppState } from '../state.tsx'
 import { Description, Group, Row } from './fields.tsx'
 import { GameSettings } from './GameSettings.tsx'
@@ -75,11 +75,9 @@ function GameList({ onOpen }: { onOpen: (game: GameId) => void }) {
 
 function GameRow({ game, onOpen }: { game: GameId; onOpen: () => void }) {
   const { settings, downloads } = useAppState()
-  const { name, detects } = GAMES[game]
+  const { name, finds } = GAMES[game]
   const played = settings.lastPlayed[game]
-  const hint = played
-    ? `Last played ${formatDaysAgo(played)}`
-    : `Finds ${formatList(detects.map((kind) => `${kind}s`))}`
+  const hint = played ? `Last played ${formatDaysAgo(played)}` : `Finds ${finds}`
   const icon = <GameIcon game={game} />
   if (settings.games[game]) {
     return (

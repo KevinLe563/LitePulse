@@ -366,7 +366,7 @@ export class LitePulse {
     try {
       return await this.packs.load(game)
     } catch (error) {
-      this.warn(`Can't find kills in ${GAMES[game].name}. Check your connection.`, error)
+      this.warn(`Can't find highlights in ${GAMES[game].name}. Check your connection.`, error)
       return EMPTY_PACK
     }
   }

@@ -1,3 +1,4 @@
+import type { GameEventKind } from './events.ts'
 import type { GameId } from './games.ts'
 
 /** What the recorder is doing. */
@@ -11,8 +12,8 @@ export type RecorderStatus = { problem?: string } & (
       game: GameId
       /** Milliseconds since 1970. */
       since: number
-      kills: number
-      deaths: number
+      /** What has happened so far. Leaves out what never did. */
+      events: Partial<Record<GameEventKind, number>>
       clips: number
     }
   /** The game is over and the last clips are being made. */

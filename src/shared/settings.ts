@@ -10,6 +10,10 @@ const autoClipSchema = z.object({
   streakGap: z.number().int().min(3).max(60).default(15),
   deaths: z.boolean().default(false),
   assists: z.boolean().default(false),
+  /** Winning a match, or being knocked out of it. */
+  matchEnds: z.boolean().default(true),
+  roundsWon: z.boolean().default(false),
+  roundsLost: z.boolean().default(false),
   secondsBefore: z.number().int().min(2).max(60).default(8),
   secondsAfter: z.number().int().min(1).max(60).default(5),
   /** Neighbouring moments share a clip as long as it stays under this many seconds. */
@@ -26,7 +30,7 @@ const gameSchema = z.object({
 
 /** Something about each game, as far as it is known. */
 const perGame = <Value extends z.ZodType>(value: Value) =>
-  z.object({ valorant: value.optional(), league: value.optional() })
+  z.object({ valorant: value.optional(), league: value.optional(), tft: value.optional() })
 
 export const settingsSchema = z.object({
   /** Where recordings and clips are kept. Empty until the app picks the Videos folder. */

@@ -123,7 +123,9 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
 
     world.running = game(100)
     await reach('recording')
-    await vi.waitFor(() => expect(service.status).toMatchObject({ kills: 1 }), { timeout: 15_000 })
+    await vi.waitFor(() => expect(service.status).toMatchObject({ events: { kill: 1 } }), {
+      timeout: 15_000,
+    })
     expect(service.clipNow()).toBe(true)
 
     world.running = undefined

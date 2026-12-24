@@ -1,5 +1,6 @@
 import { AUDIO_BITRATE } from '../../shared/quality.ts'
 import type { Settings } from '../../shared/settings.ts'
+import type { View } from '../games/detector.ts'
 import { ENCODER_FILTERS, type Encoder, encoderArgs } from './encoders.ts'
 import { SCALER_FILTERS, type Scaler } from './scalers.ts'
 
@@ -23,7 +24,9 @@ export interface CaptureOptions {
   encoder: Encoder
   fps: number
   quality: Settings['quality']
-  /** How often the detector gets to see the picture. */
+  /** Which part of the picture the detector gets to see. */
+  view: View
+  /** How often it sees that. */
   looksPerSecond: number
   /** Port that the sound arrives on. Left out for a silent recording. */
   audioPort?: number
@@ -34,20 +37,15 @@ export interface CaptureOptions {
 export const AUDIO_RATE = 48_000
 export const AUDIO_CHANNELS = 2
 
-const LOOK_HEIGHT = 360
-
 /** The size to record a screen at, given the largest height the player wants. */
 export function captureSize(screen: Size, maxHeight: number): Size {
   const height = Math.min(screen.height, maxHeight)
   return { width: even((screen.width * height) / screen.height), height: even(height) }
 }
 
-/**
- * The size of the images for the detector: the right half and the upper third or
- * so of the game, scaled as if the game were 1080 pixels tall.
- */
-export function lookSize({ width, height }: Size): Size {
-  return { width: even((width * LOOK_HEIGHT * 3) / height / 2), height: LOOK_HEIGHT }
+/** The size of the images for the detector. They are scaled as if the game were 1080 pixels tall. */
+export function lookSize({ width, height }: Size, view: View): Size {
+  return { width: even((width / height / 2 - view.left) * 1080), height: even(view.height * 1080) }
 }
 
 /**
@@ -103,9 +101,9 @@ function windowTiming(fps: number): { limit: number; isOnGrid: boolean } {
  * for the detector to its standard output, each followed by a line with its time.
  */
 export function captureArgs(options: CaptureOptions): string[] {
-  const { source, encoder, fps, quality, looksPerSecond, audioPort, file } = options
+  const { source, encoder, fps, quality, view, looksPerSecond, audioPort, file } = options
   const { capture } = source
-  const look = lookSize(capture)
+  const look = lookSize(capture, view)
   const isOnGpu = source.method === 'window' || (source.method === 'screen' && !isScaled(source))
   const isOnGrid = source.method === 'window' && windowTiming(fps).isOnGrid
 
@@ -126,7 +124,7 @@ export function captureArgs(options: CaptureOptions): string[] {
     `[look]${chain([
       `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${1 / looksPerSecond})'`,
       ...(isOnGpu ? ['hwdownload', 'format=bgra'] : []),
-      'crop=iw/2:ih/3:iw/2:ih*0.055',
+      `crop=iw/2-ih*${view.left}:ih*${view.height}:iw/2+ih*${view.left}:ih*${view.top}`,
       `scale=${look.width}:${look.height}`,
       'format=gbrp',
     ])},split[image][copy]`,

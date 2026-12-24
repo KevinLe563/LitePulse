@@ -1,4 +1,5 @@
 import { statfs } from 'node:fs/promises'
+import { countEvents } from '../../shared/events.ts'
 import type { GameId } from '../../shared/games.ts'
 import type { Settings } from '../../shared/settings.ts'
 import type { RecorderStatus } from '../../shared/status.ts'
@@ -99,10 +100,9 @@ export class RecordingService {
   get status(): RecorderStatus {
     const { problem, current, launch } = this
     if (current) {
-      const { game, startedAt, events, clipCount } = current.recording
-      const count = (kind: string) => events.filter((event) => event.kind === kind).length
-      const counts = { kills: count('kill'), deaths: count('death'), clips: clipCount }
-      return { state: 'recording', game, since: startedAt, ...counts, problem }
+      const { game, startedAt: since, clipCount: clips } = current.recording
+      const events = Object.fromEntries(countEvents(current.recording.events))
+      return { state: 'recording', game, since, events, clips, problem }
     }
     if (launch.game && this.isStarting) return { state: 'starting', game: launch.game, problem }
     if (launch.game && launch.isStopped) return { state: 'stopped', game: launch.game, problem }

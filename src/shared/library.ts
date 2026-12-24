@@ -1,9 +1,11 @@
 import { z } from 'zod'
+import { EVENT_KINDS } from './events.ts'
 import { GAME_IDS } from './games.ts'
 
 const eventSchema = z.object({
-  kind: z.enum(['kill', 'death', 'assist', 'bookmark']),
+  kind: z.enum(EVENT_KINDS),
   time: z.number(),
+  start: z.number().optional(),
   headshot: z.boolean().optional(),
 })
 

@@ -101,7 +101,7 @@ export class LiveRecording {
   private async begin(source: CaptureSource): Promise<void> {
     const { ffmpeg, scaler, encoder, library, pack, settings, sound } = this.tools
     const { fps, quality } = settings
-    const { looksPerSecond } = pack
+    const { view, looksPerSecond } = pack
     const name = GAMES[this.game].name
     const file = library.newFile('recording', `${name} ${timestamp(Date.now())}`)
     const path = join(library.folder, file)
@@ -109,7 +109,7 @@ export class LiveRecording {
     try {
       this.recorder = await Recorder.start({
         ffmpegPath: ffmpeg.path,
-        capture: { source, scaler, encoder, fps, quality, looksPerSecond, file: path },
+        capture: { source, scaler, encoder, fps, quality, view, looksPerSecond, file: path },
         sound,
         onLook: (image, time) => this.look(image, time),
       })
@@ -132,7 +132,8 @@ export class LiveRecording {
 
   private look(image: RgbImage, time: number): void {
     this.addEvents(this.detector.look(image, time))
-    this.cutReadyClips(time - this.tools.pack.reportDelay)
+    const { undecidedSince = time } = this.detector
+    this.cutReadyClips(Math.min(undecidedSince, time - this.tools.pack.reportDelay))
   }
 
   private addEvents(events: GameEvent[]): void {

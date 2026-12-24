@@ -10,12 +10,26 @@ export interface RgbImage {
 /** Finds events in a game while it is being recorded. */
 export interface EventDetector {
   /**
-   * Returns the events that have become certain since the last look. Gets the upper right
-   * part of the picture, and the time of the video that it shows.
+   * Returns the events that have become certain since the last look. Gets the part of the
+   * picture that the game's `view` asks for, and the time of the video that it shows.
    */
   look(image: RgbImage, time: number): GameEvent[]
   /** Returns the events that were still undecided when the recording ended. */
   flush(): GameEvent[]
+  /** When something happened whose event takes longer than the usual delay. */
+  readonly undecidedSince?: number
+}
+
+/**
+ * The part of the picture that a detector gets to see. It always ends at the right edge. Games
+ * scale what they show by the height of the picture, so that is the unit of all numbers.
+ */
+export interface View {
+  /** Where it begins, from the middle of the picture. */
+  left: number
+  /** Where it begins, from the top of the picture. */
+  top: number
+  height: number
 }
 
 /**
@@ -24,14 +38,19 @@ export interface EventDetector {
  */
 export interface GamePack {
   createDetector: () => EventDetector
+  view: View
   looksPerSecond: number
   /** The longest time, in seconds, between an event and its report. */
   reportDelay: number
 }
 
+/** For detectors that don't need the picture. */
+export const NO_VIEW: View = { left: 0, top: 0, height: 0.02 }
+
 /** Stands in for a file that is missing. The game is recorded, but nothing is found in it. */
 export const EMPTY_PACK: GamePack = {
   createDetector: () => ({ look: () => [], flush: () => [] }),
+  view: NO_VIEW,
   looksPerSecond: 1,
   reportDelay: 0,
 }

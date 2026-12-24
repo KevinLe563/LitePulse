@@ -103,6 +103,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
       settings: () => settings,
       loadPack: async () => valorant,
       tools: async () => ({ ffmpeg, scaler: 'cpu', encoder: SOFTWARE_ENCODER, library }),
+      chooseSound: () => undefined,
       onStatus: () => {},
       onLaunched: (id) => world.launches.push(id),
       onStarted: () => world.greetings++,

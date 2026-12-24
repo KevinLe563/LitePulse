@@ -16,6 +16,7 @@ import icon from '../../resources/icon.png?asset'
 import type { ApiHandlers, AppState, ClipRequest, Messages } from '../shared/api.ts'
 import { GAME_IDS, GAMES, type GameId } from '../shared/games.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings } from '../shared/settings.ts'
+import type { SoundInput, SoundProblem } from '../shared/status.ts'
 import { storageRules } from '../shared/storage.ts'
 import { ENCODER_NAMES, type Encoder, findEncoder, SOFTWARE_ENCODER } from './ffmpeg/encoders.ts'
 import { Ffmpeg } from './ffmpeg/ffmpeg.ts'
@@ -29,7 +30,10 @@ import { LOG_FILE, log } from './log.ts'
 import { serveMedia } from './media.ts'
 import { openMainWindow, openOverlay, paintWindow } from './pages.ts'
 import { chooseSource } from './recording/chooseSource.ts'
+import type { SoundDevices } from './recording/computerSound.ts'
 import type { RecordingResult } from './recording/liveRecording.ts'
+import { listenToMicrophone } from './recording/microphone.ts'
+import type { SoundSource } from './recording/recorder.ts'
 import { RecordingService } from './recording/recordingService.ts'
 import type { FindGames, GameWindow } from './recording/runningGame.ts'
 import { createSoundSource } from './recording/soundCapture.ts'
@@ -43,10 +47,13 @@ import type { ReadIcon } from './windows/gameIcons.ts'
 const UPDATE_INTERVAL = 60 * 60_000
 /** There may be no network yet when Windows has just started. */
 const FIRST_UPDATE = 20_000
+/** How long the player gets to answer when Windows asks about the microphone. */
+const MICROPHONE_TIMEOUT = 60_000
 
 export interface WindowsParts {
   findGames: FindGames
   readIcon: ReadIcon
+  soundDevices?: SoundDevices
 }
 
 /** Ties the parts of the app together. */
@@ -64,6 +71,7 @@ export class LitePulse {
   private readonly updater = new Updater(() => this.publish())
   private readonly tray: TrayIcon
   private readonly readIcon: ReadIcon
+  private readonly soundDevices: SoundDevices | undefined
   private readonly scalerSearch: Promise<Scaler>
   private readonly encoderSearch: Promise<Encoder>
   private encoder: Encoder | undefined
@@ -73,13 +81,15 @@ export class LitePulse {
   private libraryProblem: string | undefined
   private window: BrowserWindow | undefined
   private notification: Notification | undefined
+  private soundProblems: AppState['soundProblems'] = {}
   private isHotkeyTaken = false
   private isPublishing = false
   private savingClip: AbortController | undefined
 
   /** @param hasRunBefore Whether any version of LitePulse has been used on this computer. */
-  constructor({ findGames, readIcon }: WindowsParts, hasRunBefore: boolean) {
+  constructor({ findGames, readIcon, soundDevices }: WindowsParts, hasRunBefore: boolean) {
     this.readIcon = readIcon
+    this.soundDevices = soundDevices
     this.settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'), {
       libraryFolder: join(app.getPath('videos'), 'LitePulse'),
       // Version 0.3 and later always save which games there are. The ones before that came
@@ -107,6 +117,7 @@ export class LitePulse {
       settings: () => this.settings.get(),
       loadPack: (game) => this.loadPack(game),
       tools: () => this.recordingTools(),
+      chooseSound: (gameProcess) => this.chooseSound(gameProcess),
       onStatus: () => this.publish(),
       onLaunched: (game) => this.notePlaying(game),
       onStarted: (game, window) => this.greet(game, window),
@@ -160,6 +171,10 @@ export class LitePulse {
     this.followWindows()
     void this.update()
     this.window = openMainWindow(icon)
+    // The player may come back from the settings of Windows.
+    this.window.on('focus', () => {
+      if (this.soundProblems.microphone && !this.service.isBusy) this.tryMicrophone()
+    })
     // A closed window uses no memory, which matters while a game is running.
     this.window.on('closed', () => {
       this.window = undefined
@@ -167,7 +182,7 @@ export class LitePulse {
   }
 
   private get state(): AppState {
-    const { encoder, isHotkeyTaken, libraryProblem } = this
+    const { encoder, isHotkeyTaken, libraryProblem, soundProblems } = this
     return {
       version: app.getVersion(),
       update: this.updater.status,
@@ -176,6 +191,7 @@ export class LitePulse {
       downloads: this.packs.status,
       videos: this.library.list().filter((video) => !video.unfinished),
       recorder: this.service.status,
+      soundProblems,
       libraryProblem,
       isHotkeyTaken,
       encoder: encoder && {
@@ -226,14 +242,53 @@ export class LitePulse {
     // A drive that was missing before may be back.
     if (this.libraryProblem) this.openLibrary()
     await this.opening
-    const settings = this.settings.get()
     return {
       ffmpeg: this.ffmpeg,
       scaler: await this.scalerSearch,
       encoder: await this.encoderSearch,
       library: this.library,
-      sound: createSoundSource(settings, (message, details) => this.warn(message, details)),
     }
+  }
+
+  /** Tells the player once in every recording when something can't be heard. */
+  private chooseSound(gameProcess: number): SoundSource | undefined {
+    this.soundProblems = {}
+    return createSoundSource({
+      settings: this.settings.get(),
+      devices: this.soundDevices,
+      gameProcess,
+      onProblem: (input, problem) => {
+        const isNew = this.noteSound(input, problem)
+        if (isNew && problem) this.notify('LitePulse', problem.message)
+      },
+    })
+  }
+
+  /** Remembers whether something can be heard, and tells whether that is news. */
+  private noteSound(input: SoundInput, problem?: SoundProblem): boolean {
+    if (this.soundProblems[input]?.message === problem?.message) return false
+    this.soundProblems = { ...this.soundProblems, [input]: problem }
+    this.publish()
+    return true
+  }
+
+  /**
+   * Listens to the microphone for a moment. The first time, Windows may ask the player for
+   * permission. That should happen now, and not in the middle of a game.
+   */
+  private tryMicrophone(): void {
+    const end = () => {
+      clearTimeout(timer)
+      stop()
+    }
+    const timer = setTimeout(end, MICROPHONE_TIMEOUT)
+    const stop = listenToMicrophone(
+      () => {},
+      (problem) => {
+        this.noteSound('microphone', problem)
+        end()
+      },
+    )
   }
 
   private applySettings(): void {
@@ -349,6 +404,7 @@ export class LitePulse {
       chooseFolder: () => this.chooseFolder(),
       openFolder: async () => void (await shell.openPath(this.library.folder)),
       openLog: () => shell.showItemInFolder(LOG_FILE),
+      openMicrophoneSettings: () => shell.openExternal('ms-settings:privacy-microphone'),
 
       addGame: (game) => this.addGame(game),
       removeGame: (game) => this.removeGame(game),
@@ -415,8 +471,12 @@ export class LitePulse {
     if ('libraryFolder' in changes && state !== 'waiting' && state !== 'stopped') {
       throw new Error('Stop recording before you change the folder')
     }
-    const { startWithWindows } = await this.settings.update(changes)
+    const { startWithWindows, recordMicrophone } = await this.settings.update(changes)
     if ('startWithWindows' in changes && app.isPackaged) setStartWithWindows(startWithWindows)
+    if ('recordMicrophone' in changes) {
+      this.noteSound('microphone')
+      if (recordMicrophone) this.tryMicrophone()
+    }
     if ('libraryFolder' in changes) this.openLibrary()
     this.applySettings()
     this.publish()

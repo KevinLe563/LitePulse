@@ -1,7 +1,13 @@
 import type { GameId } from './games.ts'
 import type { Segment, Video } from './library.ts'
 import type { Settings } from './settings.ts'
-import type { GameDownload, RecorderStatus, UpdateStatus } from './status.ts'
+import type {
+  GameDownload,
+  RecorderStatus,
+  SoundInput,
+  SoundProblem,
+  UpdateStatus,
+} from './status.ts'
 
 /** Everything the window shows. It is sent again whenever something changes. */
 export interface AppState {
@@ -14,6 +20,8 @@ export interface AppState {
   /** Finished videos, newest first. */
   videos: Video[]
   recorder: RecorderStatus
+  /** What can't be heard at the moment, or couldn't at the last try. */
+  soundProblems: Partial<Record<SoundInput, SoundProblem>>
   /** Set when the folder with the videos can't be opened. */
   libraryProblem?: string
   /** Another program already uses the clip hotkey. */
@@ -30,6 +38,8 @@ export interface Api {
   chooseFolder(): void
   openFolder(): void
   openLog(): void
+  /** Opens the page of Windows' settings that says which apps can use the microphone. */
+  openMicrophoneSettings(): void
 
   /** Downloads what is needed for a game, and records it from then on. */
   addGame(game: GameId): void
@@ -89,11 +99,15 @@ export interface Bridge {
   ): () => void
 }
 
-/** What the hidden sound window can do, as `window.soundBridge`. */
-export interface SoundBridge {
-  /** Hands over stereo 16-bit sound at 48 kHz. */
-  send(pcm: ArrayBuffer): void
-  reportProblem(message: string, details: string): void
+/** What the hidden window for the microphone can do, as `window.microphoneBridge`. */
+export interface MicrophoneBridge {
+  /**
+   * Hands over stereo 16-bit sound at 48 kHz, with the time when it began, in seconds by
+   * the clock of `performance.now()`.
+   */
+  send(pcm: ArrayBuffer, heardAt: number): void
+  /** The microphone doesn't work. The window keeps trying. */
+  reportProblem(details: string): void
 }
 
 /** The other side of `Bridge`: every call can take a while. */

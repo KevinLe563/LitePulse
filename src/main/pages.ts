@@ -35,18 +35,22 @@ export function paintWindow(window: BrowserWindow): void {
   window.setTitleBarOverlay({ color: page, symbolColor: text, height: TITLE_BAR_HEIGHT })
 }
 
-export function openSoundWindow(sources: string[]): BrowserWindow {
+/** Opens a hidden window that listens to the microphone. */
+export function openMicrophoneWindow(): BrowserWindow {
   const window = new BrowserWindow({
     show: false,
     webPreferences: {
-      preload: preload('sound'),
+      preload: preload('microphone'),
+      // Only without a sandbox can the preload script read the computer's clock. This page
+      // is part of the app, and doesn't load anything else.
+      sandbox: false,
       // Keeps this window's permissions apart from those of the main window.
-      partition: 'sound',
+      partition: 'microphone',
       backgroundThrottling: false,
       autoplayPolicy: 'no-user-gesture-required',
     },
   })
-  loadPage(window, 'sound', sources.join('&'))
+  loadPage(window, 'microphone')
   return window
 }
 

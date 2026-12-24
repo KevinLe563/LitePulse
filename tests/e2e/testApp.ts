@@ -20,6 +20,8 @@ export class TestApp {
   readonly ffmpeg = new Ffmpeg(FFMPEG)
   /** A file that says where to look for updates. Without it, the app doesn't look. */
   updateConfig: string | undefined
+  /** Whether the app looks for real games. An installed one always does. */
+  findsRealGames = false
   page!: Page
   private app: ElectronApplication | undefined
 
@@ -65,8 +67,8 @@ export class TestApp {
     return join(this.userData, 'settings.json')
   }
 
-  async open(): Promise<void> {
-    await this.launch()
+  async open(...args: string[]): Promise<void> {
+    await this.launch(...args)
     await this.waitForWindow()
   }
 
@@ -77,7 +79,7 @@ export class TestApp {
       args: [...this.args, ...args],
       env: {
         ...(process.env as Record<string, string>),
-        LITEPULSE_TEST_GAME: this.gameFile,
+        ...(!this.findsRealGames && { LITEPULSE_TEST_GAME: this.gameFile }),
         ...(this.updateConfig && { LITEPULSE_TEST_UPDATES: this.updateConfig }),
       },
       // Playwright would otherwise decide between light and dark, and not the app.

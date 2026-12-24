@@ -7,6 +7,7 @@ import type { CaptureSource } from '../ffmpeg/capture.ts'
 import { SOFTWARE_ENCODER } from '../ffmpeg/encoders.ts'
 import type { GamePack } from '../games/detector.ts'
 import { LiveRecording, type RecordingResult, type RecordingTools } from './liveRecording.ts'
+import type { SoundSource } from './recorder.ts'
 import type { FindGames, GameWindow, RunningGame } from './runningGame.ts'
 
 export interface ServiceOptions {
@@ -16,7 +17,9 @@ export interface ServiceOptions {
   settings: () => Settings
   loadPack: (game: GameId) => Promise<GamePack>
   /** Waits until it is known what the graphics card can do, and the library is open. */
-  tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'scaler' | 'encoder' | 'library' | 'sound'>>
+  tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'scaler' | 'encoder' | 'library'>>
+  /** Called before each recording, and returns what to listen to. */
+  chooseSound: (gameProcess: number) => SoundSource | undefined
   onStatus: () => void
   /** Called when a game has been opened, even if it isn't recorded. */
   onLaunched: (game: GameId) => void
@@ -134,7 +137,7 @@ export class RecordingService {
     if (this.current && this.hasEnded(this.current, running)) this.finish()
     if (this.current && Date.now() >= this.storageCheckAt) await this.checkStorage()
     if (!this.current && running?.window && !running.window.isMinimized) {
-      await this.record(running.game, running.window)
+      await this.record(running, running.window)
     }
   }
 
@@ -156,8 +159,9 @@ export class RecordingService {
     return !running || current.misses >= 2
   }
 
-  private async record(game: GameId, window: GameWindow): Promise<void> {
-    const { chooseSource, loadPack, tools, onProblem, onStatus, onStarted } = this.options
+  private async record({ game, processId }: RunningGame, window: GameWindow): Promise<void> {
+    const { chooseSource, chooseSound, loadPack, tools } = this.options
+    const { onProblem, onStatus, onStarted } = this.options
     const { launch } = this
     const settings = this.options.settings()
     const rules = settings.games[game]
@@ -181,6 +185,7 @@ export class RecordingService {
           ...(launch.failures >= 2 && { scaler: 'cpu', encoder: SOFTWARE_ENCODER }),
           pack,
           settings,
+          sound: chooseSound(processId),
           rules: () => this.options.settings().games[game] ?? rules,
           onChange: onStatus,
           onProblem,

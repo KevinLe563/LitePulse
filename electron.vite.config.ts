@@ -31,7 +31,10 @@ export default defineConfig({
   preload: {
     build: {
       rollupOptions: {
-        input: { ui: resolve('src/preload/ui.ts'), sound: resolve('src/preload/sound.ts') },
+        input: {
+          ui: resolve('src/preload/ui.ts'),
+          microphone: resolve('src/preload/microphone.ts'),
+        },
         // Sandboxed preload scripts have to be CommonJS.
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },
@@ -44,7 +47,7 @@ export default defineConfig({
         input: {
           index: resolve('src/renderer/index.html'),
           overlay: resolve('src/renderer/overlay.html'),
-          sound: resolve('src/renderer/sound.html'),
+          microphone: resolve('src/renderer/microphone.html'),
         },
       },
       license: { fileName: 'licenses.md' },

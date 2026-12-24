@@ -71,6 +71,33 @@ export function readTime([red, green, blue]: Uint8Array): number {
  */
 const KEEP_BACK = 'setpts=PTS+60/TB'
 
+/** FFmpeg writes the times of the frames that it captures to this pipe. */
+export const CLOCK_PIPE = 3
+
+/** Reports every frame in the first two seconds, and then one in ten. */
+const CLOCK = [
+  // Only frames with something attached to them are reported.
+  'metadata=add:key=a:value=1',
+  `metadata=print:file='pipe\\:${CLOCK_PIPE}':direct=1:enable='lt(t,2)+not(mod(n,10))'`,
+]
+
+/** Reads the times of captured frames, in seconds from the start of the video. */
+export function readFrameTimes(report: string): number[] {
+  return [...report.matchAll(/pts_time:([\d.]+)\s/g)].map(([, time]) => Number(time))
+}
+
+/**
+ * Windows skips a picture of a window when it comes too soon after the last one. With a limit
+ * of 60 per second and a screen that shows just as many, that can be every other picture.
+ * So Windows may send twice as many, and FFmpeg drops what is too much.
+ *
+ * For that, frames are moved to an even grid. At 30 per second, it would be too coarse to
+ * keep the sound in step. But screens are much faster than that, so a low limit works there.
+ */
+function windowTiming(fps: number): { limit: number; isOnGrid: boolean } {
+  return fps > 30 ? { limit: 2 * fps, isOnGrid: true } : { limit: 1.1 * fps, isOnGrid: false }
+}
+
 /**
  * The FFmpeg command for recording. It writes the video to a file, and raw images
  * for the detector to its standard output, each followed by a line with its time.
@@ -80,6 +107,7 @@ export function captureArgs(options: CaptureOptions): string[] {
   const { capture } = source
   const look = lookSize(capture)
   const isOnGpu = source.method === 'window' || (source.method === 'screen' && !isScaled(source))
+  const isOnGrid = source.method === 'window' && windowTiming(fps).isOnGrid
 
   const inputs: string[] = []
   if (audioPort) {
@@ -89,8 +117,12 @@ export function captureArgs(options: CaptureOptions): string[] {
   if (source.method === 'input') inputs.push(...source.args)
 
   const graph = [
-    `${sourceFilter(options)},split[game][look]`,
-    `[game]${chain(isOnGpu ? ENCODER_FILTERS[encoder.input] : ['format=nv12'])}[video]`,
+    `${chain([sourceFilter(options), ...CLOCK])},split[game][look]`,
+    `[game]${chain([
+      // Encoders share out the space by the frame rate. Without one, they go by the time base.
+      ...(isOnGrid ? ['setpts=PTS:strip_fps=1'] : []),
+      ...(isOnGpu ? ENCODER_FILTERS[encoder.input] : ['format=nv12']),
+    ])}[video]`,
     `[look]${chain([
       `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${1 / looksPerSecond})'`,
       ...(isOnGpu ? ['hwdownload', 'format=bgra'] : []),
@@ -107,6 +139,7 @@ export function captureArgs(options: CaptureOptions): string[] {
     ...inputs,
     ...['-filter_complex', graph.join(';')],
     ...['-map', '[video]', '-fps_mode', 'vfr'],
+    ...['-enc_time_base:v', isOnGrid ? `1/${fps}` : '1/90000'],
     ...encoderArgs(encoder, { ...capture, fps, quality }),
     ...(audioPort ? ['-map', '0:a', ...AUDIO_ARGS] : []),
     // This kind of MP4 can be read while it is still being written, and survives a crash.
@@ -131,10 +164,15 @@ function sourceFilter({ source, scaler, fps, audioPort }: CaptureOptions): strin
   const { width, height } = source.capture
   switch (source.method) {
     case 'window':
-      return `gfxcapture=hwnd=${source.handle}:width=${width}:height=${height}:resize_mode=scale_aspect:max_framerate=${fps}`
+      return `gfxcapture=hwnd=${source.handle}:width=${width}:height=${height}:resize_mode=scale_aspect:max_framerate=${windowTiming(fps).limit}`
     case 'screen': {
-      const grab = `ddagrab=output_idx=${source.output}:framerate=${fps}`
-      return chain([grab, ...(isScaled(source) ? SCALER_FILTERS[scaler](source.capture) : [])])
+      // Windows can hand over old pictures to those who rarely ask.
+      const step = Math.max(1, 60 / fps)
+      return chain([
+        `ddagrab=output_idx=${source.output}:framerate=${step * fps}`,
+        ...(step > 1 ? [`framestep=${step}`] : []),
+        ...(isScaled(source) ? SCALER_FILTERS[scaler](source.capture) : []),
+      ])
     }
     case 'input':
       return `[${audioPort ? 1 : 0}:v]scale=${width}:${height}`

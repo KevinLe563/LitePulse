@@ -53,6 +53,8 @@ it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     const overlay = await app.waitForOverlay()
     await overlay.getByText('Recording VALORANT').waitFor()
     await takePicture('overlay')
+    // The computers of GitHub have no sound card.
+    if (process.env.CI) await recorder.getByText("Can't record computer audio").waitFor()
 
     await recorder.getByText(/Deaths\s*1/).waitFor({ timeout: 60_000 })
     await game.close()

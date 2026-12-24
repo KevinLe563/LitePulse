@@ -9,13 +9,32 @@ import type { Ffmpeg } from './ffmpeg.ts'
  * second. Copying has to begin at a keyframe, so the file can hold up to a second
  * more than asked for, marked to be skipped by the player.
  */
-export function copyPart(ffmpeg: Ffmpeg, source: string, part: Segment, target: string) {
-  return writeSafely(target, (file) =>
+export async function copyPart(ffmpeg: Ffmpeg, source: string, part: Segment, target: string) {
+  const start = await findFrame(ffmpeg, source, part.start)
+  await writeSafely(target, (file) =>
     ffmpeg.run([
-      ...['-ss', `${part.start}`, '-i', source, '-t', `${part.end - part.start}`],
+      ...['-ss', `${start}`, '-i', source, '-t', `${part.end - start}`],
       ...['-map', '0:v', '-map', '0:a?', '-c', 'copy', '-movflags', '+faststart', file],
     ]),
   )
+}
+
+/**
+ * Finds the start of the frame that is showing at some time. Players begin with the first
+ * frame that they can show in full. So if a copy began in the middle of one, all of its
+ * picture would be early, but not the sound.
+ */
+async function findFrame(ffmpeg: Ffmpeg, source: string, time: number): Promise<number> {
+  const log = await ffmpeg.run([
+    ...['-ss', `${time}`, '-i', source, '-t', '0.001'],
+    ...['-map', '0:v', '-c', 'copy', '-f', 'framecrc', 'pipe:2'],
+  ])
+  const ticksPerSecond = Number(log.match(/^#tb 0: 1\/(\d+)/m)?.[1])
+  const frames = [...log.matchAll(/^0, +-?\d+, +(-?\d+),/gm)]
+  const before = frames.map(([, ticks]) => Number(ticks) / ticksPerSecond).filter((at) => at <= 0)
+  if (before.length === 0) return time
+  // Slightly earlier, because that frame would be lost if the time were rounded up.
+  return Math.max(0, time + Math.max(...before) - 0.0005)
 }
 
 export interface JoinOptions {
@@ -47,7 +66,8 @@ export function joinParts(ffmpeg: Ffmpeg, options: JoinOptions) {
         ...['-filter_complex', `${concat};[joined]format=nv12[video]`, '-map', '[video]'],
         ...encoderArgs(encoder, format),
         ...(hasAudio ? ['-map', '[sound]', '-c:a', 'aac', '-b:a', `${AUDIO_BITRATE}k`] : []),
-        ...['-fps_mode', 'vfr', '-movflags', '+faststart', file],
+        // The parts don't share one grid of frame times. Rounding would move the picture.
+        ...['-fps_mode', 'vfr', '-enc_time_base:v', '1/90000', '-movflags', '+faststart', file],
       ],
       { onProgress, signal },
     ),

@@ -1,92 +1,122 @@
 import { describe, expect, it } from 'vitest'
 import { AUDIO_RATE } from '../src/main/ffmpeg/capture.ts'
-import { AudioTimeline } from '../src/main/recording/audioTimeline.ts'
+import { SoundMixer } from '../src/main/recording/audioTimeline.ts'
 
-const CHUNK = 2048
+const CHUNK = 1920
 const CHUNK_SECONDS = CHUNK / AUDIO_RATE
+/** Any constant value but silence. */
+const LOUD = 1000
 
-/** Sound in which every frame holds its own number, so that any slip shows. */
-function numbered(first: number, length = CHUNK): Buffer {
-  const pcm = Buffer.alloc(length * 4)
-  for (let i = 0; i < length; i++) pcm.writeInt32LE(first + i + 1, i * 4)
-  return pcm
+/** Sound that starts at a loud frame, so that its place shows. */
+function sound(value: number, length = CHUNK): Int16Array {
+  return new Int16Array(2 * length).fill(value)
 }
 
-/** Everything the timeline has ready, as the numbers from `numbered`. Silence is 0. */
-function takeAll(timeline: AudioTimeline, now: number): number[] {
-  const frames: number[] = []
-  for (let pcm = timeline.take(now); pcm; pcm = timeline.take(now)) {
-    for (let i = 0; i < pcm.length; i += 4) frames.push(pcm.readInt32LE(i))
+/** Listens for some seconds, and returns the left channel of the track. */
+function listen(
+  seconds: number,
+  { speed = 1, isHeard = () => true, jitter = () => 0 }: Partial<SoundCard> = {},
+): number[] {
+  const mixer = new SoundMixer()
+  const track: number[] = []
+  for (let i = 0; i * CHUNK_SECONDS < seconds; i++) {
+    const heardAt = (i * CHUNK_SECONDS) / speed
+    // Every second of sound has its own value.
+    const pcm = sound(LOUD + Math.floor(i * CHUNK_SECONDS))
+    if (isHeard(heardAt)) mixer.add('speakers', pcm, heardAt + jitter(i))
+    track.push(...takeAll(mixer, heardAt + CHUNK_SECONDS))
   }
-  return frames
+  return track
 }
 
-/** Where the track holds the given frame, in seconds. */
-const placeOf = (track: number[], frame: number) => track.indexOf(frame) / AUDIO_RATE
+interface SoundCard {
+  speed: number
+  isHeard: (time: number) => boolean
+  /** How far the reported time is off. */
+  jitter: (chunk: number) => number
+}
 
-describe('AudioTimeline', () => {
-  it('passes steady sound on unchanged, from the first video frame', () => {
-    const timeline = new AudioTimeline(100)
-    // The first chunk began before the video did.
-    timeline.add(numbered(0), 100.01)
-    timeline.add(numbered(CHUNK), 100.01 + CHUNK_SECONDS)
-    const track = takeAll(timeline, 100.1)
-    const skipped = CHUNK - 0.01 * AUDIO_RATE
-    expect(track[0]).toBe(skipped + 1)
-    expect(track).toHaveLength(2 * CHUNK - skipped)
-    expect(track.every((frame, i) => i === 0 || frame === track[i - 1] + 1)).toBe(true)
+function takeAll(mixer: SoundMixer, now: number): number[] {
+  const track: number[] = []
+  for (let pcm = mixer.take(CHUNK, now); pcm; pcm = mixer.take(CHUNK, now)) {
+    for (let i = 0; i < pcm.length; i += 2) track.push(pcm[i])
+  }
+  return track
+}
+
+/** Where the track holds the first sound of the given second, in seconds. */
+const placeOf = (track: number[], second: number) => track.indexOf(LOUD + second) / AUDIO_RATE
+
+describe('SoundMixer', () => {
+  it('puts sound where it was heard, after a short silence', () => {
+    const track = listen(10)
+    expect(track.slice(0, 0.5 * AUDIO_RATE).every((value) => value === 0)).toBe(true)
+    expect(track.slice(0.55 * AUDIO_RATE).every((value) => value !== 0)).toBe(true)
+    expect(placeOf(track, 1)).toBeCloseTo(1, 3)
+    expect(placeOf(track, 9)).toBeCloseTo(9, 3)
   })
 
   it.each([0.9998, 1.0002])('follows a sound card that runs at %f times normal speed', (speed) => {
-    const timeline = new AudioTimeline(0)
-    const track: number[] = []
-    const seconds = 600
-    for (let i = 0; i * CHUNK_SECONDS < seconds; i++) {
-      const now = ((i + 1) * CHUNK_SECONDS) / speed + 0.01 * (i % 3)
-      timeline.add(numbered(i * CHUNK), now)
-      track.push(...takeAll(timeline, now))
+    const track = listen(600, { speed })
+    for (const second of [100, 300, 590]) {
+      expect(Math.abs(placeOf(track, second) - second / speed)).toBeLessThan(0.005)
     }
-    const frame = Math.round(590 * speed * AUDIO_RATE)
-    expect(Math.abs(placeOf(track, frame) - 590)).toBeLessThan(0.02)
-    expect(track.filter((value) => value === 0)).toHaveLength(0)
+    expect(track.slice(AUDIO_RATE).every((value) => value !== 0)).toBe(true)
+  })
+
+  it('does not trust a single time', () => {
+    // Most times are right, and some are up to 30 ms off.
+    const jitter = (chunk: number) => (chunk % 5 === 3 ? 0.03 * Math.sin(chunk) : 0)
+    const track = listen(60, { jitter })
+    for (const second of [2, 30, 59]) {
+      expect(Math.abs(placeOf(track, second) - second)).toBeLessThan(0.01)
+    }
+    expect(track.slice(AUDIO_RATE).every((value) => value !== 0)).toBe(true)
   })
 
   it('puts silence where sound is missing', () => {
-    const timeline = new AudioTimeline(0)
-    const track: number[] = []
-    for (let i = 0; i * CHUNK_SECONDS < 20; i++) {
-      const now = (i + 1) * CHUNK_SECONDS
-      const isMissing = now > 5 && now < 8
-      if (!isMissing) timeline.add(numbered(i * CHUNK), now)
-      track.push(...takeAll(timeline, now))
-    }
-    expect(placeOf(track, 4 * AUDIO_RATE)).toBeCloseTo(4, 2)
+    const track = listen(20, { isHeard: (time) => time < 5 || time > 8 })
+    expect(placeOf(track, 4)).toBeCloseTo(4, 3)
     expect(track[7 * AUDIO_RATE]).toBe(0)
-    expect(placeOf(track, 15 * AUDIO_RATE)).toBeCloseTo(15, 2)
+    expect(placeOf(track, 9)).toBeCloseTo(9, 3)
     expect(track.length / AUDIO_RATE).toBeCloseTo(20, 1)
   })
 
-  it('does not mistake a busy computer for missing sound', () => {
-    const timeline = new AudioTimeline(0)
-    const track: number[] = []
-    for (let i = 0; i * CHUNK_SECONDS < 12; i++) {
-      const heard = (i + 1) * CHUNK_SECONDS
-      // Everything heard between 5 and 5.4 seconds arrives at once.
-      const now = heard > 5 && heard < 5.4 ? 5.4 : heard
-      timeline.add(numbered(i * CHUNK), now)
-      track.push(...takeAll(timeline, now))
-    }
-    expect(track.every((frame, i) => frame === i + 1)).toBe(true)
+  it('moves sound that stays off', () => {
+    // Something got lost, so the rest comes 40 ms late.
+    const track = listen(20, { jitter: (chunk) => (chunk * CHUNK_SECONDS < 5 ? 0 : 0.04) })
+    expect(placeOf(track, 8)).toBeCloseTo(8.04, 2)
+  })
+
+  it('waits for sound when the computer is busy', () => {
+    const mixer = new SoundMixer()
+    mixer.add('speakers', sound(LOUD), 0.5)
+    const track = takeAll(mixer, 0.9)
+    expect(track.length / AUDIO_RATE).toBeCloseTo(0.52, 1)
+    mixer.add('speakers', sound(LOUD), 0.54)
+    expect(takeAll(mixer, 0.95)).toHaveLength(CHUNK)
   })
 
   it('catches up with silence after nobody took the sound for a while', () => {
-    const timeline = new AudioTimeline(0)
-    let i = 0
-    for (; (i + 1) * CHUNK_SECONDS < 60; i++) {
-      timeline.add(numbered(i * CHUNK), (i + 1) * CHUNK_SECONDS)
+    const mixer = new SoundMixer()
+    for (let i = 0; (i + 1) * CHUNK_SECONDS < 60; i++) {
+      mixer.add('speakers', sound(LOUD + Math.floor(i * CHUNK_SECONDS)), i * CHUNK_SECONDS)
     }
-    const track = takeAll(timeline, 60)
+    const track = takeAll(mixer, 60)
     expect(track[40 * AUDIO_RATE]).toBe(0)
-    expect(placeOf(track, 55 * AUDIO_RATE)).toBeCloseTo(55, 2)
+    expect(placeOf(track, 55)).toBeCloseTo(55, 3)
+  })
+
+  it('mixes the computer and the microphone, also when one of them is silent', () => {
+    const mixer = new SoundMixer()
+    for (let i = 0; i < 100; i++) {
+      const heardAt = i * CHUNK_SECONDS
+      mixer.add('speakers', sound(20_000), heardAt)
+      if (heardAt > 2) mixer.add('microphone', sound(heardAt > 3 ? 20_000 : -5000), heardAt)
+    }
+    const track = takeAll(mixer, 4)
+    expect(track[1 * AUDIO_RATE]).toBe(20_000)
+    expect(track[2.5 * AUDIO_RATE]).toBe(15_000)
+    expect(track[3.3 * AUDIO_RATE]).toBe(32_767)
   })
 })

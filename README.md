@@ -31,6 +31,8 @@ Your videos are normal MP4 files in `Videos\LitePulse`.
 
 On Windows 11, LitePulse records the game's window and nothing else. On Windows 10, it records the whole screen that the game is on, because Windows 10 draws a yellow border around any window that is being recorded. The same goes for 120 fps on Windows 11 before version 24H2, which can only record windows at 60 fps. You can change this under **Settings > Video & audio > Capture**.
 
+The sound is everything that your computer plays on its default device, and on the one that the game uses if that's a different one. You can add your microphone, and Windows then asks you to allow it. The sound stays within 25 ms of the picture.
+
 ## How it finds kills
 
 LitePulse never opens a game's process, reads its memory, changes its files or talks to Riot's servers.
@@ -76,12 +78,13 @@ npm run dev
 | `npm run test:e2e`       | Tests the real app with a pretend game                        |
 | `npm run test:installed` | Tests an installed app on Windows, see `windows.yml`          |
 | `npm run test:update`    | Lets the installed app update itself                          |
+| `npm run test:sound`     | Tests the sound on Windows, see `windows.yml`                 |
 | `npm run package`        | Builds the installer into `dist`                              |
 | `npm run format`         | Formats the code and fixes what it can                        |
 
-To try the app without a game, set `LITEPULSE_TEST_GAME` to the path of a text file that holds the path of a gameplay video. The "game" is open for as long as that text file exists. It is VALORANT, unless the second line of the file says `league`. This also works on Linux, with `LITEPULSE_FFMPEG` set to an FFmpeg of version 9.1 or newer.
+To try the app without a game, set `LITEPULSE_TEST_GAME` to the path of a text file that holds the path of a gameplay video. The "game" is open for as long as that text file exists. It is VALORANT, unless the second line of the file says `league`. This also works on Linux, with `LITEPULSE_FFMPEG` set to an FFmpeg of version 9.1 or newer, but without the sound of the computer.
 
-The Windows workflow builds the installer and tries it out. It also prints how much of the processor and the memory the app uses. To try changes that aren't released yet, open its latest run under **Actions** and download **LitePulse-Setup**. GitHub keeps it for a week. The app can only download games from a release. So start it, copy the files in `games` to `%APPDATA%\LitePulse\games`, and then add your games.
+The Windows workflow builds the installer and tries it out. It also prints how much of the processor and the memory the app uses. To check the sound, it records flashes that come with a tone, and compares the recording with when Windows really showed and played them. To try changes that aren't released yet, open its latest run under **Actions** and download **LitePulse-Setup**. GitHub keeps it for a week. The app can only download games from a release. So start it, copy the files in `games` to `%APPDATA%\LitePulse\games`, and then add your games.
 
 To publish a version, set its number in `package.json` and push that. Then create a release on the Releases page, with a new tag such as `v0.3.0`. It stays a pre-release for a few minutes, until all tests have passed on Windows, and the installer and the files for the games are there. After that, the app updates itself to it.
 
@@ -95,7 +98,7 @@ Updates and games come from the releases of the repository in `package.json`. If
 | `src/main/ffmpeg`    | Commands for FFmpeg: capture, encoders, cutting, joining            |
 | `src/main/games`     | Finds events, one folder per game                                   |
 | `src/main/library`   | Videos on the disk, the storage cap, saving clips                   |
-| `src/main/windows`   | Finds a game's window and its icon through the Windows API          |
+| `src/main/windows`   | Asks Windows for a game's window, its icon and its sound            |
 | `src/renderer`       | The window: library, editor, settings                               |
 | `src/shared`         | Used by both sides: settings, rules for clips, the API between them |
 | `site`               | The website, which isn't part of the app                            |

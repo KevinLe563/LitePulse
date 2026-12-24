@@ -32,8 +32,13 @@ interface FieldProps<T> {
   onChange: (value: T) => void
 }
 
+interface SwitchRowProps extends RowProps, FieldProps<boolean> {
+  /** A button to the left of the switch. */
+  action?: ReactNode
+}
+
 /** A setting that is on or off. A click anywhere in the row changes it. */
-export function SwitchRow({ title, hint, value, onChange }: RowProps & FieldProps<boolean>) {
+export function SwitchRow({ title, hint, action, value, onChange }: SwitchRowProps) {
   return (
     <label className={styles.row}>
       <Description title={title} hint={hint} />
@@ -44,6 +49,8 @@ export function SwitchRow({ title, hint, value, onChange }: RowProps & FieldProp
         checked={value}
         onChange={(event) => onChange(event.target.checked)}
       />
+      {/* The row belongs to the first control in it, which has to be the switch. */}
+      {action && <div className={styles.action}>{action}</div>}
     </label>
   )
 }

@@ -1,12 +1,13 @@
 import { bytesPerHour } from '../../shared/quality.ts'
 import { Select } from '../components/Select.tsx'
 import { formatSize } from '../format.ts'
-import { useAppState, useUpdateSettings } from '../state.tsx'
+import { call, useAppState, useUpdateSettings } from '../state.tsx'
 import { Group, Row, SwitchRow } from './fields.tsx'
 
 export function VideoSettings() {
-  const { settings, encoder } = useAppState()
+  const { settings, encoder, soundProblems } = useAppState()
   const update = useUpdateSettings()
+  const microphone = settings.recordMicrophone ? soundProblems.microphone : undefined
   return (
     <>
       <Group title="Video">
@@ -88,6 +89,18 @@ export function VideoSettings() {
         />
         <SwitchRow
           title="Microphone"
+          hint={microphone?.message}
+          action={
+            microphone?.isBlocked && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => call('openMicrophoneSettings')}
+              >
+                Allow in Windows
+              </button>
+            )
+          }
           value={settings.recordMicrophone}
           onChange={(recordMicrophone) => update({ recordMicrophone })}
         />

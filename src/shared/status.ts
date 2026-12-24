@@ -19,6 +19,16 @@ export type RecorderStatus = { problem?: string } & (
   | { state: 'saving' }
 )
 
+/** What LitePulse listens to while it records. */
+export type SoundInput = 'computer' | 'microphone'
+
+/** Why something can't be heard. */
+export interface SoundProblem {
+  message: string
+  /** Windows doesn't let LitePulse listen, which the player can change. */
+  isBlocked: boolean
+}
+
 /** The file that LitePulse needs to find something in a game. */
 export interface GameDownload {
   /** Bytes. */

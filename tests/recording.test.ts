@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { now } from '../src/main/clock.ts'
 import type { CaptureSource } from '../src/main/ffmpeg/capture.ts'
 import { copyPart, joinParts } from '../src/main/ffmpeg/edit.ts'
 import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
@@ -16,9 +17,8 @@ import { FFMPEG, hasFfmpeg, makeMatch } from './support/ffmpeg.ts'
 
 /** A quiet hum, delivered the way the sound capture does it. */
 const hum: SoundSource = (onSound) => {
-  const pcm = Buffer.alloc(960 * 4)
-  for (let i = 0; i < 1920; i++) pcm.writeInt16LE(Math.round(3000 * Math.sin(i / 20)), i * 2)
-  const timer = setInterval(() => onSound(pcm), 20)
+  const pcm = Int16Array.from({ length: 1920 }, (_, i) => 3000 * Math.sin(i / 20))
+  const timer = setInterval(() => onSound('speakers', pcm, now() - 0.02), 20)
   return () => clearInterval(timer)
 }
 

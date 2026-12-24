@@ -3,19 +3,31 @@ import { once } from 'node:events'
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net'
 import { constants, setPriority } from 'node:os'
 import type { Readable, Writable } from 'node:stream'
+import { now } from '../clock.ts'
 import {
+  AUDIO_RATE,
   type CaptureOptions,
+  CLOCK_PIPE,
   captureArgs,
   lookSize,
+  readFrameTimes,
   readTime,
   type Size,
 } from '../ffmpeg/capture.ts'
 import { FfmpegError, lastLines } from '../ffmpeg/ffmpeg.ts'
 import type { RgbImage } from '../games/detector.ts'
-import { AudioTimeline } from './audioTimeline.ts'
+import { SoundMixer } from './audioTimeline.ts'
 
-/** Something that hears stereo 16-bit sound at 48 kHz. Returns a function to stop listening. */
-export type SoundSource = (onSound: (pcm: Buffer) => void) => () => void
+/** Starts to listen, and returns a function to stop that. */
+export type SoundSource = (onSound: OnSound) => () => void
+
+/**
+ * Gets stereo 16-bit sound at 48 kHz.
+ *
+ * @param input Where it comes from. Everything is mixed into one track.
+ * @param heardAt When it began, in seconds by the clock of `now()`.
+ */
+export type OnSound = (input: string, pcm: Int16Array, heardAt: number) => void
 
 export interface RecorderOptions {
   ffmpegPath: string
@@ -32,8 +44,8 @@ export interface RecorderOptions {
 const START_TIMEOUT = 12_000
 /** How long FFmpeg gets to finish the file. */
 const STOP_TIMEOUT = 10_000
-
-const now = () => performance.now() / 1000
+/** Sound is sent to FFmpeg in pieces of 40 ms. */
+const SOUND_PIECE = 0.04 * AUDIO_RATE
 
 export interface RecordingEnd {
   /** False when recording ended by itself, because the game's window closed or something broke. */
@@ -52,10 +64,11 @@ export class Recorder {
   private readonly server: Server | undefined
   private readonly sound: SoundSource | undefined
   private readonly started = Promise.withResolvers<void>()
-  /** When the video began, by this computer's clock. */
-  private startTime: number | undefined
-  /** The moment of the video that was looked at last, and when that was by the clock. */
-  private lastLook: { time: number; arrival: number } | undefined
+  /**
+   * When the first frame was captured, in seconds by the clock of `now()`.
+   * This becomes more exact with every frame that FFmpeg reports.
+   */
+  private startTime = Number.POSITIVE_INFINITY
   private wasStopped = false
   private log = ''
 
@@ -66,11 +79,9 @@ export class Recorder {
     const recorder = new Recorder(options, server)
 
     const timer = setTimeout(() => recorder.process.kill(), START_TIMEOUT)
-    await Promise.race([recorder.started.promise, recorder.ended])
+    const end = await Promise.race([recorder.started.promise, recorder.ended])
     clearTimeout(timer)
-    if (recorder.startTime === undefined) {
-      throw new FfmpegError(lastLines(recorder.log) || 'The game did not show a picture.')
-    }
+    if (end) throw new FfmpegError(lastLines(end.log) || 'The game did not show a picture.')
     return recorder
   }
 
@@ -80,9 +91,10 @@ export class Recorder {
     const audioPort = (server?.address() as AddressInfo | undefined)?.port
     const args = captureArgs({ ...options.capture, audioPort })
     this.process = spawn(options.ffmpegPath, args, {
-      stdio: ['pipe', 'pipe', 'pipe'],
+      // The last one is `CLOCK_PIPE`.
+      stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
       windowsHide: true,
-    })
+    }) as typeof this.process
     preferOverGame(this.process.pid)
 
     this.process.stderr.setEncoding('utf8').on('data', (text: string) => {
@@ -90,9 +102,10 @@ export class Recorder {
     })
     // FFmpeg may be gone by the time it is told to stop.
     this.process.stdin.on('error', () => {})
+    this.readClock()
     this.readLooks(lookSize(options.capture.source.capture), options.onLook)
 
-    const stopSound = this.sendSound()
+    const stopSound = this.sendSound(options.capture.fps)
     this.ended = new Promise((resolve) => {
       const end = (code: number | null) => {
         stopSound()
@@ -108,7 +121,7 @@ export class Recorder {
 
   /** Seconds of video so far. */
   get time(): number {
-    return this.lastLook ? this.lastLook.time + now() - this.lastLook.arrival : 0
+    return Math.max(0, now() - this.startTime)
   }
 
   /** Finishes the file. */
@@ -118,6 +131,17 @@ export class Recorder {
     const timer = setTimeout(() => this.process.kill(), STOP_TIMEOUT)
     await this.ended
     clearTimeout(timer)
+  }
+
+  /** A report can be late when the computer is busy, but never early. */
+  private readClock(): void {
+    const clock = this.process.stdio[CLOCK_PIPE] as Readable
+    clock.setEncoding('latin1').on('data', (report: string) => {
+      const arrival = now()
+      for (const time of readFrameTimes(report)) {
+        this.startTime = Math.min(this.startTime, arrival - time)
+      }
+    })
   }
 
   private readLooks({ width, height }: Size, onLook: RecorderOptions['onLook']): void {
@@ -132,40 +156,39 @@ export class Recorder {
         filled += copied
         if (filled < buffer.length) return
         filled = 0
-        const time = readTime(buffer.subarray(size))
-        this.lastLook = { time, arrival: now() }
-        this.startTime ??= now() - time
         this.started.resolve()
-        onLook(image, time)
+        onLook(image, readTime(buffer.subarray(size)))
       }
     })
   }
 
-  private sendSound(): () => void {
+  private sendSound(fps: number): () => void {
     const { server, sound } = this
     if (!server || !sound) return () => {}
 
     let socket: Socket | undefined
-    let timeline: AudioTimeline | undefined
+    const mixer = new SoundMixer()
     const send = () => {
-      if (this.startTime === undefined || !socket) return
-      timeline ??= new AudioTimeline(this.startTime)
-      while (!socket.writableNeedDrain) {
-        const pcm = timeline.take(now())
+      if (this.startTime === Number.POSITIVE_INFINITY) return
+      while (socket && !socket.writableNeedDrain) {
+        const pcm = mixer.take(SOUND_PIECE, this.time)
         if (!pcm) return
-        socket.write(pcm)
+        socket.write(new Uint8Array(pcm.buffer))
       }
     }
     server.on('connection', (connection) => {
       socket = connection.on('drain', send).on('error', () => {})
     })
-    const stopListening = sound((pcm) => {
-      send()
-      timeline?.add(pcm, now())
+    // Whatever happens in the game shows up in the next frame. On average, that is half a
+    // frame later.
+    const delay = 0.5 / fps
+    const stopListening = sound((input, pcm, heardAt) => {
+      mixer.add(input, pcm, heardAt - this.startTime + delay)
       send()
     })
-    // Keeps the track going with silence while nothing is heard.
-    const timer = setInterval(send, 200)
+    // Keeps the track going with silence while nothing is heard. After the app was held up,
+    // the sound that has come in meanwhile goes first.
+    const timer = setInterval(() => setImmediate(send), 200)
 
     return () => {
       stopListening()

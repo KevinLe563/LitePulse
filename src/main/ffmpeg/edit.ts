@@ -8,15 +8,23 @@ import type { Ffmpeg } from './ffmpeg.ts'
  * Copies part of a video without encoding it again, which takes a fraction of a
  * second. Copying has to begin at a keyframe, so the file can hold up to a second
  * more than asked for, marked to be skipped by the player.
+ *
+ * @returns What has been copied. That begins with a whole frame, so slightly before `part`.
  */
-export async function copyPart(ffmpeg: Ffmpeg, source: string, part: Segment, target: string) {
+export async function copyPart(
+  ffmpeg: Ffmpeg,
+  source: string,
+  part: Segment,
+  target: string,
+): Promise<Segment> {
   const start = await findFrame(ffmpeg, source, part.start)
   await writeSafely(target, (file) =>
     ffmpeg.run([
-      ...['-ss', `${start}`, '-i', source, '-t', `${part.end - start}`],
+      ...['-ss', seconds(start), '-i', source, '-t', seconds(part.end - start)],
       ...['-map', '0:v', '-map', '0:a?', '-c', 'copy', '-movflags', '+faststart', file],
     ]),
   )
+  return { start, end: part.end }
 }
 
 /**
@@ -26,7 +34,7 @@ export async function copyPart(ffmpeg: Ffmpeg, source: string, part: Segment, ta
  */
 async function findFrame(ffmpeg: Ffmpeg, source: string, time: number): Promise<number> {
   const log = await ffmpeg.run([
-    ...['-ss', `${time}`, '-i', source, '-t', '0.001'],
+    ...['-ss', seconds(time), '-i', source, '-t', '0.001'],
     ...['-map', '0:v', '-c', 'copy', '-f', 'framecrc', 'pipe:2'],
   ])
   const ticksPerSecond = Number(log.match(/^#tb 0: 1\/(\d+)/m)?.[1])
@@ -51,19 +59,17 @@ export interface JoinOptions {
 /** Joins several parts of a video into one. This encodes the video again. */
 export function joinParts(ffmpeg: Ffmpeg, options: JoinOptions) {
   const { source, parts, hasAudio, encoder, format, target, onProgress, signal } = options
+  const lengths = parts.map(({ start, end }) => end - start)
   // Opening the file once per part lets FFmpeg jump to each part instead of reading everything.
-  const inputs = parts.flatMap(({ start, end }) => [
-    ...['-ss', `${start}`, '-t', `${end - start}`, '-i', source],
+  const inputs = parts.flatMap(({ start }, i) => [
+    ...['-ss', seconds(start), '-t', seconds(lengths[i]), '-i', source],
   ])
-  const streams = parts.map((_, i) => (hasAudio ? `[${i}:v:0][${i}:a:0]` : `[${i}:v:0]`)).join('')
-  const joined = hasAudio ? '[joined][sound]' : '[joined]'
-  const concat = `${streams}concat=n=${parts.length}:v=1:a=${hasAudio ? 1 : 0}${joined}`
 
   return writeSafely(target, (file) =>
     ffmpeg.run(
       [
         ...inputs,
-        ...['-filter_complex', `${concat};[joined]format=nv12[video]`, '-map', '[video]'],
+        ...['-filter_complex', joinFilters(lengths, hasAudio), '-map', '[video]'],
         ...encoderArgs(encoder, format),
         ...(hasAudio ? ['-map', '[sound]', '-c:a', 'aac', '-b:a', `${AUDIO_BITRATE}k`] : []),
         // The parts don't share one grid of frame times. Rounding would move the picture.
@@ -74,11 +80,39 @@ export function joinParts(ffmpeg: Ffmpeg, options: JoinOptions) {
   )
 }
 
+/**
+ * Filters that put the inputs behind each other. Each of them takes up exactly as many seconds
+ * as given here, so everything in the video happens when it should.
+ *
+ * `concat` has to guess how long the last frame of a part is shown, and shifts what comes after
+ * it by up to a frame. Only the end of the sound is certain. So the frames come twice as fast
+ * at first, which makes each part as long as its sound, and get their real times afterwards.
+ */
+function joinFilters(lengths: number[], hasAudio: boolean): string {
+  const parts = lengths.map((length, i) => {
+    const sound = hasAudio ? `[${i}:a:0]apad=whole_dur=${seconds(length)}` : 'anullsrc'
+    return `[${i}:v:0]setpts=PTS/2[v${i}];${sound},atrim=end=${seconds(length)}[a${i}]`
+  })
+  const streams = lengths.map((_, i) => `[v${i}][a${i}]`).join('')
+  let end = 0
+  // The frames of a part are all in the first half of its time.
+  const earlier = lengths.slice(0, -1).map((length) => {
+    end += length
+    return `-${seconds(length)}*gte(T,${seconds(end - length / 4)})`
+  })
+  return [
+    ...parts,
+    `${streams}concat=n=${lengths.length}:v=1:a=1[joined][sound]`,
+    `[joined]setpts='(2*T${earlier.join('')})/TB',format=nv12[video]`,
+    ...(hasAudio ? [] : ['[sound]anullsink']),
+  ].join(';')
+}
+
 /** Saves one frame of a video as a small picture. */
 export function savePicture(ffmpeg: Ffmpeg, source: string, time: number, target: string) {
   return writeSafely(target, (file) =>
     ffmpeg.run([
-      ...['-ss', `${time}`, '-i', source, '-frames:v', '1'],
+      ...['-ss', seconds(time), '-i', source, '-frames:v', '1'],
       ...['-vf', 'scale=640:-2', '-q:v', '4', file],
     ]),
   )
@@ -89,4 +123,9 @@ export function repair(ffmpeg: Ffmpeg, file: string) {
   return writeSafely(file, (repaired) =>
     ffmpeg.run(['-i', file, '-map', '0', '-c', 'copy', '-movflags', '+faststart', repaired]),
   )
+}
+
+/** FFmpeg doesn't understand very small numbers the way JavaScript writes them. */
+function seconds(time: number): string {
+  return time.toFixed(6)
 }

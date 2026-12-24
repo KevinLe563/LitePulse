@@ -185,15 +185,15 @@ export class LiveRecording {
   private async cutClip(part: Segment): Promise<Video> {
     const { ffmpeg, library, onChange } = this.tools
     const happened = this.events.filter((event) => event.kind !== 'bookmark')
-    const events = eventsBetween(happened, part.start, part.end)
-    const title = describeEvents(events, this.game)
+    const title = describeEvents(eventsBetween(happened, part.start, part.end), this.game)
     const createdAt = this.video.createdAt + part.start * 1000
     const name = `${GAMES[this.game].name} ${timestamp(createdAt)} ${title}`
     const file = library.newFile('clip', name)
 
-    await copyPart(ffmpeg, library.pathOf(this.video), part, join(library.folder, file))
-    const duration = part.end - part.start
-    const details = { file, title, game: this.game, createdAt, duration, events }
+    const target = join(library.folder, file)
+    const { start, end } = await copyPart(ffmpeg, library.pathOf(this.video), part, target)
+    const events = eventsBetween(happened, start, end)
+    const details = { file, title, game: this.game, createdAt, duration: end - start, events }
     const clip = await library.add({ kind: 'clip', ...details })
     this.clipCount++
     onChange()

@@ -26,7 +26,7 @@ export interface SaveClipTools {
   ffmpeg: Ffmpeg
   encoder: Encoder
   library: Library
-  settings: Settings
+  settings: Pick<Settings, 'fps' | 'quality'>
   /** Called with a number from 0 to 1. */
   onProgress: (progress: number) => void
   signal: AbortSignal
@@ -43,8 +43,9 @@ export async function saveClip(request: ClipRequest, tools: SaveClipTools): Prom
   const file = library.newFile('clip', title)
   const target = join(library.folder, file)
   const duration = parts.reduce((sum, { start, end }) => sum + end - start, 0)
+  let saved = parts
   if (parts.length === 1) {
-    await copyPart(ffmpeg, source, parts[0], target)
+    saved = [await copyPart(ffmpeg, source, parts[0], target)]
   } else {
     const { width, height, hasAudio } = await ffmpeg.probe(source)
     const { fps, quality } = settings
@@ -59,7 +60,7 @@ export async function saveClip(request: ClipRequest, tools: SaveClipTools): Prom
       signal,
     })
   }
-  const events = eventsInParts(video.events, parts)
+  const events = eventsInParts(video.events, saved)
   const { game } = video
   return library.add({ kind: 'clip', file, title, game, createdAt: Date.now(), duration, events })
 }

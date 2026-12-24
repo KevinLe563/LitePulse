@@ -64,6 +64,20 @@ export async function playSignals(fps: number) {
   }
 }
 
+/** Makes a video of such a game. Some frames are missing, like in a real recording. */
+export async function makeSignals(ffmpeg: Ffmpeg, file: string, seconds: number, fps: number) {
+  const isOn = (time: string) => `lt(mod(${time},${SIGNAL_EVERY}),${SIGNAL_LENGTH})`
+  const { width, height } = FRAME
+  const picture = `color=black:size=${width}x${height}:rate=${fps}:duration=${seconds}`
+  const flashes = `geq=lum='if(${isOn('T')},220,20)':cb=128:cr=128`
+  const tones = `if(${isOn('t')},0.2*sin(2*PI*1000*t),0)`
+  await ffmpeg.run([
+    ...['-f', 'lavfi', '-i', `${picture},select='mod(n,7)-3',${flashes},format=yuv420p`],
+    ...['-f', 'lavfi', '-i', `aevalsrc='${tones}':sample_rate=${AUDIO_RATE}:duration=${seconds}`],
+    ...['-c:v', 'libx264', '-g', `${fps}`, '-bf', '0', '-fps_mode', 'vfr', '-c:a', 'aac', file],
+  ])
+}
+
 /** A flash in a video. */
 export interface Signal {
   /** Seconds from the start of the video. */

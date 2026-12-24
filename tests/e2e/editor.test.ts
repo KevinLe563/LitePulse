@@ -70,7 +70,7 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
     expect(clip).toMatchObject({ title: 'Double kill', game: 'valorant', starred: false })
     expect(clip.duration).toBeCloseTo(17)
     expect((await probe(clip)).duration).toBeCloseTo(17, 0)
-    expect(clip.events.map((event) => event.time)).toEqual([8, 12])
+    expect(clip.events.map(({ time }) => Math.round(100 * time) / 100)).toEqual([8, 12])
 
     await button('Open').click()
     await app.page.getByRole('heading', { name: 'Double kill' }).waitFor()

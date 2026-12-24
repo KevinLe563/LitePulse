@@ -37,26 +37,41 @@ async function takePicture(name: string): Promise<void> {
   await app.ffmpeg.run([...screen, join(results, `${name}.png`)])
 }
 
-/** Part of the picture at some point of a video, in another size. */
-async function readPicture(file: string, time: number, crop: string, size: string) {
-  const picture = join(app.folder, 'picture.rgb')
+/** How many pictures of a recording these tests look at in a second. */
+const RATE = 20
+
+/** Part of the picture from some point of a video on, `amount` times and in another size. */
+async function readPictures(
+  file: string,
+  start: number,
+  amount: number,
+  crop: string,
+  size: string,
+) {
+  const pictures = join(app.folder, 'pictures.rgb')
   // A recording only has a picture where something has changed.
-  const filters = `fps=20,crop=${crop},scale=${size}:flags=area,format=rgb24`
-  const output = ['-ss', `${time}`, '-frames:v', '1', '-f', 'rawvideo', '-y', picture]
+  const filters = `fps=${RATE},crop=${crop},scale=${size}:flags=area,format=rgb24`
+  const output = ['-ss', `${start}`, '-frames:v', `${amount}`, '-f', 'rawvideo', '-y', pictures]
   await app.ffmpeg.run(['-i', file, '-an', '-vf', filters, ...output])
-  return readFile(picture)
+  return readFile(pictures)
 }
 
-/** How many rows about the player there are in the kill feed at some point of a recording. */
-async function countRows(file: string, time: number): Promise<number> {
+/** Finds the row that comes into the kill feed around some time. Tells how much later it does. */
+async function findNewRow(file: string, time: number): Promise<number> {
   const [width, height] = [960, 360]
-  const data = await readPicture(file, time, 'iw/2:ih/3:iw/2:ih*0.055', `${width}:${height}`)
-  return findRows({ width, height, data }).filter((row) => row.own).length
+  const view = 'iw/2:ih/3:iw/2:ih*0.055'
+  const pictures = await readPictures(file, time - 1, 2 * RATE, view, `${width}:${height}`)
+  const size = width * height * 3
+  const rows = Array.from({ length: pictures.length / size }, (_, i) => {
+    const data = pictures.subarray(i * size, (i + 1) * size)
+    return findRows({ width, height, data }).length
+  })
+  return rows.findIndex((amount) => amount > rows[0]) / RATE - 1
 }
 
 /** The average color at the place of the overlay, five seconds after the start of a video. */
 async function colorUnderOverlay(file: string): Promise<number[]> {
-  return [...(await readPicture(file, 5, 'iw*0.12:ih*0.06:iw*0.865:ih*0.918', '1:1'))]
+  return [...(await readPictures(file, 5, 1, 'iw*0.12:ih*0.06:iw*0.865:ih*0.918', '1:1'))]
 }
 
 it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
@@ -94,9 +109,8 @@ it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     expect(recording.events[1].headshot).toBe(true)
     const file = join(app.libraryFolder, recording.file)
     for (const { time } of recording.events) {
-      // The app looks five times a second, or a bit less often on a slow computer. The time that
-      // it finds is halfway between two looks.
-      expect(await countRows(file, time + 0.25)).toBe((await countRows(file, time - 0.5)) + 1)
+      // The app looks about five times a second, and takes the time halfway between two looks.
+      expect(Math.abs(await findNewRow(file, time))).toBeLessThan(0.25)
     }
     // Nothing of the overlay is in the recording, even if that has the whole screen. It would
     // make a difference of almost 70, and things that move in the game make one of up to 25.

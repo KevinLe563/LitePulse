@@ -7,8 +7,22 @@ import { GAMES, type GameId } from '../../shared/games.ts'
 /** Resolves to a picture in the PNG format, or to nothing if the game isn't installed. */
 export type ReadIcon = (game: GameId) => Promise<Buffer | undefined>
 
-/** Where Windows keeps its list of the programs that this user has installed. */
-const PROGRAMS = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+interface Key {
+  root: number
+  path: string
+}
+
+const CURRENT_USER = 0x80000001 | 0
+const EVERYBODY = 0x80000002 | 0
+
+/** Where Windows keeps its lists of installed programs. */
+const LIST = 'Microsoft\\Windows\\CurrentVersion\\Uninstall'
+const LISTS: Key[] = [
+  { root: CURRENT_USER, path: `Software\\${LIST}` },
+  { root: EVERYBODY, path: `Software\\${LIST}` },
+  // For what 32-bit programs have installed, such as Steam.
+  { root: EVERYBODY, path: `Software\\WOW6432Node\\${LIST}` },
+]
 
 /**
  * Creates a function that reads the icon of an installed game, which is the one that Windows
@@ -19,10 +33,11 @@ export function createIconReader(): ReadIcon {
   const registry = loadRegistry()
 
   return async (game) => {
-    const { name, starter } = GAMES[game]
-    const entry = registry
-      .list(PROGRAMS)
-      .find((entry) => registry.read(entry, 'DisplayName')?.toLowerCase() === name.toLowerCase())
+    const { name, nickname = name, starter } = GAMES[game]
+    const names = [name.toLowerCase(), nickname.toLowerCase()]
+    const entry = LISTS.flatMap(registry.list).find((entry) =>
+      names.includes(registry.read(entry, 'DisplayName')?.toLowerCase() ?? ''),
+    )
     if (!entry) return undefined
     // There can be quotes around the path, and the number of an icon in the file behind it.
     const [, icon] = registry.read(entry, 'DisplayIcon')?.match(/^"?(.+?)"?(?:,-?\d+)?$/) ?? []
@@ -37,11 +52,10 @@ export function createIconReader(): ReadIcon {
   }
 }
 
-const CURRENT_USER = 0x80000001 | 0
 const MAY_READ = 0x20019
 const ONLY_TEXT = 0x2
 
-/** Reads the settings that Windows and its programs keep for this user. */
+/** Reads the settings that Windows and its programs keep. */
 function loadRegistry() {
   const advapi32 = koffi.load('advapi32.dll')
   const openKey = advapi32.func(
@@ -56,24 +70,24 @@ function loadRegistry() {
   )
 
   /** The keys inside of another one. */
-  function list(key: string): string[] {
+  function list({ root, path }: Key): Key[] {
     const handle = [0]
-    if (openKey(CURRENT_USER, key, 0, MAY_READ, handle) !== 0) return []
-    const keys: string[] = []
+    if (openKey(root, path, 0, MAY_READ, handle) !== 0) return []
+    const keys: Key[] = []
     // No name is longer than 255 characters.
     const name = Buffer.alloc(512)
     for (let length = [256]; ; length = [256]) {
       if (nextKey(handle[0], keys.length, name, length, null, null, null, null) !== 0) break
-      keys.push(`${key}\\${name.toString('utf16le', 0, length[0] * 2)}`)
+      keys.push({ root, path: `${path}\\${name.toString('utf16le', 0, length[0] * 2)}` })
     }
     closeKey(handle[0])
     return keys
   }
 
-  function read(key: string, name: string): string | undefined {
+  function read({ root, path }: Key, name: string): string | undefined {
     const data = Buffer.alloc(2048)
     const size = [data.length]
-    if (getValue(CURRENT_USER, key, name, ONLY_TEXT, null, data, size) !== 0) return undefined
+    if (getValue(root, path, name, ONLY_TEXT, null, data, size) !== 0) return undefined
     const [text] = data.toString('utf16le', 0, size[0]).split('\0', 1)
     return text || undefined
   }

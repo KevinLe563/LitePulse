@@ -8,9 +8,9 @@ on:
   # The website and the texts for GitHub have nothing to do with the app.
   push:
     branches: [master]
-    paths-ignore: [site/**, '*.md']
+    paths-ignore: [site/**, "*.md"]
   pull_request:
-    paths-ignore: [site/**, '*.md']
+    paths-ignore: [site/**, "*.md"]
 
 permissions:
   contents: read

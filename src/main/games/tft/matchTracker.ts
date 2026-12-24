@@ -33,8 +33,9 @@ export class MatchTracker {
   private fight: Fight | undefined
   /** The result of the last fight, until it is clear whether the match goes on after it. */
   private result: { isWon: boolean; start: number; time: number; lastSeen: number } | undefined
-  /** What the last look has shown below the row, and how many looks in a row that was. */
+  /** What the last look has shown below the row, since when, and how many looks that was. */
   private sign: OwnRow['fight']
+  private signSince = 0
   private repeats = 0
   /** How many looks in a row have shown no health. */
   private zeros = 0
@@ -57,8 +58,12 @@ export class MatchTracker {
     // The match goes on behind whatever is on top of it, but that covers the rest.
     if (row.isDimmed) return []
     this.zeros = row.health === 0 ? this.zeros + 1 : 0
-    this.repeats = row.fight === this.sign ? this.repeats + 1 : 1
-    this.sign = row.fight
+    if (row.fight !== this.sign) {
+      this.sign = row.fight
+      this.signSince = time
+      this.repeats = 0
+    }
+    this.repeats++
 
     if (row.fight === 'won' || row.fight === 'lost') {
       this.end(row.fight === 'won', time)
@@ -95,7 +100,7 @@ export class MatchTracker {
     this.fight = undefined
     // Everybody wins against the monsters.
     if (fight.monsters > fight.dots / 2) return
-    this.result = { isWon, start: fight.start, time, lastSeen: time }
+    this.result = { isWon, start: fight.start, time: this.signSince, lastSeen: time }
   }
 
   private report(isMatchOver: boolean): GameEvent[] {

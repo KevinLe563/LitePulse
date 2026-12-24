@@ -38,7 +38,7 @@ function play({ feed, seconds, scene, feedTime = (time) => time }: Match): strin
     const rows = feed
       .filter(({ at }) => now >= at && now < at + ROW_LIFETIME + EMPTY_TIME)
       .map((row) => (now < row.at + ROW_LIFETIME ? row : undefined))
-    const found = detector.look(drawFeed({ rows, ...scene?.(time) }), time)
+    const found = detector.look(drawFeed({ rows, ...scene?.(time) }), time, time)
     // Clips count on this.
     for (const event of found) expect(time - event.time).toBeLessThan(REPORT_DELAY)
     events.push(...found)

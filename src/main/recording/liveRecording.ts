@@ -116,7 +116,7 @@ export class LiveRecording {
         ffmpegPath: ffmpeg.path,
         capture: { source, scaler, encoder, fps, quality, view, looksPerSecond, file: path },
         sound,
-        onLook: (image, time) => this.look(image, time),
+        onLook: (image, time, now) => this.look(image, time, now),
       })
       this.video = await library.add({
         kind: 'recording',
@@ -135,8 +135,8 @@ export class LiveRecording {
     }
   }
 
-  private look(image: RgbImage, time: number): void {
-    this.findEvents(() => this.detector.look(image, time))
+  private look(image: RgbImage, time: number, now: number): void {
+    this.findEvents(() => this.detector.look(image, time, now))
     const { undecidedSince = time } = this.detector
     this.cutReadyClips(Math.min(undecidedSince, time - this.tools.pack.reportDelay))
   }

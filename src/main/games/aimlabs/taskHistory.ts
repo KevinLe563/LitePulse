@@ -40,8 +40,8 @@ export class TaskHistory implements EventDetector {
     this.file = file
   }
 
-  look(_image: RgbImage, time: number): GameEvent[] {
-    this.videoStart = Date.now() - time * 1000
+  look(_image: RgbImage, _time: number, now: number): GameEvent[] {
+    this.videoStart = Date.now() - now * 1000
     let results: Result[] = []
     try {
       if (this.hasLog() || this.hasChanged()) results = this.readNew()

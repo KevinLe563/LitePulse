@@ -11,9 +11,10 @@ export interface RgbImage {
 export interface EventDetector {
   /**
    * Returns the events that have become certain since the last look. Gets the part of the
-   * picture that the game's `view` asks for, and the time of the video that it shows.
+   * picture that the game's `view` asks for, the time of the video that it shows, and the time
+   * that it is now. A picture can come in late when the computer is busy.
    */
-  look(image: RgbImage, time: number): GameEvent[]
+  look(image: RgbImage, time: number, now: number): GameEvent[]
   /** Returns the events that were still undecided when the recording ended. */
   flush(): GameEvent[]
   /** When something happened whose event takes longer than the usual delay. */

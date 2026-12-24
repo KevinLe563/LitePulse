@@ -14,7 +14,8 @@ describe('events in League of Legends', () => {
 
   /** Seconds since the recording started. */
   const videoTime = () => (performance.now() - recordingSince) / 1000
-  const look = () => events.push(...detector.look(IMAGE, videoTime()))
+  /** The picture is late, which must not matter. */
+  const look = () => events.push(...detector.look(IMAGE, videoTime() - 0.7, videoTime()))
   /** Keeps looking until this many events have been found, or some more would have been. */
   const waitFor = async (amount: number) => {
     await vi.waitFor(() => {

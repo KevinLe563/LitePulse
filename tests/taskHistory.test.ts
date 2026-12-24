@@ -34,8 +34,9 @@ describe('the tasks in Aimlabs', () => {
 
   /** What is found once a change of the file is over. */
   function look(): GameEvent[] {
-    const time = (Date.now() - videoStart) / 1000
-    return [...detector.look(IMAGE, time), ...detector.look(IMAGE, time)]
+    const now = (Date.now() - videoStart) / 1000
+    // The picture is late, which must not matter.
+    return [...detector.look(IMAGE, now - 3, now), ...detector.look(IMAGE, now - 3, now)]
   }
 
   function open(journal?: 'delete' | 'wal'): void {

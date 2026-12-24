@@ -35,8 +35,8 @@ export class MatchEvents implements EventDetector {
     this.address = address
   }
 
-  look(_image: RgbImage, time: number): GameEvent[] {
-    if (!this.isAsking) void this.askGame(time)
+  look(_image: RgbImage, _time: number, now: number): GameEvent[] {
+    if (!this.isAsking) void this.askGame(now)
     return this.flush()
   }
 
@@ -44,7 +44,7 @@ export class MatchEvents implements EventDetector {
     return this.found.splice(0)
   }
 
-  private async askGame(time: number): Promise<void> {
+  private async askGame(videoTime: number): Promise<void> {
     this.isAsking = true
     const askedAt = performance.now()
     try {
@@ -57,7 +57,7 @@ export class MatchEvents implements EventDetector {
       const { Events } = await this.ask<{ Events: MatchEvent[] }>('eventdata')
       if (Events.length === this.known) return
       const { gameTime } = await this.ask<{ gameTime: number }>('gamestats')
-      const now = time + (performance.now() - askedAt) / 1000
+      const now = videoTime + (performance.now() - askedAt) / 1000
       for (const event of Events.slice(this.known)) this.add(event, now - gameTime)
       this.known = Events.length
     } catch {

@@ -43,8 +43,8 @@ describe('MatchTracker', () => {
   it('reports won and lost rounds from the first dots to the result', () => {
     const match = `${PAUSE}${FIGHT}WWWW${PAUSE}${FIGHT}LL${PAUSE}`
     expect(play(match)).toEqual([
-      ['win', 40, 53],
-      ['loss', 96, 109],
+      ['win', 40, 52],
+      ['loss', 96, 108],
     ])
   })
 
@@ -56,20 +56,20 @@ describe('MatchTracker', () => {
 
   it('waits for a result while the row moves to another place', () => {
     const match = `${FIGHT}${'-'.repeat(20)}LL${PAUSE}`
-    expect(play(match)).toEqual([['loss', 0, 33]])
+    expect(play(match)).toEqual([['loss', 0, 32]])
   })
 
   it('starts anew with the next match', () => {
     // The player gives up in the middle of a fight.
     const match = `${FIGHT}${' '.repeat(50)}${FIGHT}WW${PAUSE}`
-    expect(play(match)).toEqual([['win', 62, 75]])
+    expect(play(match)).toEqual([['win', 62, 74]])
   })
 
   it('does not trust a single look', () => {
-    expect(play(`${FIGHT}L${FIGHT}WW${PAUSE}`)).toEqual([['win', 0, 26]])
+    expect(play(`${FIGHT}L${FIGHT}WW${PAUSE}`)).toEqual([['win', 0, 25]])
     // Something white in the dark passed for the dots of a fight.
     expect(play(`o${PAUSE}WW${PAUSE}`)).toEqual([])
-    expect(play(`o${PAUSE}${FIGHT}WW${PAUSE}`)).toEqual([['win', 41, 54]])
+    expect(play(`o${PAUSE}${FIGHT}WW${PAUSE}`)).toEqual([['win', 41, 53]])
   })
 
   it('waits until it is clear that the match goes on', () => {
@@ -78,11 +78,11 @@ describe('MatchTracker', () => {
       [...looks].flatMap((look) => tracker.add(LOOKS[look], false, time++ / LOOKS_PER_SECOND))
     let time = 0
     expect(show(`${FIGHT}WWWW`)).toEqual([])
-    expect(tracker.undecidedSince).toBe(6.5)
+    expect(tracker.undecidedSince).toBe(6)
     // Other things cover the list for a while, and then the player takes long to choose one.
     expect(show(' '.repeat(30))).toEqual([])
     expect(show('~'.repeat(90))).toEqual([])
-    expect(show('---')).toMatchObject([{ kind: 'win', time: 6.5 }])
+    expect(show('---')).toMatchObject([{ kind: 'win', time: 6 }])
     expect(tracker.undecidedSince).toBeUndefined()
   })
 
@@ -90,7 +90,7 @@ describe('MatchTracker', () => {
     expect(play(`${FIGHT}WWWWWWW${' '.repeat(50)}`)).toEqual([['victory', 0, 18]])
     // This also works when the player leaves right after it.
     expect(play(`${FIGHT}WWWWWWW${' '.repeat(12)}`, true)).toEqual([['victory', 0, 18]])
-    expect(play(`${FIGHT}WWW`, true)).toEqual([['win', 0, 13]])
+    expect(play(`${FIGHT}WWW`, true)).toEqual([['win', 0, 12]])
   })
 
   it('reports when the player is knocked out', () => {

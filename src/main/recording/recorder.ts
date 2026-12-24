@@ -34,10 +34,10 @@ export interface RecorderOptions {
   capture: Omit<CaptureOptions, 'audioPort'>
   sound?: SoundSource
   /**
-   * Gets a part of the picture every now and then, and the time of the video that it
-   * shows. It can come in late when the computer is busy.
+   * Gets a part of the picture every now and then, the time of the video that it shows, and
+   * the time that it is now. It can come in late when the computer is busy.
    */
-  onLook: (image: RgbImage, time: number) => void
+  onLook: (image: RgbImage, time: number, now: number) => void
 }
 
 /** How long to wait for the first picture. A game that is minimised gives none. */
@@ -158,7 +158,8 @@ export class Recorder {
         if (filled < buffer.length) return
         filled = 0
         this.started.resolve()
-        onLook(image, readTime(buffer.subarray(size)))
+        const time = readTime(buffer.subarray(size))
+        onLook(image, time, Math.max(time, this.time))
       }
     })
   }

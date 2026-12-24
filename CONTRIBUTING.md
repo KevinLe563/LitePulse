@@ -59,7 +59,7 @@ Set its number in `package.json` and push that. Then create a release on the Rel
 
 Updates and games come from the releases of the repository in `package.json`. If you publish a version of your own, change that, and register it with Riot first, for [VALORANT](https://developer.riotgames.com/docs/valorant), [League of Legends](https://developer.riotgames.com/docs/lol) and [Teamfight Tactics](https://developer.riotgames.com/docs/tft). Riot wants that for every product for its players.
 
-The FFmpeg in the installer is version 9.1, built by [gyan.dev](https://www.gyan.dev/ffmpeg/builds/). Its licence, and where to get its source code, are in `resources\ffmpeg` of the installed app.
+The FFmpeg in the installer is version 9.1, built by [gyan.dev](https://www.gyan.dev/ffmpeg/builds/). Its license, and where to get its source code, are in `resources\ffmpeg` of the installed app.
 
 ## The website
 

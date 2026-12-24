@@ -44,8 +44,8 @@ On Windows 10, LitePulse records the whole screen that the game is on, so other 
 
 If something doesn't work, [open an issue](https://github.com/LiteSuite/LitePulse/issues). To build LitePulse yourself or to add a game, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Licences
+## License
 
-LitePulse is open source, under the [MIT licence](LICENSE). It comes with [FFmpeg](https://ffmpeg.org), under the [GPL version 3](https://www.gnu.org/licenses/gpl-3.0.html), and with the font [Figtree](https://github.com/erikdkennedy/figtree), under the [SIL Open Font License](https://openfontlicense.org).
+LitePulse is open source, under the [MIT license](LICENSE). It comes with [FFmpeg](https://ffmpeg.org), under the [GPL version 3](https://www.gnu.org/licenses/gpl-3.0.html), and with the font [Figtree](https://github.com/erikdkennedy/figtree), under the [SIL Open Font License](https://openfontlicense.org).
 
 LitePulse isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

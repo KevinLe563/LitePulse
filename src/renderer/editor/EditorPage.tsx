@@ -50,7 +50,9 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
   // The timeline turns the page when the playhead reaches its end.
   useEffect(() => {
     if (!isPlaying || (time >= view.start && time <= view.end)) return
-    setView(moveView(view, time - 0.05 * (view.end - view.start), duration))
+    const next = moveView(view, time - 0.05 * (view.end - view.start), duration)
+    // The last page stays, even if the file goes on for a moment.
+    if (next.start !== view.start) setView(next)
   }, [isPlaying, time, view, duration])
 
   const jump = (seconds: number) => seek(Math.max(0, Math.min(duration, time + seconds)))

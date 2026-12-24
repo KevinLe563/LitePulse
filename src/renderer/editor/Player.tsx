@@ -1,5 +1,5 @@
 import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
-import { type RefObject, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, type RefObject, useEffect, useRef, useState } from 'react'
 import { Select } from '../components/Select.tsx'
 import { formatTime } from '../format.ts'
 import styles from './Player.module.css'
@@ -27,10 +27,18 @@ export function Player({ frame, player, duration }: PlayerProps) {
   const [isIdle, setIsIdle] = useState(true)
   const timer = useRef<number>(undefined)
   const lastVolume = useRef(1)
+  /** Whether the last click, or the first one of a double click, was meant for the video. */
+  const isForVideo = useRef(true)
   const onMouseMove = () => {
     setIsIdle(false)
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setIsIdle(true), IDLE_TIME)
+  }
+  const onMouseDown = ({ detail, target, currentTarget }: MouseEvent<HTMLElement>) => {
+    if (detail > 1) return
+    // The menu lies on top of the video. A click next to it closes it, and does nothing else.
+    const isMenuOpen = currentTarget.querySelector('select:open') !== null
+    isForVideo.current = target === ref.current && !isMenuOpen
   }
   const toggleSound = () => {
     if (volume > 0) lastVolume.current = volume
@@ -43,6 +51,7 @@ export function Player({ frame, player, duration }: PlayerProps) {
       ref={frame}
       className={styles.player}
       data-idle={isIdle && isPlaying}
+      onMouseDownCapture={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseLeave={() => setIsIdle(true)}
     >
@@ -51,8 +60,8 @@ export function Player({ frame, player, duration }: PlayerProps) {
         ref={ref}
         preload="auto"
         disablePictureInPicture
-        onClick={toggle}
-        onDoubleClick={() => toggleFullscreen(frame)}
+        onClick={() => isForVideo.current && toggle()}
+        onDoubleClick={() => isForVideo.current && toggleFullscreen(frame)}
       />
       <div className={styles.controls}>
         {isFullscreen && (

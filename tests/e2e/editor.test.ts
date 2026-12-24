@@ -174,9 +174,16 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
 
   it('plays faster or slower', async () => {
     const { keyboard } = app.page
+    const video = app.page.locator('video')
     const speed = app.page.getByRole('combobox', { name: 'Playback speed' })
     const rate = () => app.page.evaluate(() => document.querySelector('video')?.playbackRate)
-    await app.page.locator('video').hover()
+    /** How far the video gets in a second. */
+    const pace = async () => {
+      const start = await position()
+      await app.page.waitForTimeout(1000)
+      return (await position()) - start
+    }
+    await video.hover()
     await speed.click()
     // Escape only closes the menu, and not the editor.
     await keyboard.press('Escape')
@@ -191,6 +198,23 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
     await button('Pause').waitFor()
     expect(await app.page.locator(':focus-visible').count()).toBe(0)
     expect(await rate()).toBe(2)
+
+    // The menu lies on top of the video, so that is where the second click goes.
+    await video.hover()
+    await speed.click()
+    await app.page.getByRole('option', { name: '4×' }).dblclick()
+    await expect.poll(rate).toBe(4)
+    await expect.poll(pace).toBeGreaterThan(3)
+    // A click next to the menu closes it.
+    await speed.click()
+    await video.click({ position: { x: 50, y: 50 } })
+    await expect.poll(() => app.page.locator('select:open').count()).toBe(0)
+    // Neither of them has done anything else.
+    await app.page.waitForTimeout(300)
+    expect(await button('Pause').isVisible()).toBe(true)
+    expect(await app.page.evaluate(() => document.fullscreenElement)).toBeNull()
+    await video.click({ position: { x: 50, y: 50 } })
+    await button('Play').waitFor()
   })
 
   it('changes a part by dragging its edges', async () => {

@@ -90,10 +90,18 @@ export interface Signal {
 
 /** Finds all flashes that have a tone. */
 export async function findSignals(ffmpeg: Ffmpeg, file: string): Promise<Signal[]> {
-  const filters = ['-vf', 'showinfo', '-af', 'silencedetect=noise=-30dB:duration=0.5']
-  const log = await ffmpeg.run(['-i', file, ...filters, '-f', 'null', '-'])
+  // The picture gets an output of its own. In the log, other lines can end up inside its lines.
+  const picture = ['-vf', 'signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-']
+  const sound = ['-af', 'silencedetect=noise=-30dB:duration=0.5']
+  let seen = ''
+  const log = await ffmpeg.run(['-i', file, ...picture, ...sound, '-f', 'null', '-'], {
+    onOutput: (data) => {
+      seen += data
+    },
+  })
   const heard = [...log.matchAll(/silence_end: ([\d.]+)/g)].map(([, time]) => Number(time))
-  const frames = [...log.matchAll(/pts_time:([\d.]+).* mean:\[(\d+)/g)].map(([, time, mean]) => ({
+  const brightness = /pts_time:([\d.]+)\s+lavfi\.signalstats\.YAVG=([\d.]+)/g
+  const frames = [...seen.matchAll(brightness)].map(([, time, mean]) => ({
     time: Number(time),
     isWhite: Number(mean) > 128,
   }))

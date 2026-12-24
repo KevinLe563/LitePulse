@@ -68,6 +68,6 @@ describe.skipIf(!hasFfmpeg)('recording the microphone', () => {
     // Anywhere else in the row, a click still changes the setting.
     await page.getByText('Microphone', { exact: true }).click()
     await page.getByRole('button', { name: 'Allow in Windows' }).waitFor({ state: 'detached' })
-    expect((await app.savedSettings()).recordMicrophone).toBe(false)
+    await expect.poll(async () => (await app.savedSettings()).recordMicrophone).toBe(false)
   })
 })

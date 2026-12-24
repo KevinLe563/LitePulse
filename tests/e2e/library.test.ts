@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { cp, readdir, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -78,7 +78,9 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
 
     await copy('Ace')
     await done.waitFor()
-    expect(await copiedFile()).toBe(join(app.libraryFolder, 'Clips', 'Ace.mp4'))
+    // Windows can have two names for the same folder.
+    const original = join(app.libraryFolder, 'Clips', 'Ace.mp4')
+    expect(realpathSync.native(await copiedFile())).toBe(realpathSync.native(original))
     await page.getByRole('button', { name: 'Dismiss' }).click()
 
     await copy('Huge')

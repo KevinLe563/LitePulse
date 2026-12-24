@@ -111,6 +111,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
       onStarted: () => world.greetings++,
       onClipSaved: (clip) => world.clips.push(clip),
       onFinished: (result) => world.results.push(result),
+      onBlind: (game) => world.problems.push(`Blind in ${game}`),
       onProblem: (message) => world.problems.push(message),
     })
     service.start()

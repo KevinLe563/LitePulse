@@ -26,7 +26,7 @@ npm run dev
 | `npm run package`        | Builds the installer into `dist`                              |
 | `npm run format`         | Formats the code and fixes what it can                        |
 
-To try the app without a game, set `LITEPULSE_TEST_GAME` to the path of a text file that holds the path of a gameplay video. The "game" is open for as long as that text file exists. It is VALORANT, unless the second line of the file says `league`, `tft` or `aimlabs`. This also works on Linux, with `LITEPULSE_FFMPEG` set to an FFmpeg of version 9.1 or newer, but without the sound of the computer.
+To try the app without a game, set `LITEPULSE_TEST_GAME` to the path of a text file that holds the path of a gameplay video. The "game" is open for as long as that text file exists. It is VALORANT, unless the second line of the file says `cs2`, `league`, `tft` or `aimlabs`. This also works on Linux, with `LITEPULSE_FFMPEG` set to an FFmpeg of version 9.1 or newer, but without the sound of the computer.
 
 The Windows workflow builds the installer and tries it out. To try changes that aren't released yet, open its latest run under **Actions** and download **LitePulse-Setup**. GitHub keeps it for a week. The app can only download games from a release. So start it, copy the files in `games` to `%APPDATA%\LitePulse\games`, and then add your games.
 
@@ -38,14 +38,14 @@ The Windows workflow builds the installer and tries it out. To try changes that 
 | `src/main/ffmpeg`    | Commands for FFmpeg: capture, encoders, cutting, joining            |
 | `src/main/games`     | Finds events, one folder per game                                   |
 | `src/main/library`   | Videos on the disk, the storage limit, saving clips and montages    |
-| `src/main/windows`   | Asks Windows for a game's window, its icon and its sound            |
+| `src/main/windows`   | Asks Windows for a game's window, folder, icon and sound            |
 | `src/renderer`       | The window: library, editor, montages, settings                     |
 | `src/shared`         | Used by both sides: settings, rules for clips, the API between them |
 | `site`               | The website, which isn't part of the app                            |
 
 ## Adding a game
 
-LitePulse never opens a game's process, reads its memory or changes its files, because anti-cheat software watches for that. Please keep it that way.
+LitePulse never opens a game's process, reads its memory or changes its files, because anti-cheat software watches for that. Please keep it that way. Some games have an official way to tell other programs what happens in them, which is better than any other. For Counter-Strike 2, that takes a small file of our own in the game's folder. The `connect` function of its pack puts it there.
 
 1. Describe the game in `src/shared/games.ts`, and add its ID to `src/shared/settings.ts`. It then shows up in the settings.
 2. Choose a drawing for it in `src/renderer/components/GameIcon.tsx`. Players see it until they install the game, which then has its real icon.

@@ -34,6 +34,7 @@ const gameSchema = z.object({
 const perGame = <Value extends z.ZodType>(value: Value) =>
   z.object({
     valorant: value.optional(),
+    cs2: value.optional(),
     league: value.optional(),
     tft: value.optional(),
     aimlabs: value.optional(),
@@ -81,6 +82,7 @@ export type GameSettings = z.infer<typeof gameSchema>
 /** What each game starts with once the player has downloaded it. */
 export const DEFAULT_GAME_SETTINGS: Record<GameId, GameSettings> = {
   valorant: gameSchema.parse({}),
+  cs2: gameSchema.parse({}),
   league: gameSchema.parse({}),
   tft: gameSchema.parse({}),
   // Most of the time, nobody needs a clip of every task. And nothing happens before one.

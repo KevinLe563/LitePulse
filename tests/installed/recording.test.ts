@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -7,8 +8,10 @@ import { findRows } from '../../src/main/games/valorant/killFeed.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { TestApp } from '../e2e/testApp.ts'
 import { AimlabsHistory } from '../support/aimlabsHistory.ts'
+import { CounterStrike } from '../support/counterStrike.ts'
 import { usualGap } from '../support/ffmpeg.ts'
 import { PATIENCE } from '../support/patience.ts'
+import { addPlace, addSteamGame } from '../support/steam.ts'
 import { PretendGame } from './pretendGame.ts'
 
 /**
@@ -163,4 +166,49 @@ it('finds the tasks in Aimlabs, and loses no frames although it rarely looks', a
   expect(recording.events).toMatchObject([{ kind: 'task', name: 'Gridshot' }])
   const gap = await usualGap(app.ffmpeg, join(app.libraryFolder, recording.file), 1)
   expect(gap).toBeLessThan(0.08)
+})
+
+// This changes where Windows believes Steam to be, which nobody wants on a real computer.
+it.skipIf(!process.env.CI)('hears from Counter-Strike 2, wherever Steam has put it', async () => {
+  results = join('test-results', 'Counter-Strike 2')
+  const games = { cs2: DEFAULT_GAME_SETTINGS.cs2 }
+  app = await TestApp.create({ games, maxHeight: 720, fps: 30, quality: 'small' })
+  const steam = join(app.folder, 'Steam')
+  const place = join(app.folder, 'Zoë’s games')
+  await addPlace(steam, place)
+  const folder = await addSteamGame(place, 730, 'Counter-Strike Global Offensive')
+  const configs = join(folder, 'game', 'csgo', 'cfg')
+  await mkdir(configs, { recursive: true })
+  const key = ['HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath']
+  spawnSync('reg', ['add', ...key, '/d', steam.replaceAll('\\', '/'), '/f'])
+  try {
+    game = await PretendGame.create(app.folder, 60, [], 'cs2')
+    await app.open()
+    const recorder = app.page.getByRole('region', { name: 'Recorder' })
+    await recorder.getByText('Waiting for Counter-Strike 2').waitFor()
+    const config = join(configs, 'gamestate_integration_litepulse.cfg')
+    await expect.poll(() => existsSync(config)).toBe(true)
+
+    const match = await CounterStrike.start(config)
+    const playAndStop = async () => {
+      await recorder.getByText(/Kills\s*0/).waitFor()
+      await match.join()
+      await match.kill()
+      await recorder.getByText(/Kills\s*1/).waitFor()
+      await recorder.getByRole('button', { name: 'Stop recording' }).click()
+    }
+    game.open()
+    await playAndStop()
+    // This one starts while the last one is still being saved.
+    await recorder.getByRole('button', { name: 'Start recording' }).click()
+    await playAndStop()
+    await game.close()
+    await recorder.getByText('Waiting for Counter-Strike 2').waitFor()
+
+    const { videos } = await app.state()
+    const events = videos.flatMap((video) => (video.kind === 'recording' ? [video.events] : []))
+    expect(events).toMatchObject([[{ kind: 'kill' }], [{ kind: 'kill' }]])
+  } finally {
+    spawnSync('reg', ['delete', ...key, '/f'])
+  }
 })

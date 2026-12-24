@@ -28,6 +28,8 @@ export interface RecordingTools {
   onChange: () => void
   /** Called when a clip that the player asked for has been saved. */
   onClipSaved: (clip: Video) => void
+  /** Called once when there is no way to tell what happens in the game. */
+  onBlind: (error: unknown) => void
   onProblem: (message: string, error: unknown) => void
 }
 
@@ -130,6 +132,7 @@ export class LiveRecording {
       })
     } catch (error) {
       await this.recorder?.stop()
+      this.findEvents(() => this.detector.flush())
       await rm(path, { force: true })
       throw error
     }
@@ -148,7 +151,7 @@ export class LiveRecording {
     } catch (error) {
       if (this.isDetectorBroken) return
       this.isDetectorBroken = true
-      this.tools.onProblem(`Can't find highlights in ${GAMES[this.game].name}`, error)
+      this.tools.onBlind(error)
     }
   }
 
@@ -205,7 +208,8 @@ export class LiveRecording {
     await this.recorder.stop()
     const { isComplete } = await this.recorder.ended
     const { duration } = await ffmpeg.probe(library.pathOf(this.video))
-    this.findEvents(() => this.detector.flush())
+    // The game may have gone on for a moment without the recorder.
+    this.findEvents(() => this.detector.flush().filter(({ time }) => time <= duration))
     await library.update(this.video.id, { events: this.events })
     this.cutReadyClips(Number.POSITIVE_INFINITY, duration)
     await this.cutting

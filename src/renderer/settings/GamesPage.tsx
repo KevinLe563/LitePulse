@@ -40,7 +40,7 @@ function GameList({ onOpen }: { onOpen: (game: GameId) => void }) {
 
   const isFound = (game: GameId) => {
     const { name, nickname = '' } = GAMES[game]
-    return `${name} ${nickname}`.toLowerCase().includes(search.trim().toLowerCase())
+    return simplify(name + nickname).includes(simplify(search))
   }
   return (
     <>
@@ -71,6 +71,11 @@ function GameList({ onOpen }: { onOpen: (game: GameId) => void }) {
       {!sorted.some(isFound) && <p className={styles.note}>No games found</p>}
     </>
   )
+}
+
+/** "counterstrike2" for "Counter-Strike 2", because nobody types that exactly. */
+function simplify(name: string): string {
+  return name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 }
 
 function GameRow({ game, onOpen }: { game: GameId; onOpen: () => void }) {

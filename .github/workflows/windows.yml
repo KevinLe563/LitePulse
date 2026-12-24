@@ -103,9 +103,15 @@ jobs:
           $folder = "$env:LOCALAPPDATA/Programs/LitePulse"
           $autostart = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run'
           if ('app.litepulse' -notin (Get-Item $autostart).Property) { throw 'LitePulse does not start with Windows.' }
+          $game = "$env:RUNNER_TEMP/Counter-Strike"
+          $config = "$game/game/csgo/cfg/gamestate_integration_litepulse.cfg"
+          New-Item -Force $config
+          $entry = New-Item 'HKLM:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Steam App 730'
+          Set-ItemProperty $entry.PSPath InstallLocation $game
           Start-Process -Wait "$folder/Uninstall LitePulse.exe" /S
           if (Test-Path "$folder/LitePulse.exe") { throw 'LitePulse is still installed.' }
           if ('app.litepulse' -in (Get-Item $autostart).Property) { throw 'Windows still tries to start LitePulse.' }
+          if (Test-Path $config) { throw 'Counter-Strike 2 still tries to tell LitePulse something.' }
 
       # Also for trying a version that isn't released yet.
       - uses: actions/upload-artifact@v7

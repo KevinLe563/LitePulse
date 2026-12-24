@@ -31,7 +31,9 @@ export interface ServiceOptions {
   onClipSaved: (clip: Video) => void
   /** Called when a game has ended and all its clips are ready. */
   onFinished: (result: RecordingResult) => void
-  /** Called for anything that the player should know about. */
+  /** Called when there is no way to tell what happens in the game that is being recorded. */
+  onBlind: (game: GameId, error: unknown) => void
+  /** Called for anything else that the player should know about. */
   onProblem: (message: string, error?: unknown) => void
 }
 
@@ -58,8 +60,8 @@ export class RecordingService {
   private readonly options: ServiceOptions
   private timer: NodeJS.Timeout | undefined
   private looking: Promise<void> | undefined
-  /** The process IDs of the games that were open at the last look. */
-  private open = new Set<number>()
+  /** The games that were open at the last look, recorded or not. */
+  private open: RunningGame[] = []
   private launch: Launch = newLaunch()
   private isStarting = false
   private current: { recording: LiveRecording; window: GameWindow; misses: number } | undefined
@@ -114,6 +116,10 @@ export class RecordingService {
     return { state: this.saving.size > 0 ? 'saving' : 'waiting', problem }
   }
 
+  isOpen(game: GameId): boolean {
+    return this.open.some((running) => running.game === game)
+  }
+
   /** Whether a game is open, recorded or not, or its last clips are being made. */
   get isBusy(): boolean {
     return this.launch.game !== undefined || this.saving.size > 0
@@ -129,8 +135,9 @@ export class RecordingService {
 
   private async followGame(): Promise<void> {
     const games = this.options.findGames()
-    const launched = games.filter(({ processId }) => !this.open.has(processId))
-    this.open = new Set(games.map(({ processId }) => processId))
+    const known = this.open.map(({ processId }) => processId)
+    const launched = games.filter(({ processId }) => !known.includes(processId))
+    this.open = games
     for (const { game } of launched) this.options.onLaunched(game)
 
     const running = this.choose(games)
@@ -166,7 +173,7 @@ export class RecordingService {
 
   private async record({ game, processId }: RunningGame, window: GameWindow): Promise<void> {
     const { chooseSource, chooseSound, loadPack, tools } = this.options
-    const { onProblem, onStatus, onStarted, onClipSaved } = this.options
+    const { onBlind, onProblem, onStatus, onStarted, onClipSaved } = this.options
     const { launch } = this
     const settings = this.options.settings()
     const rules = settings.games[game]
@@ -194,6 +201,7 @@ export class RecordingService {
           rules: () => this.options.settings().games[game] ?? rules,
           onChange: onStatus,
           onClipSaved,
+          onBlind: (error) => onBlind(game, error),
           onProblem,
         },
       )

@@ -1,10 +1,11 @@
-import { rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GameId } from '../../src/shared/games.ts'
 import { DEFAULT_GAME_SETTINGS } from '../../src/shared/settings.ts'
 import { AimlabsHistory } from '../support/aimlabsHistory.ts'
+import { CounterStrike } from '../support/counterStrike.ts'
 import { hasFfmpeg, makeMatch, makeRounds } from '../support/ffmpeg.ts'
 import { LeagueServer, PLAYER } from '../support/leagueServer.ts'
 import { PATIENCE } from '../support/patience.ts'
@@ -110,6 +111,55 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     expect(first.time).toBeGreaterThan(7)
     expect(first.time).toBeLessThan(11)
     expect(second.time - first.time).toBeCloseTo(3, 0)
+  })
+
+  it('hears from Counter-Strike 2 what happens in a match', async () => {
+    const configs = join(app.folder, 'game', 'csgo', 'cfg')
+    await mkdir(configs, { recursive: true })
+    const files = () => readdir(configs)
+    // The game is already open, and only looks for files when it starts.
+    await openGame('cs2')
+    await app.open()
+    const { page } = app
+    const advice = recorder().getByText('Restart Counter-Strike 2 so LitePulse can find highlights')
+    await advice.waitFor()
+    await closeGame()
+    await recorder().getByText('Waiting for a game').waitFor()
+
+    const game = await CounterStrike.start(join(configs, (await files())[0]))
+    await openGame('cs2')
+    const stopButton = recorder().getByRole('button', { name: 'Stop recording' })
+    await stopButton.waitFor()
+    expect(await advice.count()).toBe(0)
+    await game.join({ kills: 7 })
+    await sleep(6000)
+    await game.kill(1, 1)
+    await sleep(2000)
+    await game.kill()
+    await game.assist()
+    await sleep(1000)
+    await game.die()
+    await recorder()
+      .getByText(/Deaths\s*1/)
+      .waitFor()
+    await stopButton.click()
+    await page.getByRole('listitem').getByText('Double kill').waitFor()
+
+    const findRecording = async () =>
+      (await app.state()).videos.find(({ kind, events }) => kind === 'recording' && events.length)
+    const recording = await vi.waitUntil(findRecording, { timeout: 10_000 * PATIENCE })
+    expect(kinds(recording.events)).toEqual(['kill', 'kill', 'assist', 'death'])
+    const [first, second, , death] = recording.events
+    expect([first.headshot, second.headshot]).toEqual([true, undefined])
+    expect(first.time).toBeGreaterThan(5.5)
+    expect(second.time - first.time).toBeCloseTo(2, 0)
+    expect(death.time - second.time).toBeCloseTo(1, 0)
+
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: /^Counter-Strike 2/ }).click()
+    await page.getByRole('button', { name: 'Remove' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+    await expect.poll(files).toEqual([])
   })
 
   it('counts rounds in Teamfight Tactics, and clips the end of the match', async () => {

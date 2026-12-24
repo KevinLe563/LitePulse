@@ -5,7 +5,7 @@ import { protocol } from 'electron'
 import { GAME_IDS } from '../shared/games.ts'
 import type { Library } from './library/library.ts'
 import type { Songs } from './library/songs.ts'
-import type { ReadIcon } from './windows/gameIcons.ts'
+import type { InstalledGames } from './windows/installedGames.ts'
 
 /** Has to run before the app is ready. */
 export function registerMediaProtocol(): void {
@@ -16,7 +16,7 @@ export function registerMediaProtocol(): void {
 interface MediaSources {
   library: () => Library
   songs: Songs
-  readIcon: ReadIcon
+  readIcon: InstalledGames['readIcon']
 }
 
 /**

@@ -8,9 +8,11 @@ import { call, useAppState } from './state.tsx'
 
 /** Shows what the recorder is doing, with the buttons that make sense at that moment. */
 export function Recorder() {
-  const { recorder, libraryProblem, soundProblems } = useAppState()
-  const { computer, microphone } = recorder.state === 'recording' ? soundProblems : {}
-  const problem = libraryProblem ?? recorder.problem ?? (computer ?? microphone)?.message
+  const { recorder, libraryProblem, highlightsProblem, soundProblems } = useAppState()
+  const { computer, microphone } = soundProblems
+  const isRecording = recorder.state === 'recording'
+  const inRecording = highlightsProblem ?? (computer ?? microphone)?.message
+  const problem = libraryProblem ?? recorder.problem ?? (isRecording ? inRecording : undefined)
   return (
     <section className={styles.recorder} aria-label="Recorder">
       {problem && <p className={styles.problem}>{problem}</p>}

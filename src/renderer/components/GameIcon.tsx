@@ -1,4 +1,4 @@
-import { Crosshair, Hexagon, type LucideIcon, Swords, Target } from 'lucide-react'
+import { Bomb, Crosshair, Hexagon, type LucideIcon, Swords, Target } from 'lucide-react'
 import { useState } from 'react'
 import type { GameId } from '../../shared/games.ts'
 import styles from './GameIcon.module.css'
@@ -6,6 +6,7 @@ import styles from './GameIcon.module.css'
 /** Drawn, because the makers of the games don't allow others to use their logos. */
 const DRAWN: Record<GameId, LucideIcon> = {
   valorant: Crosshair,
+  cs2: Bomb,
   league: Swords,
   tft: Hexagon,
   aimlabs: Target,

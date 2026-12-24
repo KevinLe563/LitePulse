@@ -43,6 +43,13 @@ export interface GamePack {
   looksPerSecond: number
   /** The longest time, in seconds, between an event and its report. */
   reportDelay: number
+  /**
+   * For games that only tell what happens in them after somebody has asked for that in a file.
+   * Gets the folder of the game, and returns whether the game has to be restarted if it is open.
+   */
+  connect?: (folder: string) => Promise<boolean>
+  /** Removes that file again. */
+  disconnect?: (folder: string) => Promise<void>
 }
 
 /** For detectors that don't need the picture. */

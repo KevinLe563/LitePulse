@@ -25,6 +25,8 @@ export interface AppState {
   recorder: RecorderStatus
   /** What can't be heard at the moment, or couldn't at the last try. */
   soundProblems: Partial<Record<SoundInput, SoundProblem>>
+  /** Why nothing can be found in the game that was opened last. */
+  highlightsProblem?: string
   /** Set when the folder with the videos can't be opened. */
   libraryProblem?: string
   /** Another program already uses the clip hotkey. */

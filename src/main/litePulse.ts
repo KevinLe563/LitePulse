@@ -47,7 +47,7 @@ import { Store } from './store.ts'
 import { createTestGame } from './testGame.ts'
 import { TrayIcon } from './tray.ts'
 import { releaseAddress, shouldReopen, Updater } from './updater.ts'
-import type { ReadIcon } from './windows/gameIcons.ts'
+import type { InstalledGames } from './windows/installedGames.ts'
 
 const UPDATE_INTERVAL = 60 * 60_000
 /** There may be no network yet when Windows has just started. */
@@ -60,7 +60,7 @@ const SONG_TYPES = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'wma']
 
 export interface WindowsParts {
   findGames: FindGames
-  readIcon: ReadIcon
+  installedGames: InstalledGames
   soundDevices?: SoundDevices
   playChime?: () => void
 }
@@ -86,7 +86,7 @@ export class LitePulse {
   private readonly service: RecordingService
   private readonly updater = new Updater(() => this.publish())
   private readonly tray: TrayIcon
-  private readonly readIcon: ReadIcon
+  private readonly installedGames: InstalledGames
   private readonly soundDevices: SoundDevices | undefined
   private readonly playChime: (() => void) | undefined
   private readonly scalerSearch: Promise<Scaler>
@@ -99,6 +99,7 @@ export class LitePulse {
   private window: BrowserWindow | undefined
   private notification: Notification | undefined
   private soundProblems: AppState['soundProblems'] = {}
+  private highlightsProblem: string | undefined
   private isHotkeyTaken = false
   private clipAskedAt = 0
   private isPublishing = false
@@ -106,10 +107,9 @@ export class LitePulse {
 
   /** @param hasRunBefore Whether any version of LitePulse has been used on this computer. */
   constructor(
-    { findGames, readIcon, soundDevices, playChime }: WindowsParts,
+    { findGames, installedGames, soundDevices, playChime }: WindowsParts,
     hasRunBefore: boolean,
   ) {
-    this.readIcon = readIcon
     this.soundDevices = soundDevices
     this.playChime = playChime
     this.settings = new Store(join(app.getPath('userData'), 'settings.json'), settingsSchema, {
@@ -121,6 +121,8 @@ export class LitePulse {
 
     const { LITEPULSE_TEST_GAME } = process.env
     const testGame = !app.isPackaged && LITEPULSE_TEST_GAME && createTestGame(LITEPULSE_TEST_GAME)
+    const { findFolder } = testGame || installedGames
+    this.installedGames = { ...installedGames, findFolder }
 
     this.scalerSearch = findScaler(this.ffmpeg).then((scaler) => {
       log(`Scaler: ${scaler}`)
@@ -145,6 +147,8 @@ export class LitePulse {
       onStarted: (game, window) => this.greet(game, window),
       onClipSaved: (clip) => this.send('clipSaved', clip),
       onFinished: (result) => this.announce(result),
+      onBlind: (game, error) =>
+        this.noteBlind(`Can't find highlights in ${GAMES[game].name}`, error),
       onProblem: (message, details) => this.warn(message, details),
     })
     this.tray = new TrayIcon({
@@ -161,7 +165,8 @@ export class LitePulse {
     void this.settings.update({})
     this.followWindows()
     this.openLibrary()
-    serveMedia({ library: () => this.library, songs: this.songs, readIcon: this.readIcon })
+    const { songs, installedGames } = this
+    serveMedia({ library: () => this.library, songs, readIcon: installedGames.readIcon })
     this.handleCalls()
     nativeTheme.on('updated', () => this.window && paintWindow(this.window))
     this.applySettings()
@@ -205,7 +210,7 @@ export class LitePulse {
   }
 
   private get state(): AppState {
-    const { encoder, isHotkeyTaken, libraryProblem, soundProblems } = this
+    const { encoder, highlightsProblem, isHotkeyTaken, libraryProblem, soundProblems } = this
     return {
       version: app.getVersion(),
       update: this.updater.status,
@@ -216,6 +221,7 @@ export class LitePulse {
       montage: this.montage.get(),
       recorder: this.service.status,
       soundProblems,
+      highlightsProblem,
       libraryProblem,
       isHotkeyTaken,
       encoder: encoder && {
@@ -369,20 +375,55 @@ export class LitePulse {
       games: { ...games, [game]: games[game] ?? DEFAULT_GAME_SETTINGS[game] },
     })
     log(`Added ${name}`)
+    await this.connect(game)
   }
 
   private async removeGame(game: GameId): Promise<void> {
+    await this.disconnect(game)
     await this.updateSettings({ games: { ...this.settings.get().games, [game]: undefined } })
     await this.updatePacks()
     log(`Removed ${GAMES[game].name}`)
   }
 
   /** Gets what the player's games need. That changes with some of the updates of the app. */
-  private updatePacks(): Promise<void> {
+  private async updatePacks(): Promise<void> {
     const { games } = this.settings.get()
-    return this.packs
-      .keepOnly(GAME_IDS.filter((game) => games[game]))
-      .catch((error) => log("Couldn't get everything for the games.", error))
+    const own = GAME_IDS.filter((game) => games[game])
+    try {
+      await this.packs.keepOnly(own)
+    } catch (error) {
+      log("Couldn't get everything for the games.", error)
+    }
+    for (const game of own) await this.connect(game)
+  }
+
+  /** Makes sure that a game will tell what happens in it, if it has to be asked for that. */
+  private async connect(game: GameId): Promise<void> {
+    const { name } = GAMES[game]
+    const isOpen = this.service.isOpen(game)
+    // The player hears about a missing pack once the game is being recorded.
+    const { connect } = await this.packs.load(game).catch(() => EMPTY_PACK)
+    const folder = connect && this.installedGames.findFolder(game)
+    if (!connect || (!folder && !isOpen)) return
+    try {
+      if (!folder) throw new Error("Steam doesn't know where it is.")
+      if (!(await connect(folder))) return
+      log(`Connected to ${name}`)
+      if (isOpen) this.noteBlind(`Restart ${name} so LitePulse can find highlights`)
+    } catch (error) {
+      if (isOpen) this.noteBlind(`Can't find highlights in ${name}`, error)
+      else log(`Couldn't connect to ${name}.`, error)
+    }
+  }
+
+  private async disconnect(game: GameId): Promise<void> {
+    try {
+      const { disconnect } = await this.packs.load(game)
+      const folder = disconnect && this.installedGames.findFolder(game)
+      if (folder) await disconnect(folder)
+    } catch (error) {
+      log(`Couldn't disconnect from ${GAMES[game].name}.`, error)
+    }
   }
 
   /** A game is still worth recording when there is no way to tell what happens in it. */
@@ -390,13 +431,24 @@ export class LitePulse {
     try {
       return await this.packs.load(game)
     } catch (error) {
-      this.warn(`Can't find highlights in ${GAMES[game].name}. Check your connection.`, error)
+      const { name } = GAMES[game]
+      this.noteBlind(`Can't find highlights in ${name}. Check your connection.`, error)
       return EMPTY_PACK
     }
   }
 
+  /** Tells the player why there won't be any highlights from the game that is open. */
+  private noteBlind(problem: string, details?: unknown): void {
+    if (this.highlightsProblem === problem) return
+    this.highlightsProblem = problem
+    this.publish()
+    this.warn(problem, details)
+  }
+
   private notePlaying(game: GameId): void {
-    const { lastPlayed } = this.settings.get()
+    const { lastPlayed, games } = this.settings.get()
+    this.highlightsProblem = undefined
+    if (games[game]) void this.connect(game)
     void this.settings.update({ lastPlayed: { ...lastPlayed, [game]: Date.now() } })
     this.publish()
   }

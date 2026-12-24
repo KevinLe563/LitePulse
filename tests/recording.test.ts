@@ -13,6 +13,7 @@ import valorant from '../src/main/games/valorant/index.ts'
 import { Library } from '../src/main/library/library.ts'
 import { LiveRecording, type RecordingTools } from '../src/main/recording/liveRecording.ts'
 import type { SoundSource } from '../src/main/recording/recorder.ts'
+import type { GameEvent } from '../src/shared/events.ts'
 import type { Video } from '../src/shared/library.ts'
 import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../src/shared/settings.ts'
 import { FFMPEG, hasFfmpeg, makeMatch, makeRounds } from './support/ffmpeg.ts'
@@ -76,6 +77,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
       sound: hum,
       onChange: () => {},
       onClipSaved: (clip) => saved.push(clip),
+      onBlind: (error) => problems.push(error),
       onProblem: (_, error) => problems.push(error),
     }
     return { ...all, problems, saved }
@@ -169,6 +171,22 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     await recording.finish()
     expect(all.problems).toEqual([new Error('This game has changed.')])
     expect(all.library.list().map((video) => video.title)).toEqual(['Clip', 'VALORANT'])
+  })
+
+  it.concurrent('leaves out what the game does after the recording has ended', async () => {
+    const all = await tools('late', ({ autoClip }) => {
+      autoClip.minKills = 1
+    })
+    const events: GameEvent[] = [
+      { kind: 'kill', time: 1 },
+      { kind: 'death', time: 60 },
+    ]
+    const pack = { ...valorant, createDetector: () => ({ look: () => [], flush: () => events }) }
+    const recording = await LiveRecording.start('valorant', match, { ...all, pack })
+    await sleep(3000)
+    await recording.finish()
+    const found = all.library.list().map((video) => video.events.map((event) => event.kind))
+    expect(found).toEqual([['kill'], ['kill']])
   })
 
   it.concurrent('saves the recording when FFmpeg is killed', async () => {

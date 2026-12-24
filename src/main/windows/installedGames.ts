@@ -3,9 +3,15 @@ import { join } from 'node:path'
 import { app, nativeImage } from 'electron'
 import koffi from 'koffi'
 import { GAMES, type GameId } from '../../shared/games.ts'
+import { findSteamGame } from './steam.ts'
 
-/** Resolves to a picture in the PNG format, or to nothing if the game isn't installed. */
-export type ReadIcon = (game: GameId) => Promise<Buffer | undefined>
+/** What Windows and Steam know about the games on this computer. */
+export interface InstalledGames {
+  /** Resolves to a picture in the PNG format, or to nothing if the game isn't installed. */
+  readIcon: (game: GameId) => Promise<Buffer | undefined>
+  /** Where a game from Steam is installed. */
+  findFolder: (game: GameId) => string | undefined
+}
 
 interface Key {
   root: number
@@ -24,19 +30,22 @@ const LISTS: Key[] = [
   { root: EVERYBODY, path: `Software\\WOW6432Node\\${LIST}` },
 ]
 
-/**
- * Creates a function that reads the icon of an installed game, which is the one that Windows
- * shows for it too. LitePulse can't bring these icons along, because the makers of the games
- * don't allow that.
- */
-export function createIconReader(): ReadIcon {
+const STEAM: Key = { root: CURRENT_USER, path: 'Software\\Valve\\Steam' }
+
+export function loadInstalledGames(): InstalledGames {
   const registry = loadRegistry()
 
-  return async (game) => {
-    const { name, nickname = name, starter } = GAMES[game]
+  /**
+   * Reads the icon that Windows shows for a game too. LitePulse can't bring these icons along,
+   * because the makers of the games don't allow that.
+   */
+  async function readIcon(game: GameId): Promise<Buffer | undefined> {
+    const { name, nickname = name, starter, steamId } = GAMES[game]
     const names = [name.toLowerCase(), nickname.toLowerCase()]
-    const entry = LISTS.flatMap(registry.list).find((entry) =>
-      names.includes(registry.read(entry, 'DisplayName')?.toLowerCase() ?? ''),
+    const entry = LISTS.flatMap(registry.list).find(
+      (entry) =>
+        names.includes(registry.read(entry, 'DisplayName')?.toLowerCase() ?? '') ||
+        entry.path.endsWith(`\\Steam App ${steamId}`),
     )
     if (!entry) return undefined
     // There can be quotes around the path, and the number of an icon in the file behind it.
@@ -50,6 +59,14 @@ export function createIconReader(): ReadIcon {
     }
     return undefined
   }
+
+  function findFolder(game: GameId): string | undefined {
+    const { steamId } = GAMES[game]
+    const steamFolder = registry.read(STEAM, 'SteamPath')
+    return steamId && steamFolder ? findSteamGame(steamFolder, steamId) : undefined
+  }
+
+  return { readIcon, findFolder }
 }
 
 const MAY_READ = 0x20019

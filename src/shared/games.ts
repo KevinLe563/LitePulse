@@ -1,7 +1,7 @@
 import type { GameEventKind } from './events.ts'
 
 /** The games that LitePulse supports. The player downloads what is needed for each of them. */
-export const GAME_IDS = ['valorant', 'league', 'tft', 'aimlabs'] as const
+export const GAME_IDS = ['valorant', 'cs2', 'league', 'tft', 'aimlabs'] as const
 
 export type GameId = (typeof GAME_IDS)[number]
 
@@ -13,6 +13,8 @@ export interface Game {
   process: string
   /** The program in its folder that starts it, and has its icon. */
   starter: string
+  /** The number of the game on Steam, if it is there. */
+  steamId?: number
   /** What LitePulse can find in this game. */
   detects: GameEventKind[]
   /** The same in words. */
@@ -42,6 +44,20 @@ export const GAMES: Record<GameId, Game> = {
     hasHeadshots: true,
     overlayCorner: 'bottom right',
     notice: RIOT_NOTICE,
+  },
+  cs2: {
+    name: 'Counter-Strike 2',
+    nickname: 'CS2',
+    process: 'cs2.exe',
+    starter: 'game/bin/win64/cs2.exe',
+    steamId: 730,
+    detects: ['kill', 'death', 'assist'],
+    finds: 'kills, deaths and assists',
+    counts: { Kills: ['kill'], Deaths: ['death'] },
+    hasHeadshots: true,
+    overlayCorner: 'bottom right',
+    notice:
+      "LitePulse isn't endorsed by or affiliated with Valve. Counter-Strike is a trademark of Valve Corporation.",
   },
   league: {
     name: 'League of Legends',
@@ -73,6 +89,7 @@ export const GAMES: Record<GameId, Game> = {
     nickname: 'Aim Lab',
     process: 'AimLab_tb.exe',
     starter: 'AimLab_tb.exe',
+    steamId: 714010,
     detects: ['task'],
     finds: 'the start of each task',
     counts: { Tasks: ['task'] },

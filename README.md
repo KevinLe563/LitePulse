@@ -25,6 +25,7 @@ LitePulse only records. It never changes your game or gets in its way. There's n
 | VALORANT                         | Kills, deaths and assists                     |
 | League of Legends (experimental) | Kills, deaths and assists                     |
 | Teamfight Tactics (experimental) | Won and lost rounds, and the end of the match |
+| Aimlabs (experimental)           | The start of each task                        |
 
 More are on the way.
 
@@ -49,3 +50,5 @@ If something doesn't work, [open an issue](https://github.com/LiteSuite/LitePuls
 LitePulse is open source, under the [MIT license](LICENSE). It comes with [FFmpeg](https://ffmpeg.org), under the [GPL version 3](https://www.gnu.org/licenses/gpl-3.0.html), and with the font [Figtree](https://github.com/erikdkennedy/figtree), under the [SIL Open Font License](https://openfontlicense.org).
 
 LitePulse isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+LitePulse isn't endorsed by or affiliated with Statespace. Aimlabs is a trademark of State Space Labs, Inc.

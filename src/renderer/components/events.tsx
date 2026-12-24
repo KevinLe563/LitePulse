@@ -11,7 +11,7 @@ import { countEvents, type GameEvent, type GameEventKind } from '../../shared/ev
 import { summarize } from '../format.ts'
 import styles from './events.module.css'
 
-/** Lucide has both of these too, but they are hard to recognise at the size of a letter. */
+/** Lucide has these too, but they are hard to recognise at the size of a letter. */
 const Crosshair = createLucideIcon('crosshair', [
   ['circle', { cx: 12, cy: 12, r: 6.5, key: 'ring' }],
   ['path', { d: 'M12 2v7M12 15v7M2 12h7M15 12h7', key: 'lines' }],
@@ -29,6 +29,11 @@ const Skull = createLucideIcon('skull', [
   ],
 ])
 
+const Target = createLucideIcon('target', [
+  ['circle', { cx: 12, cy: 12, r: 9, key: 'ring' }],
+  ['circle', { cx: 12, cy: 12, r: 3.8, fill: 'currentColor', stroke: 'none', key: 'middle' }],
+])
+
 const ICONS: Record<GameEventKind, LucideIcon> = {
   kill: Crosshair,
   death: Skull,
@@ -37,6 +42,7 @@ const ICONS: Record<GameEventKind, LucideIcon> = {
   knockout: Skull,
   win: CircleCheck,
   loss: CircleX,
+  task: Target,
   bookmark: Bookmark,
 }
 

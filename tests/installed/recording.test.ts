@@ -6,6 +6,7 @@ import { afterEach, expect, it } from 'vitest'
 import { findOwnRows } from '../../src/main/games/valorant/killFeed.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { TestApp } from '../e2e/testApp.ts'
+import { AimlabsHistory } from '../support/aimlabsHistory.ts'
 import { usualGap } from '../support/ffmpeg.ts'
 import { PATIENCE } from '../support/patience.ts'
 import { PretendGame } from './pretendGame.ts'
@@ -17,10 +18,13 @@ import { PretendGame } from './pretendGame.ts'
 
 let app: TestApp
 let game: PretendGame | undefined
+let history: AimlabsHistory | undefined
 /** What was recorded goes here, together with pictures of the screen, for looking at them. */
 let results: string
 afterEach(async () => {
   await game?.close()
+  history?.close()
+  history = undefined
   await app.close()
   console.log(await readFile(app.logFile, 'utf8'))
   await cp(app.libraryFolder, results, { recursive: true })
@@ -103,24 +107,29 @@ it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
   },
 )
 
-it('loses no frames in a game that it rarely looks at', async () => {
-  results = join('test-results', 'League of Legends')
-  const games = { league: DEFAULT_GAME_SETTINGS }
+it('finds the tasks in Aimlabs, and loses no frames although it rarely looks', async () => {
+  results = join('test-results', 'Aimlabs')
+  const games = { aimlabs: DEFAULT_GAME_SETTINGS.aimlabs }
   const quality = { maxHeight: 720, fps: 30, quality: 'small' } as const
   app = await TestApp.create({ games, captureMethod: 'screen', ...quality })
-  game = await PretendGame.create(app.folder, 45, [], 'league')
+  app.home = join(app.folder, 'Zoë')
+  history = new AimlabsHistory(app.home)
+  game = await PretendGame.create(app.folder, 45, [], 'aimlabs')
   await app.open()
   const recorder = app.page.getByRole('region', { name: 'Recorder' })
-  await recorder.getByText('Waiting for League of Legends').waitFor()
+  await recorder.getByText('Waiting for Aimlabs').waitFor()
 
   game.open()
-  await recorder.getByText(/Kills\s*0/).waitFor()
-  // A shorter recording in which nothing happens isn't kept.
+  await recorder.getByText(/Tasks\s*0/).waitFor()
   await setTimeout(22_000)
+  const write = (time: number) => new Date(time).toISOString()
+  history.add('gridshot', write(Date.now() - 15_000), write(Date.now()))
+  await recorder.getByText(/Tasks\s*1/).waitFor()
   await game.close()
-  await recorder.getByText('Waiting for League of Legends').waitFor()
+  await recorder.getByText('Waiting for Aimlabs').waitFor()
 
   const [recording] = (await app.state()).videos
+  expect(recording.events).toMatchObject([{ kind: 'task', name: 'Gridshot' }])
   const gap = await usualGap(app.ffmpeg, join(app.libraryFolder, recording.file), 1)
   expect(gap).toBeLessThan(0.08)
 })

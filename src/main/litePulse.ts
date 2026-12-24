@@ -94,7 +94,7 @@ export class LitePulse {
       libraryFolder: join(app.getPath('videos'), 'LitePulse'),
       // Version 0.3 and later always save which games there are. The ones before that came
       // with everything for VALORANT, so whoever has used them goes on recording it.
-      games: hasRunBefore ? { valorant: DEFAULT_GAME_SETTINGS } : {},
+      games: hasRunBefore ? { valorant: DEFAULT_GAME_SETTINGS.valorant } : {},
     })
 
     const { LITEPULSE_TEST_GAME } = process.env
@@ -342,7 +342,7 @@ export class LitePulse {
     }
     const { games } = this.settings.get()
     await this.updateSettings({
-      games: { ...games, [game]: games[game] ?? DEFAULT_GAME_SETTINGS },
+      games: { ...games, [game]: games[game] ?? DEFAULT_GAME_SETTINGS[game] },
     })
     log(`Added ${name}`)
   }

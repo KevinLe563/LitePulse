@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { endOf } from '../../shared/events.ts'
 import { GAME_IDS, GAMES } from '../../shared/games.ts'
 import { type Video, videoSchema } from '../../shared/library.ts'
 import { planCleanup, type StorageRules } from '../../shared/storage.ts'
@@ -188,7 +189,7 @@ export class Library {
 
   private async savePicture(video: Video): Promise<void> {
     const highlight = video.events.find((event) => event.kind === 'kill') ?? video.events[0]
-    const time = highlight?.time ?? video.duration / 2
+    const time = highlight ? (highlight.time + endOf(highlight)) / 2 : video.duration / 2
     const target = this.picturePathOf(video.id)
     // The library works without pictures.
     await savePicture(this.ffmpeg, this.pathOf(video), time, target).catch(() => {})

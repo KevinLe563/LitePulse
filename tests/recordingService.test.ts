@@ -82,7 +82,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     const rules = () => ({ cap: 1e12, recordingsFirst: false })
     const library = new Library({ folder: join(folder, name), ffmpeg, rules })
     await library.load()
-    const own = structuredClone(DEFAULT_GAME_SETTINGS)
+    const own = structuredClone(DEFAULT_GAME_SETTINGS.valorant)
     own.autoClip.minKills = 1
     const settings = settingsSchema.parse({ quality: 'small', games: { valorant: own } })
     const world = {
@@ -159,7 +159,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
 
   it.concurrent('leaves a game alone that should not be recorded', async () => {
     const { world, settings, service } = await watch('off', () => match)
-    settings.games.valorant = { ...DEFAULT_GAME_SETTINGS, record: false }
+    settings.games.valorant = { ...DEFAULT_GAME_SETTINGS.valorant, record: false }
     expect(service.isBusy).toBe(false)
     world.running = game(500)
     // The app must not update itself during the game, even though nothing is recorded.
@@ -183,7 +183,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     expect(world.launches).toEqual(['league', 'valorant'])
 
     // It stays with the first game, and only ends when the player removes that.
-    settings.games.league = DEFAULT_GAME_SETTINGS
+    settings.games.league = DEFAULT_GAME_SETTINGS.league
     await sleep(3000)
     expect(service.status).toMatchObject({ game: 'valorant' })
     settings.games.valorant = undefined

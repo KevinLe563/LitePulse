@@ -1,13 +1,13 @@
 import type { GameEventKind } from './events.ts'
 
 /** The games that LitePulse supports. The player downloads what is needed for each of them. */
-export const GAME_IDS = ['valorant', 'league', 'tft'] as const
+export const GAME_IDS = ['valorant', 'league', 'tft', 'aimlabs'] as const
 
 export type GameId = (typeof GAME_IDS)[number]
 
 export interface Game {
   name: string
-  /** What players also call it, for the search. */
+  /** What players also call it, or what it used to be called. */
   nickname?: string
   /** The program that runs while the game is open. */
   process: string
@@ -67,5 +67,18 @@ export const GAMES: Record<GameId, Game> = {
     hasHeadshots: false,
     overlayCorner: 'top left',
     notice: RIOT_NOTICE,
+  },
+  aimlabs: {
+    name: 'Aimlabs',
+    nickname: 'Aim Lab',
+    process: 'AimLab_tb.exe',
+    starter: 'AimLab_tb.exe',
+    detects: ['task'],
+    finds: 'the start of each task',
+    counts: { Tasks: ['task'] },
+    hasHeadshots: false,
+    overlayCorner: 'bottom right',
+    notice:
+      "LitePulse isn't endorsed by or affiliated with Statespace. Aimlabs is a trademark of State Space Labs, Inc.",
   },
 }

@@ -11,6 +11,7 @@ const VALORANT_FILE = expect.stringMatching(/^valorant-\w{8}\.mjs$/)
 /** What the list says about games that haven't been played yet. */
 const FINDS = 'Finds kills, deaths and assists'
 const TFT = ['Teamfight Tactics', 'Finds won and lost rounds, and the end of the match', 'Download']
+const AIMLABS = ['Aimlabs', 'Finds the start of each task', 'Download']
 
 describe.skipIf(!hasFfmpeg)('the games', () => {
   let app: TestApp
@@ -36,7 +37,7 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     await page.getByRole('button', { name: 'Choose games' }).click()
     expect(await list()).toEqual([
       'Download the games you want LitePulse to record',
-      ...['All games', 'League of Legends', FINDS, 'Download', ...TFT],
+      ...['All games', ...AIMLABS, 'League of Legends', FINDS, 'Download', ...TFT],
       ...['VALORANT', FINDS, 'Download'],
     ])
     expect(await files()).toEqual([])
@@ -56,7 +57,7 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     await app.close()
     await app.open()
     await openGames()
-    const more = ['More games', 'League of Legends', FINDS, 'Download', ...TFT]
+    const more = ['More games', ...AIMLABS, 'League of Legends', FINDS, 'Download', ...TFT]
     await expect.poll(list).toEqual(['Downloaded', 'VALORANT', FINDS, ...more])
   })
 
@@ -88,7 +89,7 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     const league = (day: string) => ['League of Legends', `Last played ${day}`]
     expect((await list()).slice(1)).toEqual([
       ...['Recently played', ...valorant, 'Download', ...league('3 days ago'), 'Download'],
-      ...['More games', ...TFT],
+      ...['More games', ...AIMLABS, ...TFT],
     ])
 
     // It counts as played whether LitePulse records it or not.
@@ -100,7 +101,7 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
       await app.page.getByRole('button', { name: `Download ${name}` }).waitFor({ state: 'hidden' })
     }
     const downloaded = ['Downloaded', ...league('today'), ...valorant]
-    await expect.poll(list).toEqual([...downloaded, 'More games', ...TFT])
+    await expect.poll(list).toEqual([...downloaded, 'More games', ...AIMLABS, ...TFT])
   })
 
   it('can be removed, but their videos stay', async () => {

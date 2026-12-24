@@ -1,4 +1,4 @@
-import type { GameEvent, GameEventKind } from './events.ts'
+import { endOf, type GameEvent, type GameEventKind } from './events.ts'
 import type { AutoClipRules } from './settings.ts'
 
 /** Part of a recording that is worth a clip. */
@@ -8,7 +8,7 @@ export interface ClipPlan {
   events: GameEvent[]
 }
 
-type Switch = 'kills' | 'deaths' | 'assists' | 'matchEnds' | 'roundsWon' | 'roundsLost'
+type Switch = 'kills' | 'deaths' | 'assists' | 'matchEnds' | 'roundsWon' | 'roundsLost' | 'tasks'
 
 /** What the switches in the settings stand for. */
 export const SWITCHES: Record<Switch, GameEventKind[]> = {
@@ -18,6 +18,7 @@ export const SWITCHES: Record<Switch, GameEventKind[]> = {
   matchEnds: ['victory', 'knockout'],
   roundsWon: ['win'],
   roundsLost: ['loss'],
+  tasks: ['task'],
 }
 
 /** Decides which parts of a recording become clips. */
@@ -39,7 +40,7 @@ export function planClips(events: GameEvent[], rules: AutoClipRules): ClipPlan[]
     const [{ time, start = time }] = moment
     const plan = {
       start: Math.max(0, start - rules.secondsBefore),
-      end: moment[moment.length - 1].time + rules.secondsAfter,
+      end: endOf(moment[moment.length - 1]) + rules.secondsAfter,
       events: moment,
     }
     const previous = plans.at(-1)
@@ -80,7 +81,7 @@ export class LivePlanner {
   /** Clips that are final, given that every event before `knownUntil` has been added. */
   take(knownUntil: number, rules: AutoClipRules): ClipPlan[] {
     const reach = Math.max(rules.streakGap, rules.secondsBefore + rules.secondsAfter)
-    const isSettled = (event: GameEvent) => event.time + reach < knownUntil
+    const isSettled = (event: GameEvent) => endOf(event) + reach < knownUntil
     const isFinal = (plan: ClipPlan) => plan.events.every(isSettled) && plan.end < knownUntil
 
     const plans = planClips(this.events, rules)

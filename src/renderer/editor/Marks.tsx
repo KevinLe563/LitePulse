@@ -20,9 +20,11 @@ export const Marks = memo(function Marks({ events, parts, range }: MarksProps) {
   const xOf = (time: number) => ((time - range.start) / (range.end - range.start)) * width
   const isKept = (mark: Mark) =>
     mark.events.some(({ time }) => parts.some(({ start, end }) => time >= start && time <= end))
+  // Something that was already going on when the video began has no start to mark.
+  const marked = events.filter(({ time }) => time > 0)
   return (
     <div ref={ref} className={styles.marks} aria-hidden="true">
-      {marksOf(events, xOf)
+      {marksOf(marked, xOf)
         .filter((mark) => mark.x > -mark.width && mark.x < width + mark.width)
         .map((mark) => (
           <span

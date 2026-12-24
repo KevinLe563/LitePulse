@@ -2,8 +2,9 @@ import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GAME_IDS, type GameId } from '../../src/shared/games.ts'
+import type { GameId } from '../../src/shared/games.ts'
 import { DEFAULT_GAME_SETTINGS } from '../../src/shared/settings.ts'
+import { AimlabsHistory } from '../support/aimlabsHistory.ts'
 import { hasFfmpeg, makeMatch, makeRounds } from '../support/ffmpeg.ts'
 import { LeagueServer, PLAYER } from '../support/leagueServer.ts'
 import { PATIENCE } from '../support/patience.ts'
@@ -13,7 +14,7 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
   let app: TestApp
   let match: string
   beforeEach(async () => {
-    const games = Object.fromEntries(GAME_IDS.map((game) => [game, DEFAULT_GAME_SETTINGS]))
+    const games = DEFAULT_GAME_SETTINGS
     app = await TestApp.create({ games, recordSound: false, quality: 'small' })
     match = join(app.folder, 'match.mp4')
     await makeMatch(match, 40, [
@@ -136,6 +137,49 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     await closeGame()
     await app.page.getByRole('button', { name: 'Recordings' }).click()
     await app.page.getByRole('img', { name: '1 victory, 1 round won' }).waitFor()
+  })
+
+  it('marks where a task in Aimlabs began, and can clip all of it', async () => {
+    app.home = join(app.folder, 'home')
+    const history = new AimlabsHistory(app.home)
+    const write = (time: number) => new Date(time).toISOString()
+    try {
+      await app.open()
+      const { page } = app
+      await page.getByRole('button', { name: 'Settings' }).click()
+      await page.getByRole('button', { name: /^Aimlabs/ }).click()
+      await page.getByRole('checkbox', { name: 'Clip automatically' }).click()
+      await openGame('aimlabs')
+      const stopButton = recorder().getByRole('button', { name: 'Stop recording' })
+      await stopButton.waitFor()
+      await sleep(10_000)
+      history.add('gridshot', write(Date.now() - 6000), write(Date.now()))
+      await recorder()
+        .getByText(/Tasks\s*1/)
+        .waitFor()
+      await stopButton.click()
+      await recorder().getByText('Recording stopped').waitFor()
+      await page.getByRole('button', { name: /^Clips/ }).click()
+      await page.getByRole('listitem').getByText('Gridshot').waitFor()
+      await page.getByRole('button', { name: 'Recordings' }).click()
+      await page.getByRole('img', { name: '1 task' }).waitFor()
+    } finally {
+      history.close()
+    }
+
+    const { videos } = await app.state()
+    const [recording] = videos.filter((video) => video.kind === 'recording')
+    const [clip] = videos.filter((video) => video.kind === 'clip')
+    expect(recording.events).toMatchObject([{ kind: 'task', name: 'Gridshot' }])
+    const [{ time, end = 0 }] = recording.events
+    // The recording may have begun a bit before the test noticed it.
+    expect(time).toBeGreaterThan(3.5)
+    expect(time).toBeLessThan(4 + 3 * PATIENCE)
+    expect(end - time).toBeCloseTo(6, 1)
+    expect(clip.events).toMatchObject([{ kind: 'task', name: 'Gridshot' }])
+    // The clip begins a few seconds before the task, and has all of it.
+    expect(clip.events[0].time).toBeCloseTo(3, 1)
+    expect(clip.duration).toBeGreaterThan(9)
   })
 
   it('leaves the game alone once the player has stopped the recording', async () => {

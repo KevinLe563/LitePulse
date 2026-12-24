@@ -60,7 +60,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     const noCap = () => ({ cap: 1e12, recordingsFirst: false })
     const library = new Library({ folder: join(folder, name), ffmpeg, rules: noCap })
     await library.load()
-    const rules = structuredClone(DEFAULT_GAME_SETTINGS)
+    const rules = structuredClone(DEFAULT_GAME_SETTINGS.valorant)
     changes(rules)
     const problems: unknown[] = []
     const all: RecordingTools = {

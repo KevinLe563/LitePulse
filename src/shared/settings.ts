@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { GameId } from './games.ts'
 
 const autoClipSchema = z.object({
   enabled: z.boolean().default(true),
@@ -14,6 +15,7 @@ const autoClipSchema = z.object({
   matchEnds: z.boolean().default(true),
   roundsWon: z.boolean().default(false),
   roundsLost: z.boolean().default(false),
+  tasks: z.boolean().default(true),
   secondsBefore: z.number().int().min(2).max(60).default(8),
   secondsAfter: z.number().int().min(1).max(60).default(5),
   /** Neighbouring moments share a clip as long as it stays under this many seconds. */
@@ -30,7 +32,12 @@ const gameSchema = z.object({
 
 /** Something about each game, as far as it is known. */
 const perGame = <Value extends z.ZodType>(value: Value) =>
-  z.object({ valorant: value.optional(), league: value.optional(), tft: value.optional() })
+  z.object({
+    valorant: value.optional(),
+    league: value.optional(),
+    tft: value.optional(),
+    aimlabs: value.optional(),
+  })
 
 export const settingsSchema = z.object({
   /** Where recordings and clips are kept. Empty until the app picks the Videos folder. */
@@ -71,5 +78,11 @@ export type Settings = z.infer<typeof settingsSchema>
 export type AutoClipRules = z.infer<typeof autoClipSchema>
 export type GameSettings = z.infer<typeof gameSchema>
 
-/** What every game starts with. */
-export const DEFAULT_GAME_SETTINGS: GameSettings = gameSchema.parse({})
+/** What each game starts with once the player has downloaded it. */
+export const DEFAULT_GAME_SETTINGS: Record<GameId, GameSettings> = {
+  valorant: gameSchema.parse({}),
+  league: gameSchema.parse({}),
+  tft: gameSchema.parse({}),
+  // Most of the time, nobody needs a clip of every task. And nothing happens before one.
+  aimlabs: gameSchema.parse({ autoClip: { enabled: false, secondsBefore: 3 } }),
+}

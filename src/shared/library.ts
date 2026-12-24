@@ -6,6 +6,8 @@ const eventSchema = z.object({
   kind: z.enum(EVENT_KINDS),
   time: z.number(),
   start: z.number().optional(),
+  end: z.number().optional(),
+  name: z.string().optional(),
   headshot: z.boolean().optional(),
 })
 

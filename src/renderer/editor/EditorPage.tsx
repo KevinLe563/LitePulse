@@ -43,7 +43,8 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
   const player = usePlayer(video.id, parts)
   const { time, isPlaying, seek, play } = player
   const frame = useRef<HTMLDivElement>(null)
-  const rules = ((game && settings.games[game]) ?? DEFAULT_GAME_SETTINGS).autoClip
+  const { autoClip: rules } =
+    (game && settings.games[game]) ?? DEFAULT_GAME_SETTINGS[game ?? 'valorant']
   const moments = useMemo(() => findMoments(video, rules), [video, rules])
 
   // The timeline turns the page when the playhead reaches its end.

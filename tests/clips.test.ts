@@ -3,13 +3,17 @@ import { LivePlanner, planClips } from '../src/shared/clips.ts'
 import { describeEvents, eventsBetween, type GameEvent } from '../src/shared/events.ts'
 import { type AutoClipRules, DEFAULT_GAME_SETTINGS } from '../src/shared/settings.ts'
 
-const defaults = DEFAULT_GAME_SETTINGS.autoClip
+const defaults = DEFAULT_GAME_SETTINGS.valorant.autoClip
 const rules = (changes: Partial<AutoClipRules>): AutoClipRules => ({ ...defaults, ...changes })
 const kill = (time: number, headshot = false): GameEvent => ({ kind: 'kill', time, headshot })
 const death = (time: number): GameEvent => ({ kind: 'death', time })
 const assist = (time: number): GameEvent => ({ kind: 'assist', time })
 const win = (start: number, time: number): GameEvent => ({ kind: 'win', start, time })
 const victory = (start: number, time: number): GameEvent => ({ kind: 'victory', start, time })
+const task = (time: number, end: number, name?: string): GameEvent => ({
+  ...{ kind: 'task', time, end },
+  ...(name && { name }),
+})
 const spans = (events: GameEvent[], changes: Partial<AutoClipRules>) =>
   planClips(events, rules(changes)).map(({ start, end }) => [start, end])
 
@@ -56,6 +60,16 @@ describe('planClips', () => {
     ])
   })
 
+  it('clips whole tasks when asked to', () => {
+    const events = [task(20, 80), task(85, 145)]
+    const { autoClip } = DEFAULT_GAME_SETTINGS.aimlabs
+    expect(spans(events, autoClip)).toEqual([])
+    expect(spans(events, { ...autoClip, enabled: true })).toEqual([
+      [17, 85],
+      [82, 150],
+    ])
+  })
+
   it('joins moments that overlap, up to the longest clip allowed', () => {
     const events = [kill(20), death(28), kill(36)]
     const changes = { minKills: 1, deaths: true, streakGap: 3, secondsBefore: 5, secondsAfter: 5 }
@@ -84,6 +98,14 @@ describe('LivePlanner', () => {
     expect(planner.take(130, twoKills)).toEqual([])
     expect(planner.take(136, twoKills)).toMatchObject([{ start: 92, end: 125 }])
     expect(planner.take(500, twoKills)).toEqual([])
+  })
+
+  it('waits for the end of a task, which is only known by then', () => {
+    const planner = new LivePlanner()
+    expect(planner.take(100, defaults)).toEqual([])
+    planner.add([task(40, 100)])
+    expect(planner.take(104, defaults)).toEqual([])
+    expect(planner.take(116, defaults)).toMatchObject([{ start: 32, end: 105 }])
   })
 
   it('does not go back to old events when the rules change', () => {
@@ -116,6 +138,8 @@ describe('events', () => {
     expect(describeEvents(Array.from({ length: 6 }, (_, i) => kill(i)))).toBe('6 kills')
     expect(describeEvents([assist(1), death(2)])).toBe('Death')
     expect(describeEvents([win(1, 9), victory(20, 30)])).toBe('Victory')
+    expect(describeEvents([task(10, 70)])).toBe('Task')
+    expect(describeEvents([task(0, 4, 'Gridshot'), task(9, 69, 'Sixshot')])).toBe('Sixshot')
     expect(describeEvents([])).toBe('Clip')
     // Every game has its own words for this.
     const five = Array.from({ length: 5 }, (_, i) => kill(i))
@@ -127,5 +151,16 @@ describe('events', () => {
     expect(eventsBetween([kill(5), kill(20), death(31)], 18, 30)).toEqual([kill(2)])
     // A clip may begin in the middle of a fight.
     expect(eventsBetween([win(10, 40), win(60, 80)], 20, 90)).toEqual([win(0, 20), win(40, 60)])
+    // Or in the middle of a task.
+    const tasks = [task(0, 9), task(10, 70), task(72, 132), task(133, 193)]
+    expect(eventsBetween(tasks, 30, 50)).toEqual([task(0, 20)])
+    expect(eventsBetween(tasks, 40, 110)).toEqual([task(0, 30), task(32, 70)])
+    // A clip of one task shows a bit of the ones before and after it.
+    expect(eventsBetween(tasks, 69, 137)).toEqual([task(3, 63)])
+    // When several parts are joined, the second one begins later in the new video.
+    expect(eventsBetween([win(62, 80), task(90, 95)], 60, 100, 30)).toEqual([
+      win(32, 50),
+      task(60, 65),
+    ])
   })
 })

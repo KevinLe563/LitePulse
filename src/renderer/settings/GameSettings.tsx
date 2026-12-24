@@ -72,7 +72,7 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
           value={rules.enabled}
           onChange={(enabled) => setRules({ enabled })}
         />
-        {rules.enabled && (
+        {rules.enabled && events.length > 1 && (
           <Row title="Make clips of">
             <div>
               {events.map(({ rule, label }) => (
@@ -170,13 +170,17 @@ const EVENTS = [
   { rule: 'matchEnds', label: 'End of the match' },
   { rule: 'roundsWon', label: 'Rounds won' },
   { rule: 'roundsLost', label: 'Rounds lost' },
+  { rule: 'tasks', label: 'Tasks' },
 ] as const
 
 /** Tries the rules on the last recording, to show what they would do. */
 function Forecast({ game, rules }: { game: GameId; rules: AutoClipRules }) {
   const { videos } = useAppState()
   const last = videos.find((video) => video.kind === 'recording' && video.game === game)
-  if (!last || !rules.enabled) return 'Saves your best moments for you'
+  if (!last || !rules.enabled) {
+    const isTrainer = GAMES[game].detects.includes('task')
+    return isTrainer ? 'Saves each task as a clip' : 'Saves your best moments for you'
+  }
   const clips = planClips(last.events, rules).length
   return `Your last recording would get ${count(clips, 'clip')}`
 }

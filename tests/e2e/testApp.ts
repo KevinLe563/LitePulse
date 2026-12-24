@@ -22,6 +22,8 @@ export class TestApp {
   updateConfig: string | undefined
   /** Whether the app looks for real games. An installed one always does. */
   findsRealGames = false
+  /** The player's folder on the computer, for tests that put something of a game into it. */
+  home: string | undefined
   page!: Page
   private app: ElectronApplication | undefined
 
@@ -29,7 +31,7 @@ export class TestApp {
   static async create(settings: Partial<Settings> = {}): Promise<TestApp> {
     const app = new TestApp(await mkdtemp(join(tmpdir(), 'litepulse-')))
     const { libraryFolder } = app
-    const games = { valorant: DEFAULT_GAME_SETTINGS }
+    const games = { valorant: DEFAULT_GAME_SETTINGS.valorant }
     await mkdir(app.userData)
     await writeFile(app.settingsFile, JSON.stringify({ libraryFolder, games, ...settings }))
     // An installed app looks for these in its release, which doesn't exist yet.
@@ -81,6 +83,7 @@ export class TestApp {
         ...(process.env as Record<string, string>),
         ...(!this.findsRealGames && { LITEPULSE_TEST_GAME: this.gameFile }),
         ...(this.updateConfig && { LITEPULSE_TEST_UPDATES: this.updateConfig }),
+        ...(this.home && { HOME: this.home, USERPROFILE: this.home }),
       },
       // Playwright would otherwise decide between light and dark, and not the app.
       colorScheme: null,

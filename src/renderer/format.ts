@@ -64,6 +64,7 @@ const EVENT_NAMES: Record<GameEventKind, [one: string, many: string]> = {
   knockout: ['knockout', 'knockouts'],
   win: ['round won', 'rounds won'],
   loss: ['round lost', 'rounds lost'],
+  task: ['task', 'tasks'],
   bookmark: ['bookmark', 'bookmarks'],
 }
 

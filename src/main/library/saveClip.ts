@@ -68,8 +68,8 @@ export async function saveClip(request: ClipRequest, tools: SaveClipTools): Prom
 function eventsInParts(events: GameEvent[], parts: Segment[]): GameEvent[] {
   let offset = 0
   return parts.flatMap(({ start, end }) => {
-    const moved = eventsBetween(events, start, end).map((e) => ({ ...e, time: e.time + offset }))
+    const visible = eventsBetween(events, start, end, offset)
     offset += end - start
-    return moved
+    return visible
   })
 }

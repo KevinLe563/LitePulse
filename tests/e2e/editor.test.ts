@@ -227,8 +227,8 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
     await seek(74)
     await keyboard.press('Space')
     await keyboard.press('Space')
-    await button('Play').waitFor()
     await expect.poll(position).toBeCloseTo(75)
+    await button('Play').waitFor()
     // From the end, it starts all over.
     await keyboard.press('Space')
     await expect.poll(position).toBeLessThan(46)

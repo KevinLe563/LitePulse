@@ -84,6 +84,10 @@ export interface Messages {
   state: AppState
   /** From 0 to 1, while a clip is being saved. */
   saveProgress: number
+  /** The player has just clipped this many seconds of a game. It takes a moment to save them. */
+  clipped: number
+  /** That clip is in the library now. */
+  clipSaved: Video
 }
 
 /** The connection between the two, available in the window as `window.litepulse`. */

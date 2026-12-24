@@ -69,6 +69,11 @@
   font-weight: 600;
 }
 
+.clip[data-done="true"] {
+  background: var(--lavender);
+  color: var(--on-lavender);
+}
+
 .problem {
   padding: 0 10px;
   color: var(--alarm);

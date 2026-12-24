@@ -13,6 +13,7 @@ import valorant from '../src/main/games/valorant/index.ts'
 import { Library } from '../src/main/library/library.ts'
 import { LiveRecording, type RecordingTools } from '../src/main/recording/liveRecording.ts'
 import type { SoundSource } from '../src/main/recording/recorder.ts'
+import type { Video } from '../src/shared/library.ts'
 import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../src/shared/settings.ts'
 import { FFMPEG, hasFfmpeg, makeMatch, makeRounds } from './support/ffmpeg.ts'
 
@@ -63,6 +64,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     const rules = structuredClone(DEFAULT_GAME_SETTINGS.valorant)
     changes(rules)
     const problems: unknown[] = []
+    const saved: Video[] = []
     const all: RecordingTools = {
       ffmpeg,
       scaler: 'cpu',
@@ -73,9 +75,10 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
       rules: () => rules,
       sound: hum,
       onChange: () => {},
+      onClipSaved: (clip) => saved.push(clip),
       onProblem: (_, error) => problems.push(error),
     }
-    return { ...all, problems }
+    return { ...all, problems, saved }
   }
 
   it.concurrent('records a match, spots what happens and cuts clips along the way', async () => {
@@ -89,7 +92,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     expect(all.library.list().map((v) => v.title)).toContain('Double kill')
     // biome-ignore lint/complexity/useLiteralKeys: The recorder is private.
     const pressedAt = recording['recorder'].time
-    recording.clipLastSeconds(2)
+    expect(recording.clipLastSeconds(2)).toBeCloseTo(2, 5)
     await sleep(3500)
     await recording.finish()
 
@@ -106,6 +109,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
       expect(Math.abs(full.events[i].time - time)).toBeLessThan(0.5)
     }
     expect([double.title, death.title, requested.title]).toEqual(['Double kill', 'Death', 'Clip'])
+    expect(all.saved.map((clip) => clip.id)).toEqual([requested.id])
     expect(double.duration).toBeCloseTo(6, 0)
     expect(double.events.map((event) => event.headshot)).toEqual([false, true])
     expect(death.events).toHaveLength(1)

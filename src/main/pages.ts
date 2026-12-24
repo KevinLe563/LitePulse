@@ -60,18 +60,28 @@ const OVERLAY_MARGIN = 24
 /** The first version of Windows that can leave a window out of a video, and not only black it out. */
 const WINDOWS_10_2004 = 19_041
 
+/** That a recording has started, with the key for clips, or how many seconds were clipped. */
+type OverlayMessage = { hotkey: string } | { clipped: string }
+
+let overlay: BrowserWindow | undefined
+
 /**
- * Tells the player that a game is being recorded, on the screen that starts at the given
- * point, in pixels.
+ * Tells the player something about the recording of a game, on the screen that starts at the
+ * given point, in pixels.
  *
  * It is an ordinary window, just like the notifications of Windows, so the game doesn't
  * notice any of this. The page closes it after a few seconds.
  */
-export function openOverlay(origin: Point, { name, overlayCorner }: Game, hotkey: string): void {
+export function openOverlay(
+  origin: Point,
+  { name, overlayCorner }: Game,
+  message: OverlayMessage,
+): void {
   const { bounds } = screen.getDisplayNearestPoint(screen.screenToDipPoint(origin))
   const isTopLeft = overlayCorner === 'top left'
   const right = bounds.width - OVERLAY_SIZE.width - OVERLAY_MARGIN
   const bottom = bounds.height - OVERLAY_SIZE.height - OVERLAY_MARGIN
+  overlay?.destroy()
   const window = new BrowserWindow({
     ...OVERLAY_SIZE,
     x: bounds.x + (isTopLeft ? OVERLAY_MARGIN : right),
@@ -85,16 +95,20 @@ export function openOverlay(origin: Point, { name, overlayCorner }: Game, hotkey
     title: 'LitePulse overlay',
     webPreferences: { backgroundThrottling: false },
   })
+  overlay = window
   // Otherwise, it would also be in recordings of the whole screen.
   window.setContentProtection(Number(release().split('.')[2]) >= WINDOWS_10_2004)
   window.setAlwaysOnTop(true, 'screen-saver')
   window.once('ready-to-show', () => window.showInactive())
   // A game that is starting can put itself on top of everything more than once.
   const timer = setInterval(() => window.moveTop(), 500)
-  window.on('closed', () => clearInterval(timer))
+  window.on('closed', () => {
+    clearInterval(timer)
+    if (overlay === window) overlay = undefined
+  })
   window.webContents.on('render-process-gone', () => window.destroy())
-  const message = new URLSearchParams({ name, hotkey, corner: overlayCorner })
-  loadPage(window, 'overlay', `${message}`)
+  const details = new URLSearchParams({ name, corner: overlayCorner, ...message })
+  loadPage(window, 'overlay', `${details}`)
 }
 
 /** Shows one of the app's own pages, and makes sure that it stays there. */

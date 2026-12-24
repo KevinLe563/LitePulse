@@ -1,4 +1,4 @@
-import { Scissors, Square } from 'lucide-react'
+import { Check, Scissors, Square } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { GAME_IDS, GAMES } from '../shared/games.ts'
 import type { RecorderStatus } from '../shared/status.ts'
@@ -67,13 +67,34 @@ function Status({ recorder }: { recorder: RecorderStatus }) {
             ))}
             <Count name="Clips" value={recorder.clips} />
           </dl>
-          <button type="button" className="button" onClick={() => call('clipNow')}>
-            <Scissors size={15} />
-            Clip last {settings.clipHotkeySeconds}s
-          </button>
+          <ClipButton seconds={settings.clipHotkeySeconds} />
         </div>
       )
   }
+}
+
+/** How long the button shows that it worked, in milliseconds. */
+const CLIPPED_FOR = 2500
+
+/** Clips what just happened, and shows at once that it worked, also for the hotkey. */
+function ClipButton({ seconds }: { seconds: number }) {
+  const [clipped, setClipped] = useState<{ seconds: number }>()
+  useEffect(() => window.litepulse.on('clipped', (seconds) => setClipped({ seconds })), [])
+  useEffect(() => {
+    const timer = clipped && setTimeout(() => setClipped(undefined), CLIPPED_FOR)
+    return () => clearTimeout(timer)
+  }, [clipped])
+  return (
+    <button
+      type="button"
+      className={`button ${styles.clip}`}
+      data-done={clipped !== undefined}
+      onClick={() => call('clipNow')}
+    >
+      {clipped ? <Check size={15} strokeWidth={3} /> : <Scissors size={15} />}
+      {clipped ? `Clipped ${clipped.seconds}s` : `Clip last ${seconds}s`}
+    </button>
+  )
 }
 
 /** One line of text after a dot, which is red while something is going on. */

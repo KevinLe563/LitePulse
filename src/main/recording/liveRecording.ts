@@ -26,6 +26,8 @@ export interface RecordingTools {
   sound?: SoundSource
   /** Called when a clip has been saved or an event has been spotted. */
   onChange: () => void
+  /** Called when a clip that the player asked for has been saved. */
+  onClipSaved: (clip: Video) => void
   onProblem: (message: string, error: unknown) => void
 }
 
@@ -86,11 +88,13 @@ export class LiveRecording {
     return this.video.id
   }
 
-  /** Makes a clip of what just happened. */
-  clipLastSeconds(seconds: number): void {
+  /** Makes a clip of what just happened. Returns its length, because there may be less of it. */
+  clipLastSeconds(seconds: number): number {
     const end = this.recorder.time
-    this.requested.push({ start: Math.max(0, end - seconds), end })
+    const start = Math.max(0, end - seconds)
+    this.requested.push({ start, end })
     this.addEvents([{ kind: 'bookmark', time: end }])
+    return end - start
   }
 
   /** Stops recording, makes the last clips and puts the recording in the library. */
@@ -161,13 +165,16 @@ export class LiveRecording {
   private cutReadyClips(knownUntil: number, videoEnd = Number.POSITIVE_INFINITY): void {
     const { autoClip } = this.tools.rules()
     const isReady = (part: Segment) => part.end < knownUntil
-    const parts = [...this.planner.take(knownUntil, autoClip), ...this.requested.filter(isReady)]
+    const requested = this.requested.filter(isReady)
     this.requested = this.requested.filter((part) => !isReady(part))
 
-    for (const { start, end } of parts) {
-      const part = { start, end: Math.min(end, videoEnd) }
+    for (const plan of [...this.planner.take(knownUntil, autoClip), ...requested]) {
+      const part = { start: plan.start, end: Math.min(plan.end, videoEnd) }
       this.cutting = this.cutting
         .then(() => this.cutClip(part))
+        .then((clip) => {
+          if (requested.includes(plan)) this.tools.onClipSaved(clip)
+        })
         .catch((error) => {
           this.hasLostClips = true
           this.tools.onProblem("Couldn't save a clip", error)
@@ -175,7 +182,7 @@ export class LiveRecording {
     }
   }
 
-  private async cutClip(part: Segment): Promise<void> {
+  private async cutClip(part: Segment): Promise<Video> {
     const { ffmpeg, library, onChange } = this.tools
     const happened = this.events.filter((event) => event.kind !== 'bookmark')
     const events = eventsBetween(happened, part.start, part.end)
@@ -186,9 +193,11 @@ export class LiveRecording {
 
     await copyPart(ffmpeg, library.pathOf(this.video), part, join(library.folder, file))
     const duration = part.end - part.start
-    await library.add({ kind: 'clip', file, title, game: this.game, createdAt, duration, events })
+    const details = { file, title, game: this.game, createdAt, duration, events }
+    const clip = await library.add({ kind: 'clip', ...details })
     this.clipCount++
     onChange()
+    return clip
   }
 
   private async end(): Promise<RecordingResult> {

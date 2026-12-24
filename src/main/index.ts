@@ -46,6 +46,7 @@ async function start(): Promise<void> {
 /** Everything that asks Windows directly. The tests also run without it, on Linux. */
 async function loadWindowsParts(): Promise<WindowsParts> {
   if (process.platform !== 'win32') return { findGames: () => [], readIcon: async () => undefined }
+  const { createChime } = await import('./windows/chime.ts')
   const { createGameFinder } = await import('./windows/findGame.ts')
   const { createIconReader } = await import('./windows/gameIcons.ts')
   const { createSoundDevices } = await import('./windows/soundDevices.ts')
@@ -53,5 +54,6 @@ async function loadWindowsParts(): Promise<WindowsParts> {
     findGames: createGameFinder(),
     readIcon: createIconReader(),
     soundDevices: createSoundDevices(),
+    playChime: createChime(),
   }
 }

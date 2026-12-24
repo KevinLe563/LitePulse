@@ -1,5 +1,6 @@
-import { Activity, useState } from 'react'
+import { Activity, useEffect, useState } from 'react'
 import styles from './App.module.css'
+import { showToast } from './components/toasts.tsx'
 import { EditorPage } from './editor/EditorPage.tsx'
 import { LibraryPage } from './library/LibraryPage.tsx'
 import { type Page, Rail } from './Rail.tsx'
@@ -12,6 +13,13 @@ export function App() {
   const [page, setPage] = useState<Page>('clips')
   const [openId, setOpenId] = useState<string>()
   const openVideo = videos.find((video) => video.id === openId)
+  useEffect(
+    () =>
+      window.litepulse.on('clipSaved', ({ id, title }) =>
+        showToast(`Saved “${title}”`, { label: 'Open', run: () => setOpenId(id) }),
+      ),
+    [],
+  )
 
   return (
     <>

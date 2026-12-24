@@ -28,9 +28,31 @@ main {
   animation: appear 6s both;
 }
 
-img {
+main[data-message="clipped"] {
+  animation-duration: 3s;
+}
+
+img,
+svg {
   width: 36px;
   height: 36px;
+}
+
+main[data-message="clipped"] img,
+main[data-message="recording"] svg {
+  display: none;
+}
+
+rect {
+  fill: #b9a3f5;
+}
+
+path {
+  fill: none;
+  stroke: #22193c;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 strong {

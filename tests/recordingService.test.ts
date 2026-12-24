@@ -13,6 +13,7 @@ import type { RecordingResult } from '../src/main/recording/liveRecording.ts'
 import { RecordingService } from '../src/main/recording/recordingService.ts'
 import type { RunningGame } from '../src/main/recording/runningGame.ts'
 import type { GameId } from '../src/shared/games.ts'
+import type { Video } from '../src/shared/library.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings, settingsSchema } from '../src/shared/settings.ts'
 import { FFMPEG, hasFfmpeg, makeMatch } from './support/ffmpeg.ts'
 
@@ -93,6 +94,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
       starts: 0,
       launches: [] as GameId[],
       greetings: 0,
+      clips: [] as Video[],
     }
     const service = new RecordingService({
       findGames: () => [...world.others, ...(world.running ? [world.running] : [])],
@@ -107,6 +109,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
       onStatus: () => {},
       onLaunched: (id) => world.launches.push(id),
       onStarted: () => world.greetings++,
+      onClipSaved: (clip) => world.clips.push(clip),
       onFinished: (result) => world.results.push(result),
       onProblem: (message) => world.problems.push(message),
     })
@@ -117,16 +120,20 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
   }
 
   it.concurrent('records from the launch of a game until it closes', async () => {
-    const { world, service, library, reach } = await watch('launch', () => match)
+    const { world, settings, service, library, reach } = await watch('launch', () => match)
     expect(service.status.state).toBe('waiting')
-    expect(service.clipNow()).toBe(false)
+    expect(service.clipNow()).toBeUndefined()
 
     world.running = game(100)
     await reach('recording')
     await vi.waitFor(() => expect(service.status).toMatchObject({ events: { kill: 1 } }), {
       timeout: 15_000,
     })
-    expect(service.clipNow()).toBe(true)
+    const clip = service.clipNow()
+    expect(clip).toMatchObject({ game: 'valorant', window: { handle: 1 } })
+    // The recording is still shorter than that.
+    expect(clip?.seconds).toBeGreaterThan(1.5)
+    expect(clip?.seconds).toBeLessThan(settings.clipHotkeySeconds)
 
     world.running = undefined
     await reach('waiting')
@@ -134,6 +141,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     // The hotkey was pressed right after the kill, so both clips show it.
     const titles = library.list().map((video) => video.title)
     expect(titles.sort()).toEqual(['Kill', 'Kill', 'VALORANT'])
+    expect(world.clips).toHaveLength(1)
     expect(world.problems).toEqual([])
     await service.shutDown()
   })

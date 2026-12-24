@@ -63,7 +63,7 @@ export const settingsSchema = z.object({
 
   startWithWindows: z.boolean().default(true),
   autoUpdate: z.boolean().default(true),
-  /** Tells the player on top of a game that its recording has started. */
+  /** Tells the player on top of a game that its recording has started, or that there is a clip. */
   showOverlay: z.boolean().default(true),
   /** "system" follows Windows. */
   theme: z.enum(['light', 'dark', 'system']).default('light'),

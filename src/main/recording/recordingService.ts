@@ -1,6 +1,7 @@
 import { statfs } from 'node:fs/promises'
 import { countEvents } from '../../shared/events.ts'
 import type { GameId } from '../../shared/games.ts'
+import type { Video } from '../../shared/library.ts'
 import type { Settings } from '../../shared/settings.ts'
 import type { RecorderStatus } from '../../shared/status.ts'
 import { GIGABYTE } from '../../shared/storage.ts'
@@ -26,6 +27,8 @@ export interface ServiceOptions {
   onLaunched: (game: GameId) => void
   /** Called when the recording of a newly launched game has started. */
   onStarted: (game: GameId, window: GameWindow) => void
+  /** Called when a clip that the player asked for with `clipNow` is ready. */
+  onClipSaved: (clip: Video) => void
   /** Called when a game has ended and all its clips are ready. */
   onFinished: (result: RecordingResult) => void
   /** Called for anything that the player should know about. */
@@ -91,10 +94,12 @@ export class RecordingService {
     this.look()
   }
 
-  /** Makes a clip of the last seconds, and tells whether there was anything to clip. */
-  clipNow(): boolean {
-    this.current?.recording.clipLastSeconds(this.options.settings().clipHotkeySeconds)
-    return this.current !== undefined
+  /** Makes a clip of the last seconds, and tells of which ones. There may be nothing to clip. */
+  clipNow(): { game: GameId; window: GameWindow; seconds: number } | undefined {
+    if (!this.current) return undefined
+    const { recording, window } = this.current
+    const seconds = recording.clipLastSeconds(this.options.settings().clipHotkeySeconds)
+    return { game: recording.game, window, seconds }
   }
 
   get status(): RecorderStatus {
@@ -161,7 +166,7 @@ export class RecordingService {
 
   private async record({ game, processId }: RunningGame, window: GameWindow): Promise<void> {
     const { chooseSource, chooseSound, loadPack, tools } = this.options
-    const { onProblem, onStatus, onStarted } = this.options
+    const { onProblem, onStatus, onStarted, onClipSaved } = this.options
     const { launch } = this
     const settings = this.options.settings()
     const rules = settings.games[game]
@@ -188,6 +193,7 @@ export class RecordingService {
           sound: chooseSound(processId),
           rules: () => this.options.settings().games[game] ?? rules,
           onChange: onStatus,
+          onClipSaved,
           onProblem,
         },
       )

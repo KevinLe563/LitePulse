@@ -55,6 +55,7 @@ export interface WindowsParts {
   findGames: FindGames
   readIcon: ReadIcon
   soundDevices?: SoundDevices
+  playChime?: () => void
 }
 
 /** Ties the parts of the app together. */
@@ -73,6 +74,7 @@ export class LitePulse {
   private readonly tray: TrayIcon
   private readonly readIcon: ReadIcon
   private readonly soundDevices: SoundDevices | undefined
+  private readonly playChime: (() => void) | undefined
   private readonly scalerSearch: Promise<Scaler>
   private readonly encoderSearch: Promise<Encoder>
   private encoder: Encoder | undefined
@@ -88,9 +90,13 @@ export class LitePulse {
   private savingClip: AbortController | undefined
 
   /** @param hasRunBefore Whether any version of LitePulse has been used on this computer. */
-  constructor({ findGames, readIcon, soundDevices }: WindowsParts, hasRunBefore: boolean) {
+  constructor(
+    { findGames, readIcon, soundDevices, playChime }: WindowsParts,
+    hasRunBefore: boolean,
+  ) {
     this.readIcon = readIcon
     this.soundDevices = soundDevices
+    this.playChime = playChime
     this.settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'), {
       libraryFolder: join(findVideosFolder(), 'LitePulse'),
       // Version 0.3 and later always save which games there are. The ones before that came
@@ -122,6 +128,7 @@ export class LitePulse {
       onStatus: () => this.publish(),
       onLaunched: (game) => this.notePlaying(game),
       onStarted: (game, window) => this.greet(game, window),
+      onClipSaved: (clip) => this.send('clipSaved', clip),
       onFinished: (result) => this.announce(result),
       onProblem: (message, details) => this.warn(message, details),
     })
@@ -383,8 +390,17 @@ export class LitePulse {
     return !this.service.isBusy && !this.savingClip
   }
 
+  /** Clips what just happened. The player hears and sees at once that it worked. */
   private clipNow(): void {
-    if (this.service.clipNow() && this.settings.get().playSounds) shell.beep()
+    const clip = this.service.clipNow()
+    if (!clip) return
+    const { playSounds, showOverlay } = this.settings.get()
+    const seconds = Math.ceil(clip.seconds)
+    this.send('clipped', seconds)
+    if (playSounds) this.playChime?.()
+    // The window shows it too, and nobody needs to see it twice.
+    if (!showOverlay || this.window?.isFocused()) return
+    openOverlay(clip.window.screen, GAMES[clip.game], { clipped: `${seconds}` })
   }
 
   private handleCalls(): void {
@@ -498,7 +514,7 @@ export class LitePulse {
   private greet(game: GameId, { screen }: GameWindow): void {
     const { showOverlay, clipHotkey } = this.settings.get()
     if (!showOverlay) return
-    openOverlay(screen, GAMES[game], this.isHotkeyTaken ? '' : clipHotkey)
+    openOverlay(screen, GAMES[game], { hotkey: this.isHotkeyTaken ? '' : clipHotkey })
   }
 
   private announce({ game, duration, clips, isKept }: RecordingResult): void {

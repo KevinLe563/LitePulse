@@ -182,18 +182,55 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     expect(clip.duration).toBeGreaterThan(9)
   })
 
+  it('shows at once that it clips, on top of the game or in its window', async () => {
+    const setFocus = (isFocused: boolean) =>
+      app.evaluate(({ BrowserWindow }, isFocused) => {
+        const [window] = BrowserWindow.getAllWindows().filter((window) => window.isFocusable())
+        window.isFocused = () => isFocused
+      }, isFocused)
+    await app.open()
+    await setFocus(false)
+    await openGame()
+    const greeting = await app.waitForOverlay()
+    await recorder()
+      .getByText(/Kills\s*1/)
+      .waitFor()
+    await recorder().getByRole('button', { name: 'Clip last 30s' }).click()
+    await recorder()
+      .getByRole('button', { name: /^Clipped \d+s$/ })
+      .waitFor()
+    // There is never more than one message on top of the game.
+    await expect.poll(() => greeting.isClosed()).toBe(true)
+    const overlay = await app.waitForOverlay()
+    await overlay.getByText(/^Clipped the last \d+ seconds$/).waitFor()
+    await overlay.close()
+
+    await setFocus(true)
+    await recorder().getByRole('button', { name: 'Clip last 30s' }).click()
+    await recorder()
+      .getByRole('button', { name: /^Clipped/ })
+      .waitFor()
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
+    await recorder()
+      .getByText(/Clips\s*2/)
+      .waitFor()
+    await app.page.getByText('Saved “Double kill”').waitFor()
+    await app.page.getByRole('button', { name: 'Open', exact: true }).click()
+    await app.page.getByRole('heading', { name: 'Double kill' }).waitFor()
+  })
+
   it('leaves the game alone once the player has stopped the recording', async () => {
     await app.open()
     await openGame()
     const overlay = await app.waitForOverlay()
     await overlay.getByText('Recording VALORANT').waitFor()
     await overlay.getByText('Press F8 to save a clip').waitFor()
-    const [{ canFocus, isOnTop }] = await app.evaluate(({ BrowserWindow }) =>
+    const isOnTop = await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()
-        .filter((window) => window.webContents.getURL().includes('overlay.html'))
-        .map((window) => ({ canFocus: window.isFocusable(), isOnTop: window.isAlwaysOnTop() })),
+        .filter((window) => !window.isFocusable())
+        .map((window) => window.isAlwaysOnTop()),
     )
-    expect([canFocus, isOnTop]).toEqual([false, true])
+    expect(isOnTop).toEqual([true])
     await recorder()
       .getByText(/Kills\s*1/)
       .waitFor()

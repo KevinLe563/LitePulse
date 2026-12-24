@@ -94,8 +94,9 @@ it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     expect(recording.events[1].headshot).toBe(true)
     const file = join(app.libraryFolder, recording.file)
     for (const { time } of recording.events) {
-      // On a slow computer, the pretend game itself stands still at times.
-      expect(await countRows(file, time + 0.1)).toBe((await countRows(file, time - 0.5)) + 1)
+      // The app looks five times a second, or a bit less often on a slow computer. The time that
+      // it finds is halfway between two looks.
+      expect(await countRows(file, time + 0.25)).toBe((await countRows(file, time - 0.5)) + 1)
     }
     // Nothing of the overlay is in the recording, even if that has the whole screen. It would
     // make a difference of almost 70, and things that move in the game make one of up to 25.

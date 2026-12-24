@@ -14,7 +14,7 @@ const eventSchema = z.object({
 /** What LitePulse remembers about a video. Kept as one small JSON file per video. */
 export const videoSchema = z.object({
   id: z.string(),
-  kind: z.enum(['recording', 'clip']),
+  kind: z.enum(['recording', 'clip', 'montage']),
   /** Path inside the library folder. */
   file: z.string(),
   title: z.string(),

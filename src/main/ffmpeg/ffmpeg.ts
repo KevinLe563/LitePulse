@@ -5,6 +5,8 @@ export interface VideoInfo {
   duration: number
   width: number
   height: number
+  /** Frames per second, on average. */
+  fps: number
   hasAudio: boolean
 }
 
@@ -14,7 +16,11 @@ export class FfmpegError extends Error {
 
 interface RunOptions {
   signal?: AbortSignal
-  /** Called with the seconds of video written so far. */
+  /** What FFmpeg gets to read as `pipe:0`. */
+  input?: string
+  /** Called with whatever FFmpeg writes to `pipe:1`. */
+  onOutput?: (data: Buffer) => void
+  /** Called with the seconds of video written so far. This uses `pipe:1` itself. */
   onProgress?: (seconds: number) => void
 }
 
@@ -27,10 +33,15 @@ export class Ffmpeg {
   }
 
   /** Resolves with what FFmpeg logged, or rejects with its last few lines. */
-  run(args: string[], { signal, onProgress }: RunOptions = {}): Promise<string> {
+  run(args: string[], options: RunOptions = {}): Promise<string> {
+    const { signal, input, onOutput, onProgress } = options
     const progress = onProgress ? ['-progress', 'pipe:1'] : []
     const child = spawn(this.path, ['-hide_banner', '-nostats', '-y', ...progress, ...args], {
-      stdio: ['ignore', onProgress ? 'pipe' : 'ignore', 'pipe'],
+      stdio: [
+        input === undefined ? 'ignore' : 'pipe',
+        onOutput || onProgress ? 'pipe' : 'ignore',
+        'pipe',
+      ],
       windowsHide: true,
       signal,
     })
@@ -39,10 +50,13 @@ export class Ffmpeg {
     child.stderr?.setEncoding('utf8').on('data', (text: string) => {
       log += text
     })
-    child.stdout?.setEncoding('utf8').on('data', (text: string) => {
-      const microseconds = [...text.matchAll(/out_time_us=(\d+)/g)].at(-1)?.[1]
+    child.stdout?.on('data', (data: Buffer) => {
+      if (onOutput) return onOutput(data)
+      const microseconds = [...`${data}`.matchAll(/out_time_us=(\d+)/g)].at(-1)?.[1]
       if (microseconds) onProgress?.(Number(microseconds) / 1e6)
     })
+    // FFmpeg may be gone before it has read everything. The way it ends says why.
+    child.stdin?.on('error', () => {}).end(input)
 
     return new Promise((resolve, reject) => {
       child.on('error', reject)
@@ -66,6 +80,7 @@ export class Ffmpeg {
       duration: Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]),
       width: Number(size[1]),
       height: Number(size[2]),
+      fps: Number(log.match(/Video: .*?, ([\d.]+) fps/)?.[1] ?? 30),
       hasAudio: /Stream #.*Audio:/.test(log),
     }
   }

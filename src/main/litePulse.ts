@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import packFiles from 'virtual:game-packs'
 import {
   app,
@@ -14,9 +14,11 @@ import {
   shell,
 } from 'electron'
 import icon from '../../resources/icon.png?asset'
-import type { ApiHandlers, AppState, ClipRequest, Messages } from '../shared/api.ts'
+import type { ApiHandlers, AppState, Messages } from '../shared/api.ts'
 import { GAME_IDS, GAMES, type GameId } from '../shared/games.ts'
-import { DEFAULT_GAME_SETTINGS, type Settings } from '../shared/settings.ts'
+import type { Video } from '../shared/library.ts'
+import { type Montage, montageSchema, type Song } from '../shared/montage.ts'
+import { DEFAULT_GAME_SETTINGS, type Settings, settingsSchema } from '../shared/settings.ts'
 import type { SoundInput, SoundProblem } from '../shared/status.ts'
 import { storageRules } from '../shared/storage.ts'
 import { ENCODER_NAMES, type Encoder, findEncoder, SOFTWARE_ENCODER } from './ffmpeg/encoders.ts'
@@ -26,7 +28,9 @@ import { findScaler, type Scaler } from './ffmpeg/scalers.ts'
 import { EMPTY_PACK, type GamePack } from './games/detector.ts'
 import { GamePacks } from './games/packs.ts'
 import { Library } from './library/library.ts'
-import { saveClip } from './library/saveClip.ts'
+import { type SaveTools, saveClip } from './library/saveClip.ts'
+import { saveMontage } from './library/saveMontage.ts'
+import { Songs } from './library/songs.ts'
 import { LOG_FILE, log } from './log.ts'
 import { serveMedia } from './media.ts'
 import { openMainWindow, openOverlay, paintWindow } from './pages.ts'
@@ -38,8 +42,8 @@ import type { SoundSource } from './recording/recorder.ts'
 import { RecordingService } from './recording/recordingService.ts'
 import type { FindGames, GameWindow } from './recording/runningGame.ts'
 import { createSoundSource } from './recording/soundCapture.ts'
-import { SettingsStore } from './settingsStore.ts'
 import { setStartWithWindows, startsWithWindows } from './startup.ts'
+import { Store } from './store.ts'
 import { createTestGame } from './testGame.ts'
 import { TrayIcon } from './tray.ts'
 import { releaseAddress, shouldReopen, Updater } from './updater.ts'
@@ -52,6 +56,7 @@ const FIRST_UPDATE = 20_000
 const CLIP_PAUSE = 1000
 /** How long the player gets to answer when Windows asks about the microphone. */
 const MICROPHONE_TIMEOUT = 60_000
+const SONG_TYPES = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'wma']
 
 export interface WindowsParts {
   findGames: FindGames
@@ -62,7 +67,11 @@ export interface WindowsParts {
 
 /** Ties the parts of the app together. */
 export class LitePulse {
-  private readonly settings: SettingsStore
+  private readonly settings: Store<Settings>
+  private readonly montage = new Store<Montage>(
+    join(app.getPath('userData'), 'montage.json'),
+    montageSchema,
+  )
   private readonly packs = new GamePacks({
     folder: join(app.getPath('userData'), 'games'),
     files: packFiles,
@@ -71,6 +80,9 @@ export class LitePulse {
     onProgress: () => this.publish(),
   })
   private readonly ffmpeg = new Ffmpeg(ffmpegPath())
+  private readonly songs = new Songs(join(app.getPath('userData'), 'songs'), this.ffmpeg)
+  /** The window can't ask for any other files. */
+  private readonly chosenSongs = new Set([this.montage.get().music?.file])
   private readonly service: RecordingService
   private readonly updater = new Updater(() => this.publish())
   private readonly tray: TrayIcon
@@ -90,7 +102,7 @@ export class LitePulse {
   private isHotkeyTaken = false
   private clipAskedAt = 0
   private isPublishing = false
-  private savingClip: AbortController | undefined
+  private saving: AbortController | undefined
 
   /** @param hasRunBefore Whether any version of LitePulse has been used on this computer. */
   constructor(
@@ -100,7 +112,7 @@ export class LitePulse {
     this.readIcon = readIcon
     this.soundDevices = soundDevices
     this.playChime = playChime
-    this.settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'), {
+    this.settings = new Store(join(app.getPath('userData'), 'settings.json'), settingsSchema, {
       libraryFolder: join(findVideosFolder(), 'LitePulse'),
       // Version 0.3 and later always save which games there are. The ones before that came
       // with everything for VALORANT, so whoever has used them goes on recording it.
@@ -149,7 +161,7 @@ export class LitePulse {
     void this.settings.update({})
     this.followWindows()
     this.openLibrary()
-    serveMedia(() => this.library, this.readIcon)
+    serveMedia({ library: () => this.library, songs: this.songs, readIcon: this.readIcon })
     this.handleCalls()
     nativeTheme.on('updated', () => this.window && paintWindow(this.window))
     this.applySettings()
@@ -201,6 +213,7 @@ export class LitePulse {
       settings: this.settings.get(),
       downloads: this.packs.status,
       videos: this.library.list().filter((video) => !video.unfinished),
+      montage: this.montage.get(),
       recorder: this.service.status,
       soundProblems,
       libraryProblem,
@@ -390,7 +403,7 @@ export class LitePulse {
 
   /** A download could slow down a game, and closing the app would interrupt the rest. */
   private get canUpdate(): boolean {
-    return !this.service.isBusy && !this.savingClip
+    return !this.service.isBusy && !this.saving
   }
 
   /** Clips what just happened. The player hears and sees at once that it worked. */
@@ -460,8 +473,20 @@ export class LitePulse {
         this.window?.webContents.startDrag({ file, icon: picture.resize({ width: 160 }) })
       },
 
-      saveClip: (request) => this.saveClip(request),
-      cancelSave: () => this.savingClip?.abort(),
+      saveClip: (request) => this.save('clip', (tools) => saveClip(request, tools)),
+      saveMontage: (request) => {
+        this.checkSong(request.music?.file)
+        return this.save('montage', (tools) => saveMontage(request, tools))
+      },
+      cancelSave: () => this.saving?.abort(),
+
+      updateMontage: async (montage) => {
+        this.checkSong(montage.music?.file)
+        await this.montage.update({ music: undefined, ...montage })
+        this.publish()
+      },
+      chooseSong: () => this.chooseSong(),
+      loadSong: (file) => this.loadSong(file),
 
       clipNow: () => this.clipNow(),
       stopRecording: () => this.service.stopRecording(),
@@ -469,13 +494,14 @@ export class LitePulse {
     }
   }
 
-  private async saveClip(request: ClipRequest): Promise<string | undefined> {
+  /** Makes a new video. Returns its ID, or nothing if the player has cancelled it. */
+  private async save(kind: Video['kind'], make: (tools: SaveTools) => Promise<Video>) {
     const saving = new AbortController()
     const { signal } = saving
-    this.savingClip = saving
+    this.saving = saving
     this.publish()
     try {
-      const clip = await saveClip(request, {
+      const video = await make({
         ffmpeg: this.ffmpeg,
         encoder: await this.encoderSearch,
         library: this.library,
@@ -483,15 +509,44 @@ export class LitePulse {
         onProgress: (progress) => this.send('saveProgress', progress),
         signal,
       })
-      return clip.id
+      return video.id
     } catch (error) {
       if (signal.aborted) return undefined
-      log('Saving a clip failed.', error)
-      throw new Error("Couldn't save the clip. Check the log for details.")
+      log(`Saving a ${kind} failed.`, error)
+      throw new Error(`Couldn't save the ${kind}. Check the log for details.`)
     } finally {
-      if (this.savingClip === saving) this.savingClip = undefined
+      if (this.saving === saving) this.saving = undefined
       this.publish()
     }
+  }
+
+  private async chooseSong(): Promise<string | undefined> {
+    if (!this.window) return undefined
+    const { filePaths } = await dialog.showOpenDialog(this.window, {
+      title: 'Choose a song',
+      filters: [
+        { name: 'Audio', extensions: SONG_TYPES },
+        { name: 'All files', extensions: ['*'] },
+      ],
+      properties: ['openFile'],
+    })
+    const [file] = filePaths
+    this.chosenSongs.add(file)
+    return file
+  }
+
+  private async loadSong(file: string): Promise<Song> {
+    this.checkSong(file)
+    try {
+      return await this.songs.load(file)
+    } catch (error) {
+      log('Loading a song failed.', error)
+      throw new Error(`Couldn't open ${basename(file)}`)
+    }
+  }
+
+  private checkSong(file: string | undefined): void {
+    if (file && !this.chosenSongs.has(file)) throw new Error('Nobody has chosen this song')
   }
 
   private async updateSettings(changes: Partial<Settings>): Promise<void> {

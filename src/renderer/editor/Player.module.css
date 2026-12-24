@@ -14,6 +14,15 @@
   cursor: none;
 }
 
+/* Nothing to play yet. */
+.player[data-empty="true"] {
+  background: var(--well);
+}
+
+.player[data-empty="true"] :is(video, .controls) {
+  display: none;
+}
+
 .player video {
   position: absolute;
   inset: 0;

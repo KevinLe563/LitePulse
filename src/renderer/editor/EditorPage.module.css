@@ -40,7 +40,8 @@
   min-height: 0;
 }
 
-.stage[data-moments="true"] {
+/* Something else next to the video. */
+.stage[data-panel="true"] {
   grid-template-columns: 1fr 236px;
 }
 

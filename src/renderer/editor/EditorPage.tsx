@@ -1,5 +1,5 @@
 import { ArrowLeft, Undo2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ClipPlan } from '../../shared/clips.ts'
 import { describeEvents, eventsBetween } from '../../shared/events.ts'
 import type { Segment, Video } from '../../shared/library.ts'
@@ -24,8 +24,10 @@ import {
 import { SaveBar } from './SaveBar.tsx'
 import { Timeline } from './Timeline.tsx'
 import { useHistory } from './useHistory.ts'
+import { useKeys } from './useKeys.ts'
+import { usePageTurning } from './usePageTurning.ts'
 import { usePlayer } from './usePlayer.ts'
-import { moveView, type View, viewAround } from './view.ts'
+import { type View, viewAround } from './view.ts'
 
 interface EditorPageProps {
   video: Video
@@ -47,14 +49,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
     (game && settings.games[game]) ?? DEFAULT_GAME_SETTINGS[game ?? 'valorant']
   const moments = useMemo(() => findMoments(video, rules), [video, rules])
 
-  // The timeline turns the page when the playhead reaches its end.
-  useEffect(() => {
-    if (!isPlaying || (time >= view.start && time <= view.end)) return
-    const next = moveView(view, time - 0.05 * (view.end - view.start), duration)
-    // The last page stays, even if the file goes on for a moment.
-    if (next.start !== view.start) setView(next)
-  }, [isPlaying, time, view, duration])
-
+  usePageTurning({ time: isPlaying ? time : undefined, view, onViewChange: setView, duration })
   const jump = (seconds: number) => seek(Math.max(0, Math.min(duration, time + seconds)))
   const setStart = () => edit.change(startPartAt(parts, time, duration))
   const setEnd = () => edit.change(endPartAt(parts, time))
@@ -78,7 +73,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
     }
   }
 
-  const keys: Record<string, (() => void) | undefined> = {
+  useKeys({
     ' ': player.toggle,
     ArrowLeft: () => jump(-1),
     ArrowRight: () => jump(1),
@@ -92,33 +87,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
     'ctrl+z': edit.undo,
     'ctrl+y': edit.redo,
     Escape: () => (document.fullscreenElement ? toggleFullscreen(frame) : onClose()),
-  }
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement
-      if (target.closest('dialog, [popover], option, input:not([type="range"])')) return
-      if (target.matches('[aria-label="Volume"]') && event.key.startsWith('Arrow')) return
-      const name = event.key.length === 1 ? event.key.toLowerCase() : event.key
-      const action = keys[`${event.ctrlKey ? 'ctrl+' : ''}${event.shiftKey ? 'shift+' : ''}${name}`]
-      if (!action) return
-      event.preventDefault()
-      action()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
   })
-  useEffect(() => {
-    // Keys are for the video. If a button or menu kept the focus after a click, the next key
-    // would only put a ring around it.
-    const onClick = ({ detail }: MouseEvent) => {
-      const isByMouse = detail > 0
-      const { activeElement } = document
-      if (isByMouse && activeElement?.matches('button, select'))
-        (activeElement as HTMLElement).blur()
-    }
-    window.addEventListener('click', onClick)
-    return () => window.removeEventListener('click', onClick)
-  }, [])
 
   const save = async (title: string) => {
     player.ref.current?.pause()
@@ -148,8 +117,11 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
         <VideoMenu video={video} />
       </header>
 
-      <div className={styles.stage} data-moments={moments.length > 1}>
-        <Player frame={frame} player={player} duration={duration} />
+      <div className={styles.stage} data-panel={moments.length > 1}>
+        <Player frame={frame} player={player} duration={duration}>
+          {/* biome-ignore lint/a11y/useMediaCaption: Recordings of games have no captions. */}
+          <video ref={player.ref} preload="auto" disablePictureInPicture />
+        </Player>
         {moments.length > 1 && (
           <Moments
             game={game}
@@ -197,6 +169,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
           </p>
         ) : (
           <SaveBar
+            kind="clip"
             suggestedTitle={kept.length > 0 ? describeEvents(kept, game) : video.title}
             length={lengthOf(parts)}
             onSave={save}

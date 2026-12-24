@@ -4,14 +4,17 @@ import { call } from '../state.tsx'
 import styles from './SaveBar.module.css'
 
 interface SaveBarProps {
+  /** What it is going to be. */
+  kind: 'clip' | 'montage'
   suggestedTitle: string
   /** Seconds. */
   length: number
   onSave: (title: string) => Promise<void>
 }
 
-/** How long the new clip is, and what it takes to save it. */
-export function SaveBar({ suggestedTitle, length, onSave }: SaveBarProps) {
+/** How long the new video is, and what it takes to save it. */
+export function SaveBar({ kind, suggestedTitle, length, onSave }: SaveBarProps) {
+  const name = kind === 'clip' ? 'Clip' : 'Montage'
   const [title, setTitle] = useState<string>()
   /** From 0 to 1 while saving. */
   const [progress, setProgress] = useState<number>()
@@ -42,18 +45,18 @@ export function SaveBar({ suggestedTitle, length, onSave }: SaveBarProps) {
         void save()
       }}
     >
-      <span className="quiet number" title="Clip length" data-testid="length">
+      <span className="quiet number" title={`${name} length`} data-testid="length">
         {formatTime(length, true)}
       </span>
       <input
         className="text-field"
-        aria-label="Clip name"
+        aria-label={`${name} name`}
         value={title ?? suggestedTitle}
         maxLength={100}
         onChange={(event) => setTitle(event.target.value)}
       />
       <button type="submit" className="button primary">
-        Save clip
+        Save {kind}
       </button>
     </form>
   )

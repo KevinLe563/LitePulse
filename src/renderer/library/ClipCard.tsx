@@ -1,29 +1,17 @@
-import { useRef, useState } from 'react'
 import { EventCounts } from '../components/events.tsx'
-import { useVideoFile } from '../components/useVideoFile.ts'
 import { formatClock } from '../format.ts'
 import styles from './ClipCard.module.css'
+import { Preview, usePreview } from './Preview.tsx'
 import { Thumbnail } from './Thumbnail.tsx'
 import { asCheckbox, type VideoItemProps } from './useSelection.ts'
 import { StarButton, VideoMenu } from './VideoActions.tsx'
 
-/** Resting the mouse on a clip for this long plays it. */
-const PREVIEW_DELAY = 350
-
 export function ClipCard({ video, isSelected, onClick }: VideoItemProps) {
   const isSelecting = isSelected !== undefined
-  const [isPlaying, setIsPlaying] = useState(false)
-  const timer = useRef<number>(undefined)
-  const startPreview = () => {
-    timer.current = window.setTimeout(() => setIsPlaying(true), PREVIEW_DELAY)
-  }
-  const stopPreview = () => {
-    clearTimeout(timer.current)
-    setIsPlaying(false)
-  }
+  const [isPlaying, hover] = usePreview()
 
   return (
-    <li className={styles.card} onMouseEnter={startPreview} onMouseLeave={stopPreview}>
+    <li className={styles.card} {...hover}>
       <button
         type="button"
         className={styles.open}
@@ -56,10 +44,4 @@ export function ClipCard({ video, isSelected, onClick }: VideoItemProps) {
       )}
     </li>
   )
-}
-
-function Preview({ id }: { id: string }) {
-  const ref = useRef<HTMLVideoElement>(null)
-  useVideoFile(ref, id)
-  return <video ref={ref} autoPlay loop muted disablePictureInPicture />
 }

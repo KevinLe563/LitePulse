@@ -1,0 +1,22 @@
+/* Both videos lie on top of each other, below everything else in the player. */
+.videos {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+
+.videos video {
+  background: var(--screen);
+}
+
+.videos video[data-front] {
+  z-index: 1;
+}
+
+.hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}

@@ -7,17 +7,21 @@ export function followPointer(
 ): void {
   if (event.button !== 0) return
   event.stopPropagation()
-  const target = event.currentTarget
   let lastX: number | undefined
   const move = ({ clientX }: PointerEvent) => {
     lastX = clientX
     onMove(clientX, false)
   }
+  // Keys could change or remove what is being dragged.
+  const ignore = (event: KeyboardEvent) => event.stopImmediatePropagation()
   const stop = () => {
-    target.removeEventListener('pointermove', move)
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('keydown', ignore, true)
     if (lastX !== undefined) onMove(lastX, true)
   }
-  target.setPointerCapture(event.pointerId)
-  target.addEventListener('pointermove', move)
-  target.addEventListener('lostpointercapture', stop, { once: true })
+  event.currentTarget.setPointerCapture(event.pointerId)
+  // Unlike the element, the window can't disappear in the meantime.
+  window.addEventListener('pointermove', move)
+  window.addEventListener('keydown', ignore, true)
+  window.addEventListener('lostpointercapture', stop, { once: true })
 }

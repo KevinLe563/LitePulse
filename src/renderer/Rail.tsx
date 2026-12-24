@@ -1,12 +1,13 @@
-import { Clapperboard, Film, Settings2 } from 'lucide-react'
+import { Clapperboard, Film, Layers, Settings2 } from 'lucide-react'
 import logo from '../../resources/icon.svg'
+import type { Video } from '../shared/library.ts'
 import { GIGABYTE, totalSize } from '../shared/storage.ts'
 import { formatSize } from './format.ts'
 import styles from './Rail.module.css'
 import { Recorder } from './Recorder.tsx'
 import { useAppState } from './state.tsx'
 
-export type Page = 'clips' | 'recordings' | 'settings'
+export type Page = 'clips' | 'recordings' | 'montages' | 'settings'
 
 interface RailProps {
   page: Page
@@ -15,10 +16,16 @@ interface RailProps {
 
 export function Rail({ page, onNavigate }: RailProps) {
   const { videos } = useAppState()
-  const clips = videos.filter((video) => video.kind === 'clip').length
+  const amountOf = (kind: Video['kind']) => videos.filter((video) => video.kind === kind).length
   const items = [
-    { name: 'clips', label: 'Clips', icon: Clapperboard, amount: clips },
-    { name: 'recordings', label: 'Recordings', icon: Film, amount: videos.length - clips },
+    { name: 'clips', label: 'Clips', icon: Clapperboard, amount: amountOf('clip') },
+    { name: 'recordings', label: 'Recordings', icon: Film, amount: amountOf('recording') },
+    {
+      name: 'montages',
+      label: 'Montages',
+      icon: Layers,
+      amount: amountOf('montage'),
+    },
     { name: 'settings', label: 'Settings', icon: Settings2, amount: undefined },
   ] as const
 

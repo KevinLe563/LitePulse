@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useVideoFile } from '../components/useVideoFile.ts'
 import { type Parts, playOn } from './parts.ts'
-
-const VOLUME_KEY = 'volume'
-
-export type Player = ReturnType<typeof usePlayer>
+import { useVolume } from './useVolume.ts'
 
 /**
  * Plays a video from the library, and follows it closely enough to move a playhead smoothly.
@@ -17,7 +14,7 @@ export function usePlayer(videoId: string, parts: Parts) {
   /** The same as `time`, but always up to date. */
   const position = useRef(0)
   const [isPlaying, setIsPlaying] = useState(false)
-  const [volume, setVolume] = useState(() => Number(localStorage.getItem(VOLUME_KEY) ?? 1))
+  const [volume, setVolume] = useVolume()
   const [speed, setSpeed] = useState(1)
 
   useEffect(() => {
@@ -64,7 +61,6 @@ export function usePlayer(videoId: string, parts: Parts) {
 
   useEffect(() => {
     if (ref.current) ref.current.volume = volume
-    localStorage.setItem(VOLUME_KEY, `${volume}`)
   }, [volume])
   useEffect(() => {
     if (ref.current) ref.current.playbackRate = speed

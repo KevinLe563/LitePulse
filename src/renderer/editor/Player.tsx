@@ -1,28 +1,42 @@
 import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
-import { type MouseEvent, type RefObject, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Select } from '../components/Select.tsx'
 import { formatTime } from '../format.ts'
 import styles from './Player.module.css'
-import type { usePlayer } from './usePlayer.ts'
 
 /** The controls hide when the mouse hasn't moved for this long. In milliseconds. */
 const IDLE_TIME = 2000
 
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4].map((value) => ({ value, name: `${value}×` }))
 
+/** What the controls show and change. */
+export interface Playback {
+  time: number
+  isPlaying: boolean
+  toggle: () => void
+  seek: (time: number) => void
+  volume: number
+  setVolume: (volume: number) => void
+  /** Left out where only one speed makes sense. */
+  speed?: number
+  setSpeed?: (speed: number) => void
+}
+
 interface PlayerProps {
   /** What fills the screen in full screen mode. */
   frame: RefObject<HTMLDivElement | null>
-  player: ReturnType<typeof usePlayer>
+  player: Playback
   duration: number
+  /** The video, or several on top of each other. */
+  children: ReactNode
 }
 
 /**
  * The video, with the controls on top of it. They are the same in full screen mode: the
  * browser would add its own to a video that fills the screen, and then both would react.
  */
-export function Player({ frame, player, duration }: PlayerProps) {
-  const { ref, time, isPlaying, volume, setVolume, speed, setSpeed, seek, toggle } = player
+export function Player({ frame, player, duration, children }: PlayerProps) {
+  const { time, isPlaying, volume, setVolume, speed, setSpeed, seek, toggle } = player
   const isFullscreen = useIsFullscreen()
   const [isIdle, setIsIdle] = useState(true)
   const timer = useRef<number>(undefined)
@@ -38,7 +52,13 @@ export function Player({ frame, player, duration }: PlayerProps) {
     if (detail > 1) return
     // The menu lies on top of the video. A click next to it closes it, and does nothing else.
     const isMenuOpen = currentTarget.querySelector('select:open') !== null
-    isForVideo.current = target === ref.current && !isMenuOpen
+    isForVideo.current = isVideo(target) && !isMenuOpen
+  }
+  const onClick = ({ target }: MouseEvent) => {
+    if (isVideo(target) && isForVideo.current) toggle()
+  }
+  const onDoubleClick = ({ target }: MouseEvent) => {
+    if (isVideo(target) && isForVideo.current) toggleFullscreen(frame)
   }
   const toggleSound = () => {
     if (volume > 0) lastVolume.current = volume
@@ -46,23 +66,20 @@ export function Player({ frame, player, duration }: PlayerProps) {
   }
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: This only shows the controls.
+    // biome-ignore lint/a11y/noStaticElementInteractions: There are buttons and keys for this.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: The same goes for clicks.
     <div
       ref={frame}
       className={styles.player}
       data-idle={isIdle && isPlaying}
+      data-empty={duration === 0}
       onMouseDownCapture={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseLeave={() => setIsIdle(true)}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
     >
-      {/* biome-ignore lint/a11y/useMediaCaption: Recordings of games have no captions. */}
-      <video
-        ref={ref}
-        preload="auto"
-        disablePictureInPicture
-        onClick={() => isForVideo.current && toggle()}
-        onDoubleClick={() => isForVideo.current && toggleFullscreen(frame)}
-      />
+      {children}
       <div className={styles.controls}>
         {isFullscreen && (
           <input
@@ -93,7 +110,9 @@ export function Player({ frame, player, duration }: PlayerProps) {
           {formatTime(time)} <span className={styles.duration}>/ {formatTime(duration)}</span>
         </span>
         <span className={styles.spacer} />
-        <Select label="Playback speed" value={speed} options={SPEEDS} onChange={setSpeed} />
+        {speed && setSpeed && (
+          <Select label="Playback speed" value={speed} options={SPEEDS} onChange={setSpeed} />
+        )}
         <button
           type="button"
           title={volume > 0 ? 'Mute' : 'Unmute'}
@@ -124,6 +143,8 @@ export function Player({ frame, player, duration }: PlayerProps) {
     </div>
   )
 }
+
+const isVideo = (target: EventTarget) => target instanceof HTMLVideoElement
 
 export function toggleFullscreen(frame: RefObject<HTMLElement | null>): void {
   if (document.fullscreenElement) void document.exitFullscreen()

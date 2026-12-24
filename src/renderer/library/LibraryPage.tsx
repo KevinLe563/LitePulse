@@ -1,41 +1,51 @@
-import { CircleCheck, FolderOpen, Star, Trash2 } from 'lucide-react'
-import { type MouseEvent, useEffect, useState } from 'react'
-import { GAME_IDS, GAMES, type GameId } from '../../shared/games.ts'
+import { CircleCheck, FolderOpen, Layers, Plus, Star, Trash2 } from 'lucide-react'
+import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
+import { GAME_IDS } from '../../shared/games.ts'
 import type { Video } from '../../shared/library.ts'
-import { Select } from '../components/Select.tsx'
 import { formatDay, formatSize } from '../format.ts'
 import { call, useAppState } from '../state.tsx'
 import { ClipCard } from './ClipCard.tsx'
+import { useGameFilter } from './GameFilter.tsx'
 import styles from './LibraryPage.module.css'
 import { RecordingRow } from './RecordingRow.tsx'
 import { useSelection } from './useSelection.ts'
 import { deleteVideos } from './VideoActions.tsx'
 
 interface LibraryPageProps {
-  kind: 'clips' | 'recordings'
+  kind: 'clips' | 'recordings' | 'montages'
   onOpen: (id: string) => void
   onChooseGames: () => void
+  /** Starts a montage or goes on with it, after adding some clips. */
+  onOpenBuilder: (clips?: Video[]) => void
 }
 
-export function LibraryPage({ kind, onOpen, onChooseGames }: LibraryPageProps) {
+export function LibraryPage(props: LibraryPageProps) {
+  const { kind, onOpen, onChooseGames, onOpenBuilder } = props
   const state = useAppState()
-  const [game, setGame] = useState<GameFilter>('all')
   const [starredOnly, setStarredOnly] = useState(false)
-  const all = state.videos.filter((video) => `${video.kind}s` === kind)
-  const games = GAME_FILTERS.filter(({ value }) => all.some((video) => gameOf(video) === value))
-  const canFilter = games.length > 1
-  const isGone = !games.some(({ value }) => value === game)
-  // After the last video of a game is deleted, the list has all games again.
-  if (game !== 'all' && (isGone || !canFilter)) setGame('all')
-  const videos = all.filter(
-    (video) => (game === 'all' || gameOf(video) === game) && (video.starred || !starredOnly),
+  const [gameFilter, ofGame] = useGameFilter(
+    state.videos.filter((video) => `${video.kind}s` === kind),
   )
+  const videos = ofGame.filter((video) => video.starred || !starredOnly)
   const hasGames = GAME_IDS.some((id) => state.settings.games[id])
-  const Item = kind === 'clips' ? ClipCard : RecordingRow
+  const hasClips = state.videos.some((video) => video.kind === 'clip')
+  const isUnfinished = state.montage.parts.length > 0
+  const Item = kind === 'recordings' ? RecordingRow : ClipCard
   const { isSelecting, chosen, start, stop, chooseAll, toggle } = useSelection(videos)
   const deleteChosen = async () => {
     if (chosen.length > 0 && (await deleteVideos(chosen))) stop()
   }
+  const buildWithChosen = () => {
+    stop()
+    // The oldest one comes first.
+    onOpenBuilder(chosen.toReversed())
+  }
+  const newMontage = (
+    <button type="button" className="button primary" onClick={() => onOpenBuilder()}>
+      <Plus size={16} />
+      {isUnfinished ? 'Continue montage' : 'New montage'}
+    </button>
+  )
 
   const onClick = ({ ctrlKey, shiftKey }: MouseEvent, id: string) => {
     if (isSelecting || ctrlKey || shiftKey) toggle(id, shiftKey)
@@ -63,18 +73,23 @@ export function LibraryPage({ kind, onOpen, onChooseGames }: LibraryPageProps) {
           onChooseAll={chooseAll}
           onDelete={deleteChosen}
           onCancel={stop}
-        />
+        >
+          {kind === 'clips' && (
+            <button
+              type="button"
+              className="button plain"
+              disabled={chosen.length === 0}
+              onClick={buildWithChosen}
+            >
+              <Layers size={16} />
+              {isUnfinished ? 'Add to montage' : 'Make montage'}
+            </button>
+          )}
+        </SelectionBar>
       ) : (
         <header className={styles.header}>
-          <h1>{kind === 'clips' ? 'Clips' : 'Recordings'}</h1>
-          {canFilter && (
-            <Select
-              label="Game"
-              value={game}
-              options={[{ value: 'all', name: 'All games' }, ...games]}
-              onChange={setGame}
-            />
-          )}
+          <h1>{TITLES[kind]}</h1>
+          {gameFilter}
           <button
             type="button"
             className="button plain"
@@ -94,12 +109,13 @@ export function LibraryPage({ kind, onOpen, onChooseGames }: LibraryPageProps) {
             <FolderOpen size={16} />
             Open folder
           </button>
+          {kind === 'montages' && videos.length > 0 && hasClips && newMontage}
         </header>
       )}
       {groupByDay(videos).map(([day, ofDay]) => (
         <section key={day} className={styles.day}>
           <h3>{day}</h3>
-          <ul className={kind === 'clips' ? styles.grid : styles.rows}>
+          <ul className={kind === 'recordings' ? styles.rows : styles.grid}>
             {ofDay.map((video) => (
               <Item
                 key={video.id}
@@ -117,11 +133,12 @@ export function LibraryPage({ kind, onOpen, onChooseGames }: LibraryPageProps) {
           <p className="quiet">
             {starredOnly
               ? 'Star the ones you want to keep. They never get deleted to free up space.'
-              : hasGames
+              : hasGames || (kind === 'montages' && hasClips)
                 ? EMPTY[kind]
                 : 'Choose the games you play to get started'}
           </p>
-          {!starredOnly && !hasGames && (
+          {!starredOnly && kind === 'montages' && hasClips && newMontage}
+          {!starredOnly && !hasGames && !(kind === 'montages' && hasClips) && (
             <button type="button" className="button primary" onClick={onChooseGames}>
               Choose games
             </button>
@@ -132,21 +149,12 @@ export function LibraryPage({ kind, onOpen, onChooseGames }: LibraryPageProps) {
   )
 }
 
-type GameFilter = GameId | 'other' | 'all'
-
-const GAME_FILTERS: Array<{ value: GameFilter; name: string }> = [
-  ...GAME_IDS.map((game) => ({ value: game, name: GAMES[game].name })),
-  { value: 'other', name: 'Other' },
-]
-
-/** Nobody knows the game of a video that was copied into the folder. */
-function gameOf(video: Video): GameFilter {
-  return video.game ?? 'other'
-}
+const TITLES = { clips: 'Clips', recordings: 'Recordings', montages: 'Montages' }
 
 const EMPTY = {
   clips: 'Play a match and your best moments show up here.',
   recordings: 'Play a match and the full recording shows up here.',
+  montages: 'Put your best clips together and add some music.',
 }
 
 interface SelectionBarProps extends Pick<LibraryPageProps, 'kind'> {
@@ -154,10 +162,13 @@ interface SelectionBarProps extends Pick<LibraryPageProps, 'kind'> {
   onChooseAll: () => void
   onDelete: () => void
   onCancel: () => void
+  /** What else can be done with the chosen videos. */
+  children: ReactNode
 }
 
 /** Takes the place of the header while the player is selecting videos. */
-function SelectionBar({ kind, chosen, onChooseAll, onDelete, onCancel }: SelectionBarProps) {
+function SelectionBar(props: SelectionBarProps) {
+  const { kind, chosen, onChooseAll, onDelete, onCancel, children } = props
   const size = chosen.reduce((sum, video) => sum + video.size, 0)
   return (
     <header className={`${styles.header} ${styles.selection}`}>
@@ -167,6 +178,7 @@ function SelectionBar({ kind, chosen, onChooseAll, onDelete, onCancel }: Selecti
         <CircleCheck size={16} />
         Select all
       </button>
+      {children}
       <button
         type="button"
         className="button plain"

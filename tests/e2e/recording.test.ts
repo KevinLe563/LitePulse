@@ -195,14 +195,14 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     await recorder()
       .getByText(/Kills\s*1/)
       .waitFor()
-    await recorder().getByRole('button', { name: 'Clip last 30s' }).click()
+    await recorder().getByRole('button', { name: 'Clip last 30s' }).dblclick()
     await recorder()
       .getByRole('button', { name: /^Clipped \d+s$/ })
       .waitFor()
+    const overlay = await app.waitForOverlay('clipped')
+    await overlay.getByText(/^Clipped the last \d+ seconds$/).waitFor()
     // There is never more than one message on top of the game.
     await expect.poll(() => greeting.isClosed()).toBe(true)
-    const overlay = await app.waitForOverlay()
-    await overlay.getByText(/^Clipped the last \d+ seconds$/).waitFor()
     await overlay.close()
 
     await setFocus(true)
@@ -215,6 +215,8 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
       .getByText(/Clips\s*2/)
       .waitFor()
     await app.page.getByText('Saved “Double kill”').waitFor()
+    // The double click has only made one clip.
+    expect((await app.state()).recorder).toMatchObject({ events: { bookmark: 2 } })
     await app.page.getByRole('button', { name: 'Open', exact: true }).click()
     await app.page.getByRole('heading', { name: 'Double kill' }).waitFor()
   })

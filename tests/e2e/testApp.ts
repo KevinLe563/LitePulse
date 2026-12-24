@@ -116,10 +116,10 @@ export class TestApp {
     await this.page.getByRole('navigation').first().waitFor()
   }
 
-  /** The message on top of the game, which closes itself after a few seconds. */
-  waitForOverlay(): Promise<Page> {
+  /** A message on top of the game, which closes itself after a few seconds. */
+  waitForOverlay(kind: 'hotkey' | 'clipped' = 'hotkey'): Promise<Page> {
     if (!this.app) throw new Error('The app is not open')
-    const isOverlay = (page: Page) => page.url().includes('overlay.html')
+    const isOverlay = (page: Page) => page.url().includes(`&${kind}=`)
     const open = this.app.windows().find(isOverlay)
     if (open) return Promise.resolve(open)
     return this.app.waitForEvent('window', { predicate: isOverlay, timeout: 30_000 * PATIENCE })

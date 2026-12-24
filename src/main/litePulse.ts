@@ -48,6 +48,8 @@ import type { ReadIcon } from './windows/gameIcons.ts'
 const UPDATE_INTERVAL = 60 * 60_000
 /** There may be no network yet when Windows has just started. */
 const FIRST_UPDATE = 20_000
+/** Asking for a clip again this soon doesn't make another one. In milliseconds. */
+const CLIP_PAUSE = 1000
 /** How long the player gets to answer when Windows asks about the microphone. */
 const MICROPHONE_TIMEOUT = 60_000
 
@@ -86,6 +88,7 @@ export class LitePulse {
   private notification: Notification | undefined
   private soundProblems: AppState['soundProblems'] = {}
   private isHotkeyTaken = false
+  private clipAskedAt = 0
   private isPublishing = false
   private savingClip: AbortController | undefined
 
@@ -392,7 +395,10 @@ export class LitePulse {
 
   /** Clips what just happened. The player hears and sees at once that it worked. */
   private clipNow(): void {
-    const clip = this.service.clipNow()
+    // Windows repeats a key for as long as the player holds it down.
+    const isRepeated = Date.now() - this.clipAskedAt < CLIP_PAUSE
+    this.clipAskedAt = Date.now()
+    const clip = isRepeated ? undefined : this.service.clipNow()
     if (!clip) return
     const { playSounds, showOverlay } = this.settings.get()
     const seconds = Math.ceil(clip.seconds)

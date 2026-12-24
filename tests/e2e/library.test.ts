@@ -79,6 +79,10 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     await askToDelete('Huge')
     await dialog.getByRole('button', { name: 'Delete' }).click()
     await expect.poll(clipNames).toEqual(['Also huge.mp4'])
+    // The file is gone a little earlier than the clip in the window, which moves the other one.
+    await page.getByRole('button', { name: 'More for Huge', exact: true }).waitFor({
+      state: 'detached',
+    })
 
     // Escape never means yes, not even right after a yes.
     await askToDelete('Also huge')

@@ -62,6 +62,21 @@ describe.skipIf(!hasFfmpeg)('the editor', () => {
   /** Looks at what is really in the file. */
   const probe = (clip: Video) => app.ffmpeg.probe(join(app.libraryFolder, clip.file))
 
+  it('shows every event where it happened, also those that are close together', async () => {
+    const { at } = await timeline()
+    const icons = app.page.getByTestId('timeline').locator('[data-kind]')
+    const middles = await icons.evaluateAll((all) =>
+      all.map((icon) => {
+        const { left, width } = icon.getBoundingClientRect()
+        return left + width / 2
+      }),
+    )
+    expect(middles).toHaveLength(4)
+    for (const [index, time] of [20, 24, 45, 70].entries()) {
+      expect(Math.abs(middles[index] - at(time))).toBeLessThan(1)
+    }
+  })
+
   it('cuts out one moment and opens the new clip', async () => {
     await moment('Double kill').first().click()
     // From 8 seconds before the first kill until 5 seconds after the second.

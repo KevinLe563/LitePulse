@@ -20,13 +20,13 @@ const Skull = createLucideIcon('skull', [
   [
     'path',
     {
-      d: 'M15 22.5a1.5 1.5 0 0 0 1.5-1.5v-1a2.4 2.4 0 0 0 1.8-3.2 8.8 8.8 0 1 0-12.6 0A2.4 2.4 0 0 0 7.5 20v1A1.5 1.5 0 0 0 9 22.5zM8.7 9.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6zM15.3 9.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6zM12 15.3l-1.2 2.2h2.4z',
-      fill: 'currentColor',
-      fillRule: 'evenodd',
-      stroke: 'none',
+      d: 'M15.3 21.4a.9.9 0 0 0 .9-.9v-1.3a1.7 1.7 0 0 0 1.1-2.7 7.8 7.8 0 1 0-10.6 0 1.7 1.7 0 0 0 1.1 2.7v1.3a.9.9 0 0 0 .9.9z',
       key: 'skull',
     },
   ],
+  ['circle', { cx: 9, cy: 11.6, r: 1.7, fill: 'currentColor', stroke: 'none', key: 'left' }],
+  ['circle', { cx: 15, cy: 11.6, r: 1.7, fill: 'currentColor', stroke: 'none', key: 'right' }],
+  ['path', { d: 'M12 14.6l-1.3 2.3h2.6z', fill: 'currentColor', stroke: 'none', key: 'nose' }],
 ])
 
 const Target = createLucideIcon('target', [

@@ -4,46 +4,26 @@
   pointer-events: none;
 }
 
-/* The exact time of an event, also of one that shares its icon with others. */
-.line {
-  position: absolute;
-  inset-block: 0;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--accent);
-  opacity: 0.35;
-}
-
-/* The sizes are known to `marks.ts`, which keeps the marks apart. */
 .mark {
   position: absolute;
-  top: calc(50% - 12px);
-  display: flex;
-  height: 24px;
-  overflow: hidden;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 600;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  transform: translateX(-50%);
+}
+
+.mark:is([data-kind="kill"], [data-kind="victory"], [data-kind="win"]) {
+  color: var(--accent);
 }
 
 .mark[data-kept="false"] {
   opacity: 0.45;
 }
 
-.mark > span {
-  display: flex;
-  flex: auto;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  background: var(--raised);
-}
-
+/* The line around it looks like the timeline, and only shows on top of another icon. */
 .mark svg {
+  --around: color-mix(in srgb, var(--lavender) 35%, var(--page));
   stroke-width: 2.4;
-}
-
-.mark > :is([data-kind="kill"], [data-kind="victory"], [data-kind="win"]) {
-  background: var(--accent);
-  color: var(--on-accent);
+  filter: drop-shadow(1px 0 var(--around)) drop-shadow(-1px 0 var(--around))
+    drop-shadow(0 1px var(--around)) drop-shadow(0 -1px var(--around));
 }

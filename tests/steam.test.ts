@@ -13,7 +13,8 @@ afterEach(() => rm(folder, { recursive: true }))
 
 it('finds a game in the folder of Steam, or wherever else it keeps games', async () => {
   const steam = join(folder, 'Steam')
-  const place = join(folder, 'My "best" games')
+  // Every path on Windows has a backslash. On other systems, it is a part of this name.
+  const place = join(folder, 'My\\games')
   expect(findSteamGame(steam, 730)).toBeUndefined()
 
   const counterStrike = await addSteamGame(place, 730, 'Counter-Strike Global Offensive')

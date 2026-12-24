@@ -25,6 +25,19 @@ export function GeneralSettings() {
         value={settings.showOverlay}
         onChange={(showOverlay) => update({ showOverlay })}
       />
+      <Row title="Discord file limit" hint="Clips you copy for Discord are shrunk to fit">
+        <Select
+          label="Discord file limit"
+          value={settings.discordLimitMB}
+          options={[
+            { value: 10, name: '10 MB' },
+            { value: 20, name: '20 MB (free)' },
+            { value: 50, name: '50 MB (Nitro Basic)' },
+            { value: 1000, name: '1 GB (Nitro)' },
+          ]}
+          onChange={(discordLimitMB) => update({ discordLimitMB })}
+        />
+      </Row>
       <Row title="Theme">
         <Select
           label="Theme"

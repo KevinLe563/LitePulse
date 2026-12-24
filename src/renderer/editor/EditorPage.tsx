@@ -6,6 +6,7 @@ import type { Segment, Video } from '../../shared/library.ts'
 import { DEFAULT_GAME_SETTINGS } from '../../shared/settings.ts'
 import { showToast } from '../components/toasts.tsx'
 import { formatClock, formatDay } from '../format.ts'
+import { DiscordButton } from '../library/DiscordButton.tsx'
 import { StarButton, VideoMenu } from '../library/VideoActions.tsx'
 import { call, useAppState } from '../state.tsx'
 import styles from './EditorPage.module.css'
@@ -113,6 +114,8 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
           <span>{formatDay(video.createdAt)}</span>
           <span>{formatClock(video.createdAt)}</span>
         </p>
+        {/* It would copy all of the clip, which isn't what somebody wants who is cutting it. */}
+        {video.kind !== 'recording' && isUncut && <DiscordButton video={video} hasLabel />}
         <StarButton video={video} />
         <VideoMenu video={video} />
       </header>

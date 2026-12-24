@@ -1,4 +1,4 @@
-import { app, session } from 'electron'
+import { app, clipboard, session } from 'electron'
 import { LitePulse, type WindowsParts } from './litePulse.ts'
 import { log, openLog } from './log.ts'
 import { registerMediaProtocol } from './media.ts'
@@ -45,16 +45,20 @@ async function start(): Promise<void> {
 async function loadWindowsParts(): Promise<WindowsParts> {
   if (process.platform !== 'win32') {
     const installedGames = { readIcon: async () => undefined, findFolder: () => undefined }
-    return { findGames: () => [], installedGames }
+    // Files need Windows, but the tests can see from this which one it would be.
+    const copyFile = (file: string) => clipboard.writeText(file)
+    return { findGames: () => [], installedGames, copyFile }
   }
   const { loadAudioApi } = await import('./windows/audioApi.ts')
   const { createChime } = await import('./windows/chime.ts')
+  const { createFileCopier } = await import('./windows/copyFile.ts')
   const { createGameFinder } = await import('./windows/findGame.ts')
   const { loadInstalledGames } = await import('./windows/installedGames.ts')
   const { createSoundDevices } = await import('./windows/soundDevices.ts')
   const audio = loadAudioApi()
   return {
     findGames: createGameFinder(),
+    copyFile: createFileCopier(),
     installedGames: loadInstalledGames(),
     soundDevices: createSoundDevices(audio),
     playChime: createChime(audio),

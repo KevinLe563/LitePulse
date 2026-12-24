@@ -63,6 +63,11 @@ export const settingsSchema = z.object({
   clipHotkeySeconds: z.number().int().min(5).max(300).default(30),
   playSounds: z.boolean().default(true),
 
+  /** The largest file that the player can send there. */
+  discordLimitMB: z
+    .union([z.literal(10), z.literal(20), z.literal(50), z.literal(1000)])
+    .default(20),
+
   startWithWindows: z.boolean().default(true),
   autoUpdate: z.boolean().default(true),
   /** Tells the player on top of a game that its recording has started, or that there is a clip. */

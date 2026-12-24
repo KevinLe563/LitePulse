@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { cp, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { cp, readdir, stat } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hasFfmpeg } from '../support/ffmpeg.ts'
 import { TestApp } from './testApp.ts'
@@ -56,6 +57,38 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
       ['Ace', true],
       ['Ninja defuse', false],
     ])
+  })
+
+  /** The file that would be pasted. */
+  const copiedFile = () => {
+    if (process.platform !== 'win32') return app.evaluate(({ clipboard }) => clipboard.readText())
+    const command = '(Get-Clipboard -Format FileDropList).FullName'
+    return spawnSync('powershell', ['-NoProfile', '-Command', command], {
+      encoding: 'utf8',
+    }).stdout.trim()
+  }
+
+  it('copies a clip for Discord, and makes it smaller only if it has to be', async () => {
+    await app.addVideos([{ title: 'Ace' }, { title: 'Huge', size: 30_000_000 }])
+    await app.open()
+    const { page } = app
+    const copy = (title: string) =>
+      clip(title).getByRole('button', { name: 'Copy for Discord' }).click()
+    const done = page.getByText('Copied. Paste it in Discord with Ctrl+V.')
+
+    await copy('Ace')
+    await done.waitFor()
+    expect(await copiedFile()).toBe(join(app.libraryFolder, 'Clips', 'Ace.mp4'))
+    await page.getByRole('button', { name: 'Dismiss' }).click()
+
+    await copy('Huge')
+    await done.waitFor()
+    const file = await copiedFile()
+    expect(basename(file)).toBe('Huge.mp4')
+    expect((await stat(file)).size).toBeLessThan(20_000_000)
+    expect((await app.ffmpeg.probe(file)).duration).toBeCloseTo(10, 0)
+    // The clip itself stays the way it was.
+    expect((await stat(join(app.libraryFolder, 'Clips', 'Huge.mp4'))).size).toBe(30_000_000)
   })
 
   it('asks before it deletes something for good', async () => {

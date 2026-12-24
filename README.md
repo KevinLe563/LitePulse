@@ -14,6 +14,7 @@ LitePulse records your games on Windows, finds your kills, deaths and wins, and 
 - **An in-game overlay.** It tells you for a few seconds that recording has started, or that your clip key worked.
 - **An editor.** Every highlight is on the timeline. Pick one and trim it, or join several.
 - **Montages.** Put your best clips together and add a song in the background.
+- **Copy for Discord.** One click makes a clip small enough for Discord. Then just paste it.
 - **A storage limit.** When it's full, your oldest videos are deleted. Starred ones always stay.
 - **Automatic updates.** New versions install themselves while you're not playing.
 

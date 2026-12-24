@@ -64,6 +64,13 @@ export interface Api {
   /** Lets the player drop the file into another program, such as a chat. */
   dragVideo(id: string): void
 
+  /**
+   * Copies the file, or a smaller one if it is too large for Discord, so that the player can
+   * paste it. Returns whether that is done, or was cancelled. Only one is made at a time.
+   */
+  copyForDiscord(id: string): boolean
+  cancelCopy(): void
+
   /** Makes a new clip from parts of a video. Returns its ID, or nothing if it was cancelled. */
   saveClip(request: ClipRequest): string | undefined
   /** Makes one video of several clips. Also returns its ID, or nothing. */
@@ -98,6 +105,8 @@ export interface Messages {
   state: AppState
   /** From 0 to 1, while a clip or montage is being saved. */
   saveProgress: number
+  /** The same for a smaller copy of a video. */
+  copyProgress: { id: string; progress: number }
   /** The player has just clipped this many seconds of a game. It takes a moment to save them. */
   clipped: number
   /** That clip is in the library now. */

@@ -28,6 +28,12 @@
   }
 }
 
+/* Keeps its width while it counts. */
+.progress {
+  min-width: 36px;
+  text-align: right;
+}
+
 .action {
   padding: 0;
   border: 0;
@@ -36,6 +42,11 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* There is no button to close it, which would be at the end. */
+.progress + .action {
+  padding-right: 6px;
 }
 
 .close {

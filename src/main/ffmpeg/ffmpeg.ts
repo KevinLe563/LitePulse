@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { constants, setPriority } from 'node:os'
 
 export interface VideoInfo {
   /** Seconds. */
@@ -16,6 +17,8 @@ export class FfmpegError extends Error {
 
 interface RunOptions {
   signal?: AbortSignal
+  /** Leaves the processor to everything else, such as a game. */
+  isPatient?: boolean
   /** What FFmpeg gets to read as `pipe:0`. */
   input?: string
   /** Called with whatever FFmpeg writes to `pipe:1`. */
@@ -34,7 +37,7 @@ export class Ffmpeg {
 
   /** Resolves with what FFmpeg logged, or rejects with its last few lines. */
   run(args: string[], options: RunOptions = {}): Promise<string> {
-    const { signal, input, onOutput, onProgress } = options
+    const { signal, isPatient, input, onOutput, onProgress } = options
     const progress = onProgress ? ['-progress', 'pipe:1'] : []
     const child = spawn(this.path, ['-hide_banner', '-nostats', '-y', ...progress, ...args], {
       stdio: [
@@ -45,6 +48,12 @@ export class Ffmpeg {
       windowsHide: true,
       signal,
     })
+
+    try {
+      if (isPatient && child.pid) setPriority(child.pid, constants.priority.PRIORITY_LOW)
+    } catch {
+      // It has already ended.
+    }
 
     let log = ''
     child.stderr?.setEncoding('utf8').on('data', (text: string) => {

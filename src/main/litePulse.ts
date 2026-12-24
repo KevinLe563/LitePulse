@@ -27,6 +27,7 @@ import { ffmpegPath } from './ffmpeg/path.ts'
 import { findScaler, type Scaler } from './ffmpeg/scalers.ts'
 import { EMPTY_PACK, type GamePack } from './games/detector.ts'
 import { GamePacks } from './games/packs.ts'
+import { Copies, TooLongError } from './library/copies.ts'
 import { Library } from './library/library.ts'
 import { type SaveTools, saveClip } from './library/saveClip.ts'
 import { saveMontage } from './library/saveMontage.ts'
@@ -61,6 +62,8 @@ const SONG_TYPES = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'wma']
 export interface WindowsParts {
   findGames: FindGames
   installedGames: InstalledGames
+  /** Puts a file on the clipboard. The window is the one that does it. */
+  copyFile: (file: string, window: Buffer) => Promise<void>
   soundDevices?: SoundDevices
   playChime?: () => void
 }
@@ -81,6 +84,7 @@ export class LitePulse {
   })
   private readonly ffmpeg = new Ffmpeg(ffmpegPath())
   private readonly songs = new Songs(join(app.getPath('userData'), 'songs'), this.ffmpeg)
+  private readonly copies = new Copies(join(app.getPath('userData'), 'copies'), this.ffmpeg)
   /** The window can't ask for any other files. */
   private readonly chosenSongs = new Set([this.montage.get().music?.file])
   private readonly service: RecordingService
@@ -88,6 +92,7 @@ export class LitePulse {
   private readonly tray: TrayIcon
   private readonly installedGames: InstalledGames
   private readonly soundDevices: SoundDevices | undefined
+  private readonly copyFile: WindowsParts['copyFile']
   private readonly playChime: (() => void) | undefined
   private readonly scalerSearch: Promise<Scaler>
   private readonly encoderSearch: Promise<Encoder>
@@ -104,10 +109,12 @@ export class LitePulse {
   private clipAskedAt = 0
   private isPublishing = false
   private saving: AbortController | undefined
+  private copying: AbortController | undefined
 
-  constructor({ findGames, installedGames, soundDevices, playChime }: WindowsParts) {
+  constructor({ findGames, installedGames, copyFile, soundDevices, playChime }: WindowsParts) {
     this.soundDevices = soundDevices
     this.playChime = playChime
+    this.copyFile = copyFile
     this.settings = new Store(join(app.getPath('userData'), 'settings.json'), settingsSchema, {
       libraryFolder: join(findVideosFolder(), 'LitePulse'),
     })
@@ -165,6 +172,7 @@ export class LitePulse {
     this.applySettings()
     this.service.start()
     void this.updatePacks()
+    void this.copies.clear().catch((error) => log("Couldn't delete old copies.", error))
     this.publish()
 
     // The installer starts the app like this after an update.
@@ -448,7 +456,7 @@ export class LitePulse {
 
   /** A download could slow down a game, and closing the app would interrupt the rest. */
   private get canUpdate(): boolean {
-    return !this.service.isBusy && !this.saving
+    return !this.service.isBusy && !this.saving && !this.copying
   }
 
   /** Clips what just happened. The player hears and sees at once that it worked. */
@@ -518,6 +526,9 @@ export class LitePulse {
         this.window?.webContents.startDrag({ file, icon: picture.resize({ width: 160 }) })
       },
 
+      copyForDiscord: (id) => this.copyForDiscord(id),
+      cancelCopy: () => this.copying?.abort(),
+
       saveClip: (request) => this.save('clip', (tools) => saveClip(request, tools)),
       saveMontage: (request) => {
         this.checkSong(request.music?.file)
@@ -561,6 +572,39 @@ export class LitePulse {
       throw new Error(`Couldn't save the ${kind}. Check the log for details.`)
     } finally {
       if (this.saving === saving) this.saving = undefined
+      this.publish()
+    }
+  }
+
+  /** Copies a video, or a smaller one of it. Returns whether the player can paste it now. */
+  private async copyForDiscord(id: string): Promise<boolean> {
+    const video = this.library.get(id)
+    if (!video || !this.window) return false
+    this.copying?.abort()
+    const copying = new AbortController()
+    const { signal } = copying
+    this.copying = copying
+    this.publish()
+    const limitMB = this.settings.get().discordLimitMB
+    try {
+      const file = await this.copies.make(video, {
+        source: this.library.pathOf(video),
+        limitMB,
+        onProgress: (progress) => this.send('copyProgress', { id, progress }),
+        signal,
+      })
+      if (signal.aborted || !this.window) return false
+      await this.copyFile(file, this.window.getNativeWindowHandle())
+      return true
+    } catch (error) {
+      if (signal.aborted) return false
+      if (error instanceof TooLongError) {
+        throw new Error(`“${video.title}” is too long for ${limitMB} MB. Trim it first.`)
+      }
+      log('Copying a video failed.', error)
+      throw new Error(`Couldn't copy “${video.title}”. Check the log for details.`)
+    } finally {
+      if (this.copying === copying) this.copying = undefined
       this.publish()
     }
   }

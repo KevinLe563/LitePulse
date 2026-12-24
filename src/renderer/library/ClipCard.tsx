@@ -1,6 +1,7 @@
 import { EventCounts } from '../components/events.tsx'
 import { formatClock } from '../format.ts'
 import styles from './ClipCard.module.css'
+import { DiscordButton } from './DiscordButton.tsx'
 import { Preview, usePreview } from './Preview.tsx'
 import { Thumbnail } from './Thumbnail.tsx'
 import { asCheckbox, type VideoItemProps } from './useSelection.ts'
@@ -39,6 +40,7 @@ export function ClipCard({ video, isSelected, onClick }: VideoItemProps) {
       </div>
       {!isSelecting && (
         <div className={styles.menu}>
+          <DiscordButton video={video} />
           <VideoMenu video={video} />
         </div>
       )}

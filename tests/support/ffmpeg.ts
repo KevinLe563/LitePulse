@@ -3,10 +3,12 @@ import { once } from 'node:events'
 import type { Ffmpeg } from '../../src/main/ffmpeg/ffmpeg.ts'
 import { ffmpegPath } from '../../src/main/ffmpeg/path.ts'
 import type { RgbImage, View } from '../../src/main/games/detector.ts'
+import tarkov from '../../src/main/games/tarkov/index.ts'
 import tft from '../../src/main/games/tft/index.ts'
 import valorant from '../../src/main/games/valorant/index.ts'
 import { drawFeed, type FeedRow } from './feed.ts'
 import { drawPlayerList, type ListScene } from './playerList.ts'
+import { drawRaid, type RaidPage } from './raid.ts'
 
 export const FFMPEG = ffmpegPath()
 
@@ -38,6 +40,19 @@ export function makeRounds(file: string, seconds: number, scenes: RoundScene[]):
   const pictures = scenes.map(drawPlayerList)
   const draw = (time: number) => pictures[scenes.findLastIndex((scene) => time >= scene.from)]
   return makeVideo(file, seconds, 720, tft.view, draw)
+}
+
+/** The same for a raid in Escape from Tarkov. */
+export function makeRaid(
+  file: string,
+  seconds: number,
+  scenes: Array<RaidPage & { from: number }>,
+): Promise<void> {
+  const draw = (time: number) => {
+    const scene = scenes.findLast(({ from }) => time >= from) ?? scenes[0]
+    return drawRaid(scene, time)
+  }
+  return makeVideo(file, seconds, 720, tarkov.view, draw)
 }
 
 /** How many pictures of the part that a detector looks at there are in a second. */

@@ -9,6 +9,11 @@
   margin-left: 6px;
 }
 
+.hint {
+  margin: 0 16px 20px;
+  color: var(--muted);
+}
+
 .notice {
   margin: 28px 16px 0;
   color: var(--muted);

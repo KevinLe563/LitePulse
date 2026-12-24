@@ -42,13 +42,20 @@ export interface RecordingResult {
   isKept: boolean
 }
 
+interface SavedClip {
+  id: string
+  /** The part of the recording that it shows. */
+  part: Segment
+  /** The title that LitePulse has given it. */
+  title: string
+}
+
 /** A shorter recording in which nothing happened is not worth keeping. */
 const MIN_LENGTH = 20
 
 /** A recording in progress. It spots events, and cuts clips while the file still grows. */
 export class LiveRecording {
   readonly game: GameId
-  clipCount = 0
   events: GameEvent[] = []
 
   private readonly tools: RecordingTools
@@ -56,6 +63,7 @@ export class LiveRecording {
   private readonly planner = new LivePlanner()
   /** Parts that the player asked for, waiting until everything in them is known. */
   private requested: Segment[] = []
+  private readonly clips: SavedClip[] = []
   /** Clips are cut one at a time, to leave the disk to the game. */
   private cutting: Promise<void> = Promise.resolve()
   private hasLostClips = false
@@ -88,6 +96,10 @@ export class LiveRecording {
 
   get videoId(): string {
     return this.video.id
+  }
+
+  get clipCount(): number {
+    return this.clips.length
   }
 
   /** Makes a clip of what just happened. Returns its length, because there may be less of it. */
@@ -161,7 +173,26 @@ export class LiveRecording {
     this.planner.add(events)
     // Saved right away, so that a crash doesn't lose them.
     this.tools.library.update(this.video?.id, { events: this.events }).catch(() => {})
+    for (const clip of this.clips) this.refresh(clip)
     this.tools.onChange()
+  }
+
+  /** Some events only become known after there is a clip of them, such as at the end of a match. */
+  private refresh(clip: SavedClip): void {
+    const { library } = this.tools
+    const video = library.get(clip.id)
+    const events = this.eventsIn(clip.part)
+    if (!video || video.events.length === events.length) return
+    const isRenamed = video.title !== clip.title
+    clip.title = describeEvents(events, this.game)
+    const title = isRenamed ? video.title : clip.title
+    library.update(clip.id, { events, title }).catch(() => {})
+  }
+
+  /** What happens in a part of the recording. The marks of the clip hotkey don't count. */
+  private eventsIn({ start, end }: Segment): GameEvent[] {
+    const happened = this.events.filter((event) => event.kind !== 'bookmark')
+    return eventsBetween(happened, start, end)
   }
 
   /** Cuts the clips that lie before the given time, up to which every event is known. */
@@ -185,22 +216,24 @@ export class LiveRecording {
     }
   }
 
-  private async cutClip(part: Segment): Promise<Video> {
+  private async cutClip(plan: Segment): Promise<Video> {
     const { ffmpeg, library, onChange } = this.tools
-    const happened = this.events.filter((event) => event.kind !== 'bookmark')
-    const title = describeEvents(eventsBetween(happened, part.start, part.end), this.game)
-    const createdAt = this.video.createdAt + part.start * 1000
-    const name = `${GAMES[this.game].name} ${timestamp(createdAt)} ${title}`
-    const file = library.newFile('clip', name)
-
+    const { game } = this
+    const createdAt = this.video.createdAt + plan.start * 1000
+    const name = `${GAMES[game].name} ${timestamp(createdAt)}`
+    const file = library.newFile('clip', `${name} ${describeEvents(this.eventsIn(plan), game)}`)
     const target = join(library.folder, file)
-    const { start, end } = await copyPart(ffmpeg, library.pathOf(this.video), part, target)
-    const events = eventsBetween(happened, start, end)
-    const details = { file, title, game: this.game, createdAt, duration: end - start, events }
-    const clip = await library.add({ kind: 'clip', ...details })
-    this.clipCount++
+    const part = await copyPart(ffmpeg, library.pathOf(this.video), plan, target)
+
+    const events = this.eventsIn(part)
+    const title = describeEvents(events, game)
+    const details = { file, title, game, createdAt, duration: part.end - part.start, events }
+    const video = await library.add({ kind: 'clip', ...details })
+    const clip = { id: video.id, part, title }
+    this.clips.push(clip)
+    this.refresh(clip)
     onChange()
-    return clip
+    return library.get(video.id) ?? video
   }
 
   private async end(): Promise<RecordingResult> {

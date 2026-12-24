@@ -1,7 +1,7 @@
 import type { GameEventKind } from './events.ts'
 
 /** The games that LitePulse supports. The player downloads what is needed for each of them. */
-export const GAME_IDS = ['valorant', 'cs2', 'league', 'tft', 'aimlabs'] as const
+export const GAME_IDS = ['valorant', 'cs2', 'tarkov', 'league', 'tft', 'aimlabs'] as const
 
 export type GameId = (typeof GAME_IDS)[number]
 
@@ -19,6 +19,8 @@ export interface Game {
   detects: GameEventKind[]
   /** The same in words. */
   finds: string
+  /** What the player has to do for that. */
+  hint?: string
   /** What it counts while recording, by the name of the number. */
   counts: Record<string, GameEventKind[]>
   hasHeadshots: boolean
@@ -58,6 +60,21 @@ export const GAMES: Record<GameId, Game> = {
     overlayCorner: 'bottom right',
     notice:
       "LitePulse isn't endorsed by or affiliated with Valve. Counter-Strike is a trademark of Valve Corporation.",
+  },
+  tarkov: {
+    name: 'Escape from Tarkov',
+    nickname: 'EFT',
+    process: 'EscapeFromTarkov.exe',
+    starter: 'EscapeFromTarkov.exe',
+    steamId: 3932890,
+    detects: ['kill', 'death'],
+    finds: 'kills and deaths',
+    hint: "After each raid, look through your whole kill list. That's how LitePulse finds your kills.",
+    counts: { Kills: ['kill'], Deaths: ['death'] },
+    hasHeadshots: false,
+    overlayCorner: 'bottom right',
+    notice:
+      "LitePulse isn't endorsed by or affiliated with Battlestate Games. Escape from Tarkov is a trademark of its owner.",
   },
   league: {
     name: 'League of Legends',

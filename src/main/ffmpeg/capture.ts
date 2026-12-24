@@ -45,7 +45,8 @@ export function captureSize(screen: Size, maxHeight: number): Size {
 
 /** The size of the images for the detector. They are scaled as if the game were 1080 pixels tall. */
 export function lookSize({ width, height }: Size, view: View): Size {
-  return { width: even((width / height / 2 - view.left) * 1080), height: even(view.height * 1080) }
+  const { right = width / height / 2 } = view
+  return { width: even((right - view.left) * 1080), height: even(view.height * 1080) }
 }
 
 /**
@@ -104,6 +105,7 @@ export function captureArgs(options: CaptureOptions): string[] {
   const { source, encoder, fps, quality, view, looksPerSecond, audioPort, file } = options
   const { capture } = source
   const look = lookSize(capture, view)
+  const right = view.right === undefined ? 'iw/2' : `ih*${view.right}`
   const isOnGpu = source.method === 'window' || (source.method === 'screen' && !isScaled(source))
   const isOnGrid = source.method === 'window' && windowTiming(fps).isOnGrid
 
@@ -124,7 +126,7 @@ export function captureArgs(options: CaptureOptions): string[] {
     `[look]${chain([
       `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${1 / looksPerSecond})'`,
       ...(isOnGpu ? ['hwdownload', 'format=bgra'] : []),
-      `crop=iw/2-ih*${view.left}:ih*${view.height}:iw/2+ih*${view.left}:ih*${view.top}`,
+      `crop=${right}-ih*${view.left}:ih*${view.height}:iw/2+ih*${view.left}:ih*${view.top}`,
       `scale=${look.width}:${look.height}`,
       'format=gbrp',
     ])},split[image][copy]`,

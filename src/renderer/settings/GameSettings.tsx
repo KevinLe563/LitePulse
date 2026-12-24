@@ -19,7 +19,7 @@ interface GameSettingsProps {
 export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
   const { games } = useAppState().settings
   const update = useUpdateSettings()
-  const { name, detects, hasHeadshots, notice } = GAMES[game]
+  const { name, detects, hint, hasHeadshots, notice } = GAMES[game]
   const rules = settings.autoClip
   const events = EVENTS.filter(({ rule }) => SWITCHES[rule].some((kind) => detects.includes(kind)))
   const set = (changes: Partial<Settings>) =>
@@ -51,6 +51,7 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
         <GameIcon game={game} />
         <h2>{name}</h2>
       </header>
+      {hint && <p className={styles.hint}>{hint}</p>}
       <Group title="Recording">
         <SwitchRow
           title="Record automatically"

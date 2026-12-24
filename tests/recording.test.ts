@@ -8,6 +8,7 @@ import type { CaptureSource } from '../src/main/ffmpeg/capture.ts'
 import { copyPart, joinParts } from '../src/main/ffmpeg/edit.ts'
 import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
+import tarkov from '../src/main/games/tarkov/index.ts'
 import tft from '../src/main/games/tft/index.ts'
 import valorant from '../src/main/games/valorant/index.ts'
 import { Library } from '../src/main/library/library.ts'
@@ -16,7 +17,7 @@ import type { SoundSource } from '../src/main/recording/recorder.ts'
 import type { GameEvent } from '../src/shared/events.ts'
 import type { Video } from '../src/shared/library.ts'
 import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../src/shared/settings.ts'
-import { FFMPEG, hasFfmpeg, makeMatch, makeRounds } from './support/ffmpeg.ts'
+import { FFMPEG, hasFfmpeg, makeMatch, makeRaid, makeRounds } from './support/ffmpeg.ts'
 
 /** A quiet hum, delivered the way the sound capture does it. */
 const hum: SoundSource = (onSound) => {
@@ -31,10 +32,12 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
   let match: CaptureSource & { method: 'input' }
   /** A match of Teamfight Tactics. */
   let rounds: CaptureSource
+  /** A raid in Escape from Tarkov. */
+  let raid: CaptureSource
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'litepulse-'))
-    const files = [join(folder, 'match.mp4'), join(folder, 'rounds.mp4')]
+    const files = [join(folder, 'match.mp4'), join(folder, 'rounds.mp4'), join(folder, 'raid.mp4')]
     await Promise.all([
       makeMatch(files[0], 24, [
         { at: 2, killer: 'me', victim: 'enemy' },
@@ -51,10 +54,26 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
         { from: 13, place: 1, health: 0, sign: 'cross' },
         { from: 15 },
       ]),
+      makeRaid(files[2], 36, [
+        { from: 0, shows: 'game' },
+        { from: 1, shows: 'loading', text: 'LOADING MAP', percent: 50 },
+        { from: 2, shows: 'loading', text: 'MATCHING' },
+        { from: 3, shows: 'loading', text: 'LOADING OBJECTS', percent: 50 },
+        { from: 4, shows: 'loading', text: 'AWAITING' },
+        { from: 6, shows: 'loading', text: 'OTHER PLAYERS', percent: 50 },
+        { from: 8, shows: 'countdown' },
+        { from: 10, shows: 'black' },
+        { from: 11, shows: 'game' },
+        { from: 22, shows: 'black' },
+        { from: 25, shows: 'dead' },
+        { from: 26, shows: 'kills', times: ['00:00:09', '00:00:11'] },
+        { from: 28, shows: 'game' },
+      ]),
     ])
     const capture = { width: 1280, height: 720 }
     match = { method: 'input', args: ['-re', '-i', files[0]], capture }
     rounds = { method: 'input', args: ['-re', '-i', files[1]], capture }
+    raid = { method: 'input', args: ['-re', '-i', files[2]], capture }
   }, 60_000)
   afterAll(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }))
 
@@ -157,6 +176,40 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     // From the start of the fight.
     expect(clips[0].duration).toBeGreaterThan(5)
   })
+
+  it.concurrent('adds the kills of a raid to clips from before it was over', async () => {
+    const all = await tools('raid', ({ autoClip }) => {
+      Object.assign(autoClip, { minKills: 2, secondsBefore: 2, secondsAfter: 1 })
+    })
+    const recording = await LiveRecording.start('tarkov', raid, { ...all, pack: tarkov })
+    await sleep(18_500)
+    recording.clipLastSeconds(8)
+    recording.clipLastSeconds(7)
+    await sleep(3500)
+    expect(all.saved.map(({ title, events }) => [title, events])).toEqual([
+      ['Clip', []],
+      ['Clip', []],
+    ])
+    const [first, renamed] = all.saved
+    await all.library.update(renamed.id, { title: 'Nice shots' })
+    await sleep(11_000)
+    await recording.finish()
+
+    expect(all.problems).toEqual([])
+    const videos = all.library.list()
+    const [full] = videos.filter((video) => video.kind === 'recording')
+    const found = full.events.filter(({ kind }) => kind !== 'bookmark')
+    expect(found.map(({ kind }) => kind)).toEqual(['kill', 'kill', 'death'])
+    for (const [i, time] of [13.8, 15.8, 21].entries()) {
+      expect(Math.abs(found[i].time - time)).toBeLessThan(0.5)
+    }
+    expect(all.library.get(first.id)).toMatchObject({ title: 'Double kill' })
+    expect(all.library.get(renamed.id)).toMatchObject({ title: 'Nice shots' })
+    for (const { id } of all.saved) expect(all.library.get(id)?.events).toHaveLength(2)
+    // The auto-clip comes after the raid.
+    const clips = videos.filter((video) => video.kind === 'clip')
+    expect(clips.filter((clip) => clip.title === 'Double kill')).toHaveLength(2)
+  }, 60_000)
 
   it.concurrent('goes on when it can no longer tell what happens in the game', async () => {
     const all = await tools('changed', () => {})

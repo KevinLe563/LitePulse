@@ -35,6 +35,7 @@ const perGame = <Value extends z.ZodType>(value: Value) =>
   z.object({
     valorant: value.optional(),
     cs2: value.optional(),
+    tarkov: value.optional(),
     league: value.optional(),
     tft: value.optional(),
     aimlabs: value.optional(),
@@ -83,6 +84,8 @@ export type GameSettings = z.infer<typeof gameSchema>
 export const DEFAULT_GAME_SETTINGS: Record<GameId, GameSettings> = {
   valorant: gameSchema.parse({}),
   cs2: gameSchema.parse({}),
+  // There are only a few kills in a raid, and often one at a time.
+  tarkov: gameSchema.parse({ autoClip: { minKills: 1 } }),
   league: gameSchema.parse({}),
   tft: gameSchema.parse({}),
   // Most of the time, nobody needs a clip of every task. And nothing happens before one.

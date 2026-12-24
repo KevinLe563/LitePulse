@@ -26,7 +26,7 @@ npm run dev
 | `npm run package`        | Builds the installer into `dist`                              |
 | `npm run format`         | Formats the code and fixes what it can                        |
 
-To try the app without a game, set `LITEPULSE_TEST_GAME` to the path of a text file that holds the path of a gameplay video. The "game" is open for as long as that text file exists. It is VALORANT, unless the second line of the file says `cs2`, `league`, `tft` or `aimlabs`. This also works on Linux, with `LITEPULSE_FFMPEG` set to an FFmpeg of version 9.1 or newer, but without the sound of the computer.
+To try the app without a game, set `LITEPULSE_TEST_GAME` to the path of a text file that holds the path of a gameplay video. The "game" is open for as long as that text file exists. It is VALORANT, unless the second line of the file says `cs2`, `tarkov`, `league`, `tft` or `aimlabs`. This also works on Linux, with `LITEPULSE_FFMPEG` set to an FFmpeg of version 9.1 or newer, but without the sound of the computer.
 
 The Windows workflow builds the installer and tries it out. To try changes that aren't released yet, open its latest run under **Actions** and download **LitePulse-Setup**. GitHub keeps it for a week. The app can only download games from a release. So start it, copy the files in `games` to `%APPDATA%\LitePulse\games`, and then add your games.
 

@@ -34,6 +34,7 @@ describe('GamePacks', () => {
       files: {
         valorant: files[0],
         cs2: files[1],
+        tarkov: files[1],
         league: files[1],
         tft: files[1],
         aimlabs: files[1],

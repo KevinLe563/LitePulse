@@ -21,13 +21,14 @@ LitePulse only records. It never changes how your game plays or gets in its way.
 
 ## Supported games
 
-| Game                             | What LitePulse finds                          |
-| -------------------------------- | --------------------------------------------- |
-| VALORANT                         | Kills, deaths and assists                     |
-| Counter-Strike 2 (experimental)  | Kills, deaths and assists                     |
-| League of Legends (experimental) | Kills, deaths and assists                     |
-| Teamfight Tactics (experimental) | Won and lost rounds, and the end of the match |
-| Aimlabs (experimental)           | The start of each task                        |
+| Game                              | What LitePulse finds                          |
+| --------------------------------- | --------------------------------------------- |
+| VALORANT                          | Kills, deaths and assists                     |
+| Counter-Strike 2 (experimental)   | Kills, deaths and assists                     |
+| Escape from Tarkov (experimental) | Kills and deaths                              |
+| League of Legends (experimental)  | Kills, deaths and assists                     |
+| Teamfight Tactics (experimental)  | Won and lost rounds, and the end of the match |
+| Aimlabs (experimental)            | The start of each task                        |
 
 More are on the way.
 
@@ -54,5 +55,7 @@ LitePulse is open source, under the [MIT license](LICENSE). It comes with [FFmpe
 LitePulse isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 
 LitePulse isn't endorsed by or affiliated with Valve. Counter-Strike is a trademark of Valve Corporation.
+
+LitePulse isn't endorsed by or affiliated with Battlestate Games. Escape from Tarkov is a trademark of its owner.
 
 LitePulse isn't endorsed by or affiliated with Statespace. Aimlabs is a trademark of State Space Labs, Inc.

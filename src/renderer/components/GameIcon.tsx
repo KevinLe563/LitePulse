@@ -1,4 +1,4 @@
-import { Bomb, Crosshair, Hexagon, type LucideIcon, Swords, Target } from 'lucide-react'
+import { Backpack, Bomb, Crosshair, Hexagon, type LucideIcon, Swords, Target } from 'lucide-react'
 import { useState } from 'react'
 import type { GameId } from '../../shared/games.ts'
 import styles from './GameIcon.module.css'
@@ -7,6 +7,7 @@ import styles from './GameIcon.module.css'
 const DRAWN: Record<GameId, LucideIcon> = {
   valorant: Crosshair,
   cs2: Bomb,
+  tarkov: Backpack,
   league: Swords,
   tft: Hexagon,
   aimlabs: Target,

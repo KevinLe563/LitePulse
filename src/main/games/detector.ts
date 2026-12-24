@@ -22,12 +22,14 @@ export interface EventDetector {
 }
 
 /**
- * The part of the picture that a detector gets to see. It always ends at the right edge. Games
- * scale what they show by the height of the picture, so that is the unit of all numbers.
+ * The part of the picture that a detector gets to see. Games scale what they show by the
+ * height of the picture, so that is the unit of all numbers.
  */
 export interface View {
   /** Where it begins, from the middle of the picture. */
   left: number
+  /** Where it ends, from the middle of the picture. Without it, that is the right edge. */
+  right?: number
   /** Where it begins, from the top of the picture. */
   top: number
   height: number
@@ -41,7 +43,10 @@ export interface GamePack {
   createDetector: () => EventDetector
   view: View
   looksPerSecond: number
-  /** The longest time, in seconds, between an event and its report. */
+  /**
+   * How many seconds it usually takes at most until an event is reported. Clips have to wait for
+   * that. What comes later still gets its clip, and is added to the clips that already show it.
+   */
   reportDelay: number
   /**
    * For games that only tell what happens in them after somebody has asked for that in a file.

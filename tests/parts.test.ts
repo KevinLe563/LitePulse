@@ -86,6 +86,12 @@ describe('taking a moment out', () => {
     expect(partWith(whole, second)).toBe(whole[0])
   })
 
+  it('is only about moments that are there from start to end', () => {
+    const run = { ...moment(12, 80, 15), events: [{ kind: 'task', time: 15, end: 75 } as const] }
+    expect(partWith([{ start: 10, end: 80 }], run)).toBeDefined()
+    expect(partWith([{ start: 10, end: 20 }], run)).toBeUndefined()
+  })
+
   it('leaves the other parts the way they are', () => {
     const parts = addPart(addPart([], first), { start: 38, end: 47 })
     expect(removeMoment(parts, first, moments)).toEqual([{ start: 38, end: 47 }])

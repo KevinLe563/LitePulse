@@ -139,16 +139,18 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
               onChange={(secondsAfter) => setRules({ secondsAfter })}
             />
           </Row>
-          <Row title="Longest clip" hint="Back-to-back action is joined up to this length">
-            <NumberField
-              label="Longest clip"
-              unit="s"
-              value={rules.maxLength}
-              min={15}
-              max={300}
-              onChange={(maxLength) => setRules({ maxLength })}
-            />
-          </Row>
+          {!isTrainer(game) && (
+            <Row title="Longest clip" hint="Back-to-back action is joined up to this length">
+              <NumberField
+                label="Longest clip"
+                unit="s"
+                value={rules.maxLength}
+                min={15}
+                max={300}
+                onChange={(maxLength) => setRules({ maxLength })}
+              />
+            </Row>
+          )}
         </Group>
       )}
       <Group>
@@ -173,13 +175,15 @@ const EVENTS = [
   { rule: 'tasks', label: 'Tasks' },
 ] as const
 
+/** Whether each run of a task becomes a clip of its own. */
+const isTrainer = (game: GameId) => GAMES[game].detects.includes('task')
+
 /** Tries the rules on the last recording, to show what they would do. */
 function Forecast({ game, rules }: { game: GameId; rules: AutoClipRules }) {
   const { videos } = useAppState()
   const last = videos.find((video) => video.kind === 'recording' && video.game === game)
   if (!last || !rules.enabled) {
-    const isTrainer = GAMES[game].detects.includes('task')
-    return isTrainer ? 'Saves each task as a clip' : 'Saves your best moments for you'
+    return isTrainer(game) ? 'Saves each task as a clip' : 'Saves your best moments for you'
   }
   const clips = planClips(last.events, rules).length
   return `Your last recording would get ${count(clips, 'clip')}`

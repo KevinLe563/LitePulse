@@ -60,13 +60,14 @@ describe('planClips', () => {
     ])
   })
 
-  it('clips whole tasks when asked to', () => {
-    const events = [task(20, 80), task(85, 145)]
+  it('clips every task on its own when asked to', () => {
+    const events = [task(20, 80), task(81, 96), task(97, 112)]
     const { autoClip } = DEFAULT_GAME_SETTINGS.aimlabs
     expect(spans(events, autoClip)).toEqual([])
     expect(spans(events, { ...autoClip, enabled: true })).toEqual([
       [17, 85],
-      [82, 150],
+      [78, 101],
+      [94, 117],
     ])
   })
 

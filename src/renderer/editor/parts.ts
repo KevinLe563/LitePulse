@@ -1,4 +1,5 @@
 import type { ClipPlan } from '../../shared/clips.ts'
+import { endOf } from '../../shared/events.ts'
 import type { Segment } from '../../shared/library.ts'
 
 /** The parts of a video that a new clip is made of, in order and without overlaps. */
@@ -55,7 +56,7 @@ export function addPart(parts: Parts, part: Segment): Parts {
 
 /** The part that shows everything that happens in a moment, or nothing. */
 export function partWith(parts: Parts, { events }: ClipPlan): Segment | undefined {
-  const [first, last] = [events[0].time, events[events.length - 1].time]
+  const [first, last] = [events[0].time, endOf(events[events.length - 1])]
   return parts.find(({ start, end }) => start <= first && last <= end)
 }
 

@@ -37,13 +37,14 @@ export function planClips(events: GameEvent[], rules: AutoClipRules): ClipPlan[]
 
   const plans: ClipPlan[] = []
   for (const moment of moments.sort((a, b) => a[0].time - b[0].time)) {
-    const [{ time, start = time }] = moment
+    const [{ kind, time, start = time }] = moment
     const plan = {
       start: Math.max(0, start - rules.secondsBefore),
       end: endOf(moment[moment.length - 1]) + rules.secondsAfter,
       events: moment,
     }
-    const previous = plans.at(-1)
+    // Tasks often follow each other closely, but every run is worth a clip of its own.
+    const previous = kind === 'task' ? undefined : plans.at(-1)
     const end = previous && Math.max(previous.end, plan.end)
     if (previous && end && plan.start <= previous.end && end - previous.start <= rules.maxLength) {
       previous.end = end

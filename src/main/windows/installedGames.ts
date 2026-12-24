@@ -30,6 +30,9 @@ const LISTS: Key[] = [
   { root: EVERYBODY, path: `Software\\WOW6432Node\\${LIST}` },
 ]
 
+/** Where Riot keeps the icons of its games. */
+const RIOT_FILES = 'Riot Games\\Metadata'
+
 const STEAM: Key = { root: CURRENT_USER, path: 'Software\\Valve\\Steam' }
 
 export function loadInstalledGames(): InstalledGames {
@@ -40,18 +43,27 @@ export function loadInstalledGames(): InstalledGames {
    * because the makers of the games don't allow that.
    */
   async function readIcon(game: GameId): Promise<Buffer | undefined> {
-    const { name, nickname = name, starter, steamId } = GAMES[game]
+    const { name, nickname = name, starter, riotId, steamId } = GAMES[game]
     const names = [name.toLowerCase(), nickname.toLowerCase()]
     const entry = LISTS.flatMap(registry.list).find(
       (entry) =>
         names.includes(registry.read(entry, 'DisplayName')?.toLowerCase() ?? '') ||
-        entry.path.endsWith(`\\Steam App ${steamId}`),
+        entry.path.endsWith(`\\Steam App ${steamId}`) ||
+        entry.path.endsWith(`\\Riot Game ${riotId}`),
     )
-    if (!entry) return undefined
     // There can be quotes around the path, and the number of an icon in the file behind it.
-    const [, icon] = registry.read(entry, 'DisplayIcon')?.match(/^"?(.+?)"?(?:,-?\d+)?$/) ?? []
-    const folder = registry.read(entry, 'InstallLocation')
-    for (const file of [icon, folder && join(folder, starter)]) {
+    const icon = entry && registry.read(entry, 'DisplayIcon')
+    const [, iconFile] = icon?.match(/^"?(.+?)"?(?:,-?\d+)?$/) ?? []
+    const folder = entry && registry.read(entry, 'InstallLocation')
+    const steamFolder = findFolder(game)
+    const { ProgramData } = process.env
+    const files = [
+      iconFile,
+      folder && join(folder, starter),
+      steamFolder && join(steamFolder, starter),
+      riotId && ProgramData && join(ProgramData, RIOT_FILES, riotId, `${riotId}.ico`),
+    ]
+    for (const file of files) {
       if (!file || !existsSync(file)) continue
       const isPicture = file.toLowerCase().endsWith('.ico')
       const image = isPicture ? nativeImage.createFromPath(file) : await app.getFileIcon(file)

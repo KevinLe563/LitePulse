@@ -21,14 +21,14 @@ LitePulse only records. It never changes how your game plays or gets in its way.
 
 ## Supported games
 
-| Game                              | What LitePulse finds                          |
-| --------------------------------- | --------------------------------------------- |
-| VALORANT                          | Kills, deaths and assists                     |
-| Counter-Strike 2 (experimental)   | Kills, deaths and assists                     |
-| Escape from Tarkov (experimental) | Kills and deaths                              |
-| League of Legends (experimental)  | Kills, deaths and assists                     |
-| Teamfight Tactics (experimental)  | Won and lost rounds, and the end of the match |
-| Aimlabs (experimental)            | The start of each task                        |
+| Game                      | What LitePulse finds                          |
+| ------------------------- | --------------------------------------------- |
+| VALORANT                  | Kills, deaths and assists                     |
+| Counter-Strike 2 (beta)   | Kills, deaths and assists                     |
+| Escape from Tarkov (beta) | Kills and deaths                              |
+| League of Legends (beta)  | Kills, deaths and assists                     |
+| Teamfight Tactics (beta)  | Won and lost rounds, and the end of the match |
+| Aimlabs (beta)            | The start of each task                        |
 
 More are on the way.
 

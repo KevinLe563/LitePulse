@@ -13,8 +13,12 @@ export interface Game {
   process: string
   /** The program in its folder that starts it, and has its icon. */
   starter: string
+  /** What Riot calls the game in its own files. */
+  riotId?: string
   /** The number of the game on Steam, if it is there. */
   steamId?: number
+  /** Whether LitePulse hasn't been tried much with this game. */
+  isBeta: boolean
   /** What LitePulse can find in this game. */
   detects: GameEventKind[]
   /** The same in words. */
@@ -40,6 +44,8 @@ export const GAMES: Record<GameId, Game> = {
     name: 'VALORANT',
     process: 'VALORANT-Win64-Shipping.exe',
     starter: 'VALORANT.exe',
+    riotId: 'valorant.live',
+    isBeta: false,
     detects: ['kill', 'death', 'assist'],
     finds: 'kills, deaths and assists',
     counts: { Kills: ['kill'], Deaths: ['death'] },
@@ -53,6 +59,7 @@ export const GAMES: Record<GameId, Game> = {
     process: 'cs2.exe',
     starter: 'game/bin/win64/cs2.exe',
     steamId: 730,
+    isBeta: true,
     detects: ['kill', 'death', 'assist'],
     finds: 'kills, deaths and assists',
     counts: { Kills: ['kill'], Deaths: ['death'] },
@@ -67,6 +74,7 @@ export const GAMES: Record<GameId, Game> = {
     process: 'EscapeFromTarkov.exe',
     starter: 'EscapeFromTarkov.exe',
     steamId: 3932890,
+    isBeta: true,
     detects: ['kill', 'death'],
     finds: 'kills and deaths',
     hint: "After each raid, look through your whole kill list. That's how LitePulse finds your kills.",
@@ -81,6 +89,8 @@ export const GAMES: Record<GameId, Game> = {
     nickname: 'LoL',
     process: 'League of Legends.exe',
     starter: 'LeagueClient.exe',
+    riotId: 'league_of_legends.live',
+    isBeta: true,
     detects: ['kill', 'death', 'assist'],
     finds: 'kills, deaths and assists',
     counts: { Kills: ['kill'], Deaths: ['death'] },
@@ -94,6 +104,7 @@ export const GAMES: Record<GameId, Game> = {
     nickname: 'TFT',
     process: 'TFTClient-Win64-Shipping.exe',
     starter: 'TFTClient.exe',
+    isBeta: true,
     detects: ['victory', 'knockout', 'win', 'loss'],
     finds: 'won and lost rounds, and the end of the match',
     counts: { Won: ['win', 'victory'], Lost: ['loss', 'knockout'] },
@@ -107,6 +118,7 @@ export const GAMES: Record<GameId, Game> = {
     process: 'AimLab_tb.exe',
     starter: 'AimLab_tb.exe',
     steamId: 714010,
+    isBeta: true,
     detects: ['task'],
     finds: 'the start of each task',
     counts: { Tasks: ['task'] },

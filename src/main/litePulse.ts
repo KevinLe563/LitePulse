@@ -105,18 +105,11 @@ export class LitePulse {
   private isPublishing = false
   private saving: AbortController | undefined
 
-  /** @param hasRunBefore Whether any version of LitePulse has been used on this computer. */
-  constructor(
-    { findGames, installedGames, soundDevices, playChime }: WindowsParts,
-    hasRunBefore: boolean,
-  ) {
+  constructor({ findGames, installedGames, soundDevices, playChime }: WindowsParts) {
     this.soundDevices = soundDevices
     this.playChime = playChime
     this.settings = new Store(join(app.getPath('userData'), 'settings.json'), settingsSchema, {
       libraryFolder: join(findVideosFolder(), 'LitePulse'),
-      // Version 0.3 and later always save which games there are. The ones before that came
-      // with everything for VALORANT, so whoever has used them goes on recording it.
-      games: hasRunBefore ? { valorant: DEFAULT_GAME_SETTINGS.valorant } : {},
     })
 
     const { LITEPULSE_TEST_GAME } = process.env

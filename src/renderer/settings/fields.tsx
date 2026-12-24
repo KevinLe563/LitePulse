@@ -14,14 +14,16 @@ export function Group({ title, children }: { title?: string; children: ReactNode
 interface RowProps {
   icon?: ReactNode
   title: string
+  /** A word next to the title that sets it apart. */
+  tag?: string
   hint?: ReactNode
 }
 
 /** One setting: what it does on the left, and the control on the right. */
-export function Row({ icon, title, hint, children }: RowProps & { children: ReactNode }) {
+export function Row({ icon, title, tag, hint, children }: RowProps & { children: ReactNode }) {
   return (
     <div className={styles.row}>
-      <Description icon={icon} title={title} hint={hint} />
+      <Description icon={icon} title={title} tag={tag} hint={hint} />
       {children}
     </div>
   )
@@ -55,12 +57,14 @@ export function SwitchRow({ title, hint, action, value, onChange }: SwitchRowPro
   )
 }
 
-export function Description({ icon, title, hint }: RowProps) {
+export function Description({ icon, title, tag, hint }: RowProps) {
   return (
     <div className={styles.description}>
       {icon}
       <div>
-        <p>{title}</p>
+        <p>
+          {title} {tag && <span className={styles.tag}>{tag}</span>}
+        </p>
         {hint && <p className={styles.hint}>{hint}</p>}
       </div>
     </div>

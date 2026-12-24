@@ -10,11 +10,15 @@ const VALORANT_FILE = expect.stringMatching(/^valorant-\w{8}\.mjs$/)
 
 /** What the list says about games that haven't been played yet. */
 const FINDS = 'Finds kills, deaths and assists'
-const TFT = ['Teamfight Tactics', 'Finds won and lost rounds, and the end of the match', 'Download']
-const AIMLABS = ['Aimlabs', 'Finds the start of each task', 'Download']
-const COUNTER_STRIKE = ['Counter-Strike 2', FINDS, 'Download']
-const TARKOV = ['Escape from Tarkov', 'Finds kills and deaths', 'Download']
-const LEAGUE = ['League of Legends', FINDS, 'Download']
+const TFT = [
+  'Teamfight Tactics Beta',
+  'Finds won and lost rounds, and the end of the match',
+  'Download',
+]
+const AIMLABS = ['Aimlabs Beta', 'Finds the start of each task', 'Download']
+const COUNTER_STRIKE = ['Counter-Strike 2 Beta', FINDS, 'Download']
+const TARKOV = ['Escape from Tarkov Beta', 'Finds kills and deaths', 'Download']
+const LEAGUE = ['League of Legends Beta', FINDS, 'Download']
 
 describe.skipIf(!hasFfmpeg)('the games', () => {
   let app: TestApp
@@ -90,7 +94,7 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     await app.open()
     await openGames()
     const valorant = ['VALORANT', 'Last played yesterday']
-    const league = (day: string) => ['League of Legends', `Last played ${day}`]
+    const league = (day: string) => ['League of Legends Beta', `Last played ${day}`]
     expect((await list()).slice(1)).toEqual([
       ...['Recently played', ...valorant, 'Download', ...league('3 days ago'), 'Download'],
       ...['More games', ...AIMLABS, ...COUNTER_STRIKE, ...TARKOV, ...TFT],
@@ -128,13 +132,12 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     await page.getByRole('listitem').getByText('Ace').waitFor()
   })
 
-  it('include VALORANT for everybody who has used an older version', async () => {
+  it('are never downloaded on their own, not even after an update from an old version', async () => {
     app = await TestApp.create({ games: undefined })
     await mkdir(dirname(app.logFile), { recursive: true })
     await writeFile(app.logFile, 'LitePulse 0.2.0 on win32\n')
     await app.open()
-    await recorder().getByText('Waiting for VALORANT').waitFor()
-    await expect.poll(files).toEqual([VALORANT_FILE])
-    expect(await app.savedSettings()).toMatchObject({ games: { valorant: { record: true } } })
+    await recorder().getByText('No games yet').waitFor()
+    expect(await files()).toEqual([])
   })
 })

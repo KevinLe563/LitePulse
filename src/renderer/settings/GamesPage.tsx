@@ -80,14 +80,15 @@ function simplify(name: string): string {
 
 function GameRow({ game, onOpen }: { game: GameId; onOpen: () => void }) {
   const { settings, downloads } = useAppState()
-  const { name, finds } = GAMES[game]
+  const { name, isBeta, finds } = GAMES[game]
+  const tag = isBeta ? 'Beta' : undefined
   const played = settings.lastPlayed[game]
   const hint = played ? `Last played ${formatDaysAgo(played)}` : `Finds ${finds}`
   const icon = <GameIcon game={game} />
   if (settings.games[game]) {
     return (
       <button type="button" className={styles.game} onClick={onOpen}>
-        <Description icon={icon} title={name} hint={hint} />
+        <Description icon={icon} title={name} tag={tag} hint={hint} />
         <ChevronRight size={17} />
       </button>
     )
@@ -95,7 +96,7 @@ function GameRow({ game, onOpen }: { game: GameId; onOpen: () => void }) {
 
   const { size, percent } = downloads[game]
   return (
-    <Row icon={icon} title={name} hint={hint}>
+    <Row icon={icon} title={name} tag={tag} hint={hint}>
       <div className={styles.download}>
         <span className="quiet number">{formatSize(size)}</span>
         <button

@@ -152,6 +152,21 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     expect(clips[0].duration).toBeGreaterThan(5)
   })
 
+  it.concurrent('goes on when it can no longer tell what happens in the game', async () => {
+    const all = await tools('changed', () => {})
+    const fail = () => {
+      throw new Error('This game has changed.')
+    }
+    const createDetector = () => ({ look: fail, flush: fail })
+    const pack = { ...valorant, createDetector }
+    const recording = await LiveRecording.start('valorant', match, { ...all, pack })
+    await sleep(4000)
+    recording.clipLastSeconds(2)
+    await recording.finish()
+    expect(all.problems).toEqual([new Error('This game has changed.')])
+    expect(all.library.list().map((video) => video.title)).toEqual(['Clip', 'VALORANT'])
+  })
+
   it.concurrent('saves the recording when FFmpeg is killed', async () => {
     const all = await tools('killed', () => {})
     const recording = await LiveRecording.start('valorant', match, all)

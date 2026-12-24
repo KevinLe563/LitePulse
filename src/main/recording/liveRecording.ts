@@ -55,6 +55,7 @@ export class LiveRecording {
   /** Clips are cut one at a time, to leave the disk to the game. */
   private cutting: Promise<void> = Promise.resolve()
   private hasLostClips = false
+  private isDetectorBroken = false
   private finishing: Promise<RecordingResult> | undefined
   private recorder!: Recorder
   private video!: Video
@@ -131,9 +132,20 @@ export class LiveRecording {
   }
 
   private look(image: RgbImage, time: number): void {
-    this.addEvents(this.detector.look(image, time))
+    this.findEvents(() => this.detector.look(image, time))
     const { undecidedSince = time } = this.detector
     this.cutReadyClips(Math.min(undecidedSince, time - this.tools.pack.reportDelay))
+  }
+
+  /** An update of a game can break its detector. The recording is still worth keeping. */
+  private findEvents(find: () => GameEvent[]): void {
+    try {
+      this.addEvents(find())
+    } catch (error) {
+      if (this.isDetectorBroken) return
+      this.isDetectorBroken = true
+      this.tools.onProblem(`Can't find highlights in ${GAMES[this.game].name}`, error)
+    }
   }
 
   private addEvents(events: GameEvent[]): void {
@@ -184,7 +196,7 @@ export class LiveRecording {
     await this.recorder.stop()
     const { isComplete } = await this.recorder.ended
     const { duration } = await ffmpeg.probe(library.pathOf(this.video))
-    this.addEvents(this.detector.flush())
+    this.findEvents(() => this.detector.flush())
     await library.update(this.video.id, { events: this.events })
     this.cutReadyClips(Number.POSITIVE_INFINITY, duration)
     await this.cutting

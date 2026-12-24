@@ -6,7 +6,6 @@ import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { Ffmpeg } from '../../src/main/ffmpeg/ffmpeg.ts'
 import { Library } from '../../src/main/library/library.ts'
 import type { AppState } from '../../src/shared/api.ts'
-import type { GameEvent } from '../../src/shared/events.ts'
 import type { Video } from '../../src/shared/library.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { FFMPEG } from '../support/ffmpeg.ts'
@@ -167,7 +166,7 @@ export class TestApp {
   }
 
   private async addVideo(library: Library, { starred, ...sample }: SampleVideo): Promise<void> {
-    const { kind = 'clip', title, duration = 10, size, events = [] } = sample
+    const { kind = 'clip', title, game = 'valorant', duration = 10, size, events = [] } = sample
     const file = library.newFile(kind, title)
     await this.ffmpeg.run([
       ...['-f', 'lavfi', '-i', `testsrc2=size=640x360:rate=30:duration=${duration}`],
@@ -178,13 +177,10 @@ export class TestApp {
     // The file seems large, without all those bytes ever being written.
     if (size) await truncate(join(this.libraryFolder, file), size)
     const createdAt = sample.createdAt ?? Date.now()
-    const details = { kind, file, title, game: 'valorant', createdAt, duration, events } as const
-    const { id } = await library.add(details)
+    const { id } = await library.add({ kind, file, title, game, createdAt, duration, events })
     if (starred) await library.update(id, { starred })
   }
 }
 
-type SampleVideo = Partial<Pick<Video, 'kind' | 'createdAt' | 'duration' | 'size' | 'starred'>> & {
-  title: string
-  events?: GameEvent[]
-}
+type SampleVideo = Pick<Video, 'title'> &
+  Partial<Pick<Video, 'kind' | 'game' | 'createdAt' | 'duration' | 'size' | 'starred' | 'events'>>

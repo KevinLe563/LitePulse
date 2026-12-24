@@ -39,6 +39,25 @@
   color: var(--accent);
 }
 
+/* Looks like the buttons next to it. */
+.header select {
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.header select:hover {
+  background: var(--tint);
+  color: var(--text);
+}
+
+/* The first option stands for all games. */
+.header select:has(option:checked:not(:first-child)) {
+  background: var(--tint);
+  color: var(--accent);
+}
+
 .day {
   margin-top: 22px;
 }

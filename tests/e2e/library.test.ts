@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { cp, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hasFfmpeg } from '../support/ffmpeg.ts'
@@ -146,6 +146,55 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
     await page.getByRole('heading', { name: 'No clips yet' }).waitFor()
     expect(await clipNames()).toEqual([])
+  })
+
+  it('shows the videos of one game', async () => {
+    const createdAt = Date.now()
+    await app.addVideos([
+      { title: 'Ace', createdAt },
+      { title: 'Pentakill', game: 'league', createdAt: createdAt - HOUR },
+      { title: 'Baron steal', game: 'league', createdAt: createdAt - 2 * HOUR, starred: true },
+      { title: 'Whole match', kind: 'recording' },
+    ])
+    const [folder, name] = [join(app.libraryFolder, 'Clips'), 'From a friend.mp4']
+    await cp(join(folder, 'Ace.mp4'), join(folder, name))
+    await app.open()
+    const { page } = app
+    await app.evaluate(({ shell }) => {
+      const { rm } = process.getBuiltinModule('node:fs/promises')
+      shell.trashItem = (path) => rm(path)
+    })
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const filter = page.getByRole('combobox', { name: 'Game' })
+    const expectClips = async (...titles: string[]) => {
+      await expect.poll(() => page.getByRole('listitem').count()).toBe(titles.length)
+      for (const title of titles) await clip(title).waitFor()
+    }
+
+    await expectClips('From a friend', 'Ace', 'Pentakill', 'Baron steal')
+    const options = await filter.getByRole('option').allTextContents()
+    expect(options).toEqual(['All games', 'VALORANT', 'League of Legends', 'Other'])
+    await filter.selectOption('Other')
+    await expectClips('From a friend')
+    await filter.selectOption('League of Legends')
+    await expectClips('Pentakill', 'Baron steal')
+    await button('Starred').click()
+    await expectClips('Baron steal')
+    await button('Starred').click()
+
+    // Only selects what the filter shows, which is over once that game has no clips left.
+    await button('Select').click()
+    await button('Select all').click()
+    await button('Delete').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await page.getByText('Moved 2 clips to the Recycle Bin').waitFor()
+    await expectClips('From a friend', 'Ace')
+    expect(await clipNames()).toEqual(['Ace.mp4', name])
+
+    // With just one game, there is nothing to choose from.
+    await page.getByRole('button', { name: 'Recordings' }).click()
+    await expectClips('Whole match')
+    expect(await filter.count()).toBe(0)
   })
 
   it('opens a clip from its picture and from its name', async () => {

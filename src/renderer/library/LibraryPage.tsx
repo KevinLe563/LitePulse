@@ -1,7 +1,8 @@
 import { CircleCheck, FolderOpen, Star, Trash2 } from 'lucide-react'
 import { type MouseEvent, useEffect, useState } from 'react'
-import { GAME_IDS } from '../../shared/games.ts'
+import { GAME_IDS, GAMES, type GameId } from '../../shared/games.ts'
 import type { Video } from '../../shared/library.ts'
+import { Select } from '../components/Select.tsx'
 import { formatDay, formatSize } from '../format.ts'
 import { call, useAppState } from '../state.tsx'
 import { ClipCard } from './ClipCard.tsx'
@@ -18,10 +19,18 @@ interface LibraryPageProps {
 
 export function LibraryPage({ kind, onOpen, onChooseGames }: LibraryPageProps) {
   const state = useAppState()
+  const [game, setGame] = useState<GameFilter>('all')
   const [starredOnly, setStarredOnly] = useState(false)
   const all = state.videos.filter((video) => `${video.kind}s` === kind)
-  const videos = starredOnly ? all.filter((video) => video.starred) : all
-  const hasGames = GAME_IDS.some((game) => state.settings.games[game])
+  const games = GAME_FILTERS.filter(({ value }) => all.some((video) => gameOf(video) === value))
+  const canFilter = games.length > 1
+  const isGone = !games.some(({ value }) => value === game)
+  // After the last video of a game is deleted, the list has all games again.
+  if (game !== 'all' && (isGone || !canFilter)) setGame('all')
+  const videos = all.filter(
+    (video) => (game === 'all' || gameOf(video) === game) && (video.starred || !starredOnly),
+  )
+  const hasGames = GAME_IDS.some((id) => state.settings.games[id])
   const Item = kind === 'clips' ? ClipCard : RecordingRow
   const { isSelecting, chosen, start, stop, chooseAll, toggle } = useSelection(videos)
   const deleteChosen = async () => {
@@ -58,6 +67,14 @@ export function LibraryPage({ kind, onOpen, onChooseGames }: LibraryPageProps) {
       ) : (
         <header className={styles.header}>
           <h1>{kind === 'clips' ? 'Clips' : 'Recordings'}</h1>
+          {canFilter && (
+            <Select
+              label="Game"
+              value={game}
+              options={[{ value: 'all', name: 'All games' }, ...games]}
+              onChange={setGame}
+            />
+          )}
           <button
             type="button"
             className="button plain"
@@ -113,6 +130,18 @@ export function LibraryPage({ kind, onOpen, onChooseGames }: LibraryPageProps) {
       )}
     </>
   )
+}
+
+type GameFilter = GameId | 'other' | 'all'
+
+const GAME_FILTERS: Array<{ value: GameFilter; name: string }> = [
+  ...GAME_IDS.map((game) => ({ value: game, name: GAMES[game].name })),
+  { value: 'other', name: 'Other' },
+]
+
+/** Nobody knows the game of a video that was copied into the folder. */
+function gameOf(video: Video): GameFilter {
+  return video.game ?? 'other'
 }
 
 const EMPTY = {

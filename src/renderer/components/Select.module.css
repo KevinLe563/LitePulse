@@ -42,6 +42,9 @@
   border-radius: 12px;
   background: var(--raised);
   box-shadow: 0 12px 32px var(--shadow);
+  color: var(--text);
+  /* Otherwise there's room for a scroll bar until the mouse moves. */
+  scrollbar-width: none;
 }
 
 .select option {

@@ -13,10 +13,10 @@ it('gives events with enough room a mark of their own', () => {
   expect(marks.map((mark) => mark.counts)).toEqual([[['kill', 1]], [['death', 1]]])
 })
 
-it('joins events that are close together, and puts the mark in the middle', () => {
+it('joins events that are close together, and puts the mark at the first one', () => {
   const [mark, ...others] = marksOf([kill(10), kill(11), death(12)], xOf)
   expect(others).toEqual([])
-  expect(mark.x).toBe(110)
+  expect(mark.x).toBe(100)
   expect(mark.counts).toEqual([
     ['kill', 2],
     ['death', 1],
@@ -28,7 +28,9 @@ it('never lets two marks overlap', () => {
   const marks = marksOf(events, xOf)
   expect(marks.flatMap((mark) => mark.events)).toEqual(events)
   for (const [index, mark] of marks.entries()) {
+    expect(mark.x).toBe(xOf(mark.events[0].time))
+    // They all begin half an icon before their time.
     const next = marks[index + 1]
-    if (next) expect(mark.x + mark.width / 2).toBeLessThan(next.x - next.width / 2)
+    if (next) expect(mark.x + mark.width).toBeLessThan(next.x)
   }
 })

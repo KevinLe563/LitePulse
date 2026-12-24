@@ -31,6 +31,17 @@ export default defineConfig({
           expect: { poll: { timeout: 10_000 } },
         },
       },
+      // Needs a Windows computer with a sound card.
+      {
+        test: {
+          name: 'sound',
+          include: ['tests/sound/*.test.ts'],
+          // Everything has to happen in time, and GitHub's computers can be very busy.
+          retry: 1,
+          testTimeout: 120_000,
+          hookTimeout: 60_000,
+        },
+      },
     ],
   },
 })

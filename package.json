@@ -23,7 +23,8 @@
     "test": "vitest run --project unit",
     "test:e2e": "electron-vite build && vitest run --project e2e",
     "test:installed": "vitest run --project installed --exclude \"**/update.test.ts\"",
-    "test:update": "vitest run --project installed update"
+    "test:update": "vitest run --project installed update",
+    "test:sound": "electron-vite build && vitest run --project sound"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

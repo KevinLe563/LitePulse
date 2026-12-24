@@ -48,6 +48,29 @@ jobs:
       - run: npm run test:e2e
         if: ${{ !cancelled() }}
 
+  # Compares the sound in recordings with what Windows really played.
+  sound:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ffmpeg
+      - run: |
+          gcc -shared -o vendor/ffmpeg/avicap32.dll tests/installed/withoutGpu.c
+          gcc -O2 -o vendor/signals.exe tests/sound/signals.c -ldwmapi -lole32 -lgdi32 -luser32
+      - run: tests/sound/withSound.ps1 npm run test:sound
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: Test recordings with sound
+          path: test-results
+          retention-days: 7
+
   installer:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -101,7 +124,7 @@ jobs:
 
   release:
     if: github.event_name == 'release'
-    needs: [hold, tests, installer]
+    needs: [hold, tests, sound, installer]
     runs-on: ubuntu-latest
     permissions:
       contents: write

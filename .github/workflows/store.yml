@@ -1,12 +1,8 @@
 name: Store
 
-# Builds the package for the Microsoft Store, and tests it on Windows.
-on:
-  workflow_dispatch:
-  # The website and the texts for GitHub have nothing to do with the app.
-  push:
-    branches: [master]
-    paths-ignore: [site/**, "*.md"]
+# Builds the package for the Microsoft Store, and tests it on Windows. LitePulse isn't in the
+# Store yet, and this doesn't work so far. So it only runs when somebody starts it.
+on: workflow_dispatch
 
 permissions:
   contents: read

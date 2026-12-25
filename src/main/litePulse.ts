@@ -48,6 +48,7 @@ import { Store } from './store.ts'
 import { createTestGame } from './testGame.ts'
 import { TrayIcon } from './tray.ts'
 import { releaseAddress, shouldReopen, Updater } from './updater.ts'
+import type { ReadAppIcon } from './windows/appIcons.ts'
 import type { InstalledGames } from './windows/installedGames.ts'
 import { isFromStore } from './windows/store.ts'
 
@@ -66,6 +67,7 @@ export interface WindowsParts {
   /** Puts a file on the clipboard. The window is the one that does it. */
   copyFile: (file: string, window: Buffer) => Promise<void>
   soundDevices?: SoundDevices
+  readAppIcon?: ReadAppIcon
   playChime?: () => void
 }
 
@@ -93,6 +95,7 @@ export class LitePulse {
   private readonly tray: TrayIcon
   private readonly installedGames: InstalledGames
   private readonly soundDevices: SoundDevices | undefined
+  private readonly readAppIcon: ReadAppIcon | undefined
   private readonly copyFile: WindowsParts['copyFile']
   private readonly playChime: (() => void) | undefined
   private readonly scalerSearch: Promise<Scaler>
@@ -112,8 +115,10 @@ export class LitePulse {
   private saving: AbortController | undefined
   private copying: AbortController | undefined
 
-  constructor({ findGames, installedGames, copyFile, soundDevices, playChime }: WindowsParts) {
+  constructor(parts: WindowsParts) {
+    const { findGames, installedGames, copyFile, soundDevices, readAppIcon, playChime } = parts
     this.soundDevices = soundDevices
+    this.readAppIcon = readAppIcon
     this.playChime = playChime
     this.copyFile = copyFile
     this.settings = new Store(join(app.getPath('userData'), 'settings.json'), settingsSchema, {
@@ -166,8 +171,9 @@ export class LitePulse {
     void this.settings.update({})
     void this.followWindows()
     this.openLibrary()
-    const { songs, installedGames } = this
-    serveMedia({ library: () => this.library, songs, readIcon: installedGames.readIcon })
+    const { songs, readAppIcon } = this
+    const { readIcon } = this.installedGames
+    serveMedia({ library: () => this.library, songs, readIcon, readAppIcon })
     this.handleCalls()
     nativeTheme.on('updated', () => this.window && paintWindow(this.window))
     this.applySettings()
@@ -291,7 +297,10 @@ export class LitePulse {
       settings: this.settings.get(),
       devices: this.soundDevices,
       gameProcess,
-      leftOut: () => this.settings.get().leftOutApps,
+      choice: () => {
+        const { recordGameSound, leftOutApps } = this.settings.get()
+        return { hearsGame: recordGameSound, leftOut: leftOutApps }
+      },
       onProblem: (input, problem) => {
         const isNew = this.noteSound(input, problem)
         if (isNew && problem) this.notify('LitePulse', problem.message)

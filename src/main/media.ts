@@ -5,6 +5,7 @@ import { protocol } from 'electron'
 import { GAME_IDS } from '../shared/games.ts'
 import type { Library } from './library/library.ts'
 import type { Songs } from './library/songs.ts'
+import type { ReadAppIcon } from './windows/appIcons.ts'
 import type { InstalledGames } from './windows/installedGames.ts'
 
 /** Has to run before the app is ready. */
@@ -17,22 +18,22 @@ interface MediaSources {
   library: () => Library
   songs: Songs
   readIcon: InstalledGames['readIcon']
+  readAppIcon?: ReadAppIcon
 }
 
 /**
- * Lets the window show `media://video/<id>`, `media://picture/<id>`, `media://song/<id>` and
- * `media://icon/<game>`, and no other files.
+ * Lets the window show `media://video/<id>`, `media://picture/<id>`, `media://song/<id>`,
+ * `media://icon/<game>` and `media://app-icon/<app>`, and no other files.
  */
-export function serveMedia({ library, songs, readIcon }: MediaSources): void {
+export function serveMedia({ library, songs, readIcon, readAppIcon }: MediaSources): void {
   protocol.handle('media', async (request) => {
     const { host, pathname } = new URL(request.url)
-    const id = pathname.slice(1)
+    const id = decodeURIComponent(pathname.slice(1))
     if (host === 'icon') {
       const game = GAME_IDS.find((game) => game === id)
-      const icon = game && (await readIcon(game))
-      if (!icon) return new Response(null, { status: 404 })
-      return new Response(new Uint8Array(icon), { headers: { 'Content-Type': 'image/png' } })
+      return servePicture(game && (await readIcon(game)))
     }
+    if (host === 'app-icon') return servePicture(await readAppIcon?.(id))
     if (host === 'song') {
       const path = await songs.pathOf(id)
       return path ? serveFile(path, 'audio/wav', request) : new Response(null, { status: 404 })
@@ -43,6 +44,11 @@ export function serveMedia({ library, songs, readIcon }: MediaSources): void {
       ? serveFile(library().picturePathOf(video.id), 'image/jpeg', request)
       : serveFile(library().pathOf(video), 'video/mp4', request)
   })
+}
+
+function servePicture(png: Buffer | undefined): Response {
+  if (!png) return new Response(null, { status: 404 })
+  return new Response(new Uint8Array(png), { headers: { 'Content-Type': 'image/png' } })
 }
 
 /** Supports asking for a part of the file, which is how a player jumps around in a video. */

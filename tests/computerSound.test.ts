@@ -30,7 +30,7 @@ function start(): void {
   }
   stop = listenToComputer({
     devices: {
-      find: (_game, leftOut) => {
+      find: (_game, { leftOut }) => {
         if (needed.length === 0) throw new Error('No devices')
         return leftOut.length > 0 ? ['game', 'other app'] : needed
       },
@@ -49,7 +49,7 @@ function start(): void {
       },
     },
     gameProcess: 1,
-    leftOut: () => leftOut,
+    choice: () => ({ hearsGame: true, leftOut }),
     onSound: (id) => heard.add(id),
     onProblem: (hasProblem) => problems.push(hasProblem),
     log: () => {},

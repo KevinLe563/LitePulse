@@ -26,7 +26,7 @@ const processes = [
   program(42, 'msedgewebview2.exe', 41),
 ]
 const choose = (playing: number[], ...leftOut: string[]) =>
-  chooseProcesses({ processes, playing, game: GAME, leftOut })
+  chooseProcesses({ processes, playing, game: GAME, hearsGame: true, leftOut })
 
 it('hears the game even before it plays anything', () => {
   expect(choose([], 'spotify')).toEqual([GAME])
@@ -50,10 +50,28 @@ it('hears the game when the app that has started it is left out', () => {
   expect(choose([2, 3, GAME], 'steam', 'steamwebhelper')).toEqual([GAME])
 })
 
+it('hears everything but the game', () => {
+  const helper = program(11, 'overlay.exe', GAME)
+  const chooseOthers = (playing: number[], ...leftOut: string[]) =>
+    chooseProcesses({
+      processes: [...processes, helper],
+      playing,
+      game: GAME,
+      hearsGame: false,
+      leftOut,
+    })
+  expect(chooseOthers([])).toEqual([])
+  expect(chooseOthers([0, GAME, 21, 31])).toEqual([21, 31])
+  expect(chooseOthers([GAME, 21, 31], 'spotify')).toEqual([31])
+  // Steam has started the game, and the game has started its own helper.
+  expect(chooseOthers([2, 3, GAME, 11, 21])).toEqual([3, 21])
+})
+
 it('copes with programs that have ended, and with numbers that are used again', () => {
   const odd = [program(5, 'a.exe', 6), program(6, 'b.exe', 5), program(7, 'c.exe', 99)]
   const playing = [7, 8]
-  expect(chooseProcesses({ processes: odd, playing, game: 5, leftOut: ['x'] })).toEqual([5, 7])
+  const choice = { hearsGame: true, leftOut: ['x'] }
+  expect(chooseProcesses({ processes: odd, playing, game: 5, ...choice })).toEqual([5, 7])
 })
 
 it('lists the apps that play sound, without games and parts of Windows', () => {

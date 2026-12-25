@@ -15,29 +15,37 @@ const WEB_VIEW = 'msedgewebview2'
 /** Parts of Windows, which make a sound now and then. Nobody would know what they are. */
 const PARTS_OF_WINDOWS = ['svchost', 'explorer', 'shellexperiencehost', 'searchhost', 'rundll32']
 
-interface Choice {
+/** What the player wants to hear of the computer. */
+export interface SoundChoice {
+  hearsGame: boolean
+  /** The IDs of the apps that are left out. */
+  leftOut: string[]
+}
+
+interface Choice extends SoundChoice {
   processes: Process[]
   /** The ones in the volume mixer of Windows. */
   playing: number[]
   game: number
-  /** The IDs of the apps that the player doesn't want to hear. */
-  leftOut: string[]
 }
 
 /**
  * Picks the programs to listen to, so that everything is heard once, except for the apps
  * that are left out. Listening to a program includes all programs that it has started.
  */
-export function chooseProcesses({ processes, playing, game, leftOut }: Choice): number[] {
+export function chooseProcesses(choice: Choice): number[] {
+  const { processes, playing, game, hearsGame, leftOut } = choice
   const family = new Family(processes)
   const others = playing.filter((id) => id !== game && family.has(id))
-  const isLeftOut = (id: number) => leftOut.includes(family.appOf(id))
-  // The game may have been started by one of the other programs. It is always heard by itself.
+  const isOfGame = (id: number) => family.isAncestor(game, id)
+  const isLeftOut = (id: number) =>
+    leftOut.includes(family.appOf(id)) || (!hearsGame && isOfGame(id))
+  // The game may have been started by one of the other programs, so it is heard by itself.
   const alone = [game, ...others.filter(isLeftOut)]
   const wanted = others.filter(
     (id) => !isLeftOut(id) && !alone.some((other) => family.isAncestor(id, other)),
   )
-  const chosen = [game, ...wanted]
+  const chosen = hearsGame ? [game, ...wanted] : wanted
   return chosen.filter((id) => !chosen.some((other) => family.isAncestor(other, id)))
 }
 

@@ -1,7 +1,12 @@
 import { release } from 'node:os'
 import type { Worker } from 'node:worker_threads'
 import type { SoundDevice, SoundDevices } from '../recording/computerSound.ts'
-import { chooseProcesses, listSoundApps, type Process } from '../recording/soundApps.ts'
+import {
+  chooseProcesses,
+  listSoundApps,
+  type Process,
+  type SoundChoice,
+} from '../recording/soundApps.ts'
 import { createAppSound } from './appSoundThread.ts'
 import {
   ANY_CONTEXT,
@@ -26,7 +31,7 @@ const PROCESS = 'process '
  * Listens to speakers and headphones through Windows, which also tells when exactly each
  * piece of sound is played. The game doesn't notice any of this.
  *
- * To leave out some apps, it listens to all others one by one instead.
+ * To leave out the game or some apps, it listens to all others one by one instead.
  */
 export function createSoundDevices(
   audio: AudioApi,
@@ -37,10 +42,11 @@ export function createSoundDevices(
   const canHearApps = Number(release().split('.')[2]) >= FIRST_BUILD_WITH_APPS
   const openApp = createAppSound(startWorker)
 
-  function find(gameProcess: number, leftOut: string[]): string[] {
-    if (!canHearApps || leftOut.length === 0) return findDevices(gameProcess)
+  function find(gameProcess: number, choice: SoundChoice): string[] {
+    const hearsAll = choice.hearsGame && choice.leftOut.length === 0
+    if (!canHearApps || hearsAll) return findDevices(gameProcess)
     const [processes, playing] = [listProcesses(), findPlaying()]
-    const chosen = chooseProcesses({ processes, playing, game: gameProcess, leftOut })
+    const chosen = chooseProcesses({ processes, playing, game: gameProcess, ...choice })
     return chosen.map((id) => `${PROCESS}${id}`)
   }
 

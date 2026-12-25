@@ -1,5 +1,6 @@
 import type { SoundApp } from '../../shared/soundApps.ts'
 import type { OnSound } from './recorder.ts'
+import type { SoundChoice } from './soundApps.ts'
 
 /** How often to check whether the player has switched to other headphones, in milliseconds. */
 const LOOK_INTERVAL = 2000
@@ -9,10 +10,10 @@ const READ_INTERVAL = 100
 /** Speakers, headphones and everything else that plays sound. */
 export interface SoundDevices {
   /**
-   * The devices to listen to: the default one, and any other that the game plays on. If some
-   * apps are left out, each of the others counts as a device.
+   * The devices to listen to: the default one, and any other that the game plays on. If the
+   * player leaves something out, each app that is still heard counts as a device.
    */
-  find(gameProcess: number, leftOut: string[]): string[]
+  find(gameProcess: number, choice: SoundChoice): string[]
   /** Starts listening to a device. */
   open(id: string): SoundDevice | Promise<SoundDevice>
   /** The apps that can be left out. This doesn't work in every version of Windows. */
@@ -34,8 +35,8 @@ export interface SoundDevice {
 interface ListenOptions {
   devices: SoundDevices
   gameProcess: number
-  /** The apps that the player doesn't want to hear at the moment. */
-  leftOut: () => string[]
+  /** What the player wants to hear at the moment. */
+  choice: () => SoundChoice
   /** Gets the sound of each device by itself. */
   onSound: OnSound
   /** Called when something can't be heard, and again when that is over. */
@@ -45,7 +46,7 @@ interface ListenOptions {
 
 /** Listens to what the computer plays, and returns a function to stop that. */
 export function listenToComputer(options: ListenOptions): () => void {
-  const { devices, gameProcess, leftOut, onSound, onProblem, log } = options
+  const { devices, gameProcess, choice, onSound, onProblem, log } = options
   const open = new Map<string, SoundDevice>()
   let problem = ''
   let isLooking = false
@@ -62,7 +63,7 @@ export function listenToComputer(options: ListenOptions): () => void {
     isLooking = true
     const errors: unknown[] = []
     try {
-      const needed = devices.find(gameProcess, leftOut())
+      const needed = devices.find(gameProcess, choice())
       for (const id of open.keys()) if (!needed.includes(id)) close(id)
       for (const id of needed) {
         if (open.has(id)) continue

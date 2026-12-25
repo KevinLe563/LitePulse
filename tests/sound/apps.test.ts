@@ -64,7 +64,11 @@ it('hears apps as completely and as exactly as the speakers, even when it is bus
   }
   await sleep(1000)
 
-  const ids = [...devices.find(0, []), ...devices.find(game.pid ?? 0, ['spotify'])]
+  const pid = game.pid ?? 0
+  const ids = [
+    ...devices.find(0, { hearsGame: true, leftOut: [] }),
+    ...devices.find(pid, { hearsGame: true, leftOut: ['spotify'] }),
+  ]
   // The speakers, the game and Discord.
   expect(ids.length).toBe(3)
   const sources = []

@@ -61,11 +61,7 @@ it('leaves out an app, and hears the others in step with the picture', async () 
   await app.open()
   // These last until the end of the test.
   load = await Promise.all([openPlayer('Spotify.exe', 2000), openPlayer('Discord.exe', 2800)])
-  const { page } = app
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Video & audio' }).click()
-  await page.getByRole('checkbox', { name: 'Discord' }).waitFor()
-  await page.getByRole('checkbox', { name: 'Spotify' }).click()
+  await leaveOut('Spotify')
   await expect.poll(async () => (await app.savedSettings()).leftOutApps).toEqual(['spotify'])
 
   const file = await recordSignals(60, 0.2)
@@ -78,6 +74,49 @@ it('leaves out an app, and hears the others in step with the picture', async () 
   expect(chat).toBeLessThan(0.012)
   expect((await app.state()).soundProblems).toEqual({})
 })
+
+it('leaves out the game, and hears the other apps', async () => {
+  name = 'no game'
+  app = await TestApp.create({ captureMethod: 'window', maxHeight: 720, quality: 'small' })
+  app.findsRealGames = true
+  await app.open()
+  load = await Promise.all([openPlayer('Spotify.exe', 2000), openPlayer('Discord.exe', 2800)])
+  await leaveOut('Game')
+  await expect.poll(async () => (await app.savedSettings()).recordGameSound).toBe(false)
+
+  await playSignals(15)
+  await app.page.getByRole('region', { name: 'Recorder' }).getByText('Waiting for').waitFor()
+  const { videos, soundProblems } = await app.state()
+  const sound = await readSound(join(app.libraryFolder, videos[0].file), 0)
+  const [game, music, chat] = [GAME_HUM, 2000, 2800].map((tone) => loudnessOf(sound, tone))
+  console.log(`Game: ${game.toFixed(5)}, Spotify: ${music.toFixed(5)}, Discord: ${chat.toFixed(5)}`)
+  expect(game).toBeLessThan(0.001)
+  for (const loudness of [music, chat]) {
+    expect(loudness).toBeGreaterThan(0.008)
+    expect(loudness).toBeLessThan(0.012)
+  }
+  // The signals of the game would be ten times as loud as the other two together.
+  const loudest = sound.subarray(EDGE * SOUND_RATE).reduce((a, b) => Math.max(a, Math.abs(b)), 0)
+  expect(loudest / 32_768).toBeLessThan(0.04)
+  expect(soundProblems).toEqual({})
+})
+
+/** Turns off one of the audio sources, all of which have an icon. */
+async function leaveOut(source: string): Promise<void> {
+  const { page } = app
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Video & audio' }).click()
+  const sources = page.getByRole('region', { name: 'Audio sources' })
+  for (const app of ['Discord', 'Spotify']) {
+    await sources.getByRole('checkbox', { name: app }).waitFor()
+    const icon = sources.locator('label', { hasText: app }).locator('img')
+    const width = () => icon.evaluate((image: HTMLImageElement) => image.naturalWidth)
+    await expect.poll(width).toBeGreaterThan(0)
+  }
+  await sources.getByRole('checkbox', { name: source }).click()
+  await sources.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join('test-results', `${name}.png`) })
+}
 
 /** Another app, which plays a tone for as long as it is open. */
 async function openPlayer(program: string, frequency: number): Promise<ChildProcess> {
@@ -177,6 +216,8 @@ it('plays a sound of its own when the player clips something', async () => {
 })
 
 const SOUND_RATE = 8000
+/** What the pretend game plays between its signals, in Hz. */
+const GAME_HUM = 480
 
 async function readSound(file: string, index: number): Promise<Int16Array> {
   const output = join(app.folder, `sound-${index}.pcm`)

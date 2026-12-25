@@ -40,10 +40,10 @@ interface SwitchRowProps extends RowProps, FieldProps<boolean> {
 }
 
 /** A setting that is on or off. A click anywhere in the row changes it. */
-export function SwitchRow({ title, hint, action, value, onChange }: SwitchRowProps) {
+export function SwitchRow({ icon, title, hint, action, value, onChange }: SwitchRowProps) {
   return (
     <label className={styles.row}>
-      <Description title={title} hint={hint} />
+      <Description icon={icon} title={title} hint={hint} />
       <input
         type="checkbox"
         className={styles.switch}

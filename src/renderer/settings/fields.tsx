@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useState } from 'react'
+import { Tag } from '../components/Tag.tsx'
 import styles from './fields.module.css'
 
 /** Settings that belong together. */
@@ -63,7 +64,7 @@ export function Description({ icon, title, tag, hint }: RowProps) {
       {icon}
       <div>
         <p>
-          {title} {tag && <span className={styles.tag}>{tag}</span>}
+          {title} {tag && <Tag name={tag} />}
         </p>
         {hint && <p className={styles.hint}>{hint}</p>}
       </div>

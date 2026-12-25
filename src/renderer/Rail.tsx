@@ -1,13 +1,23 @@
-import { Clapperboard, Film, Layers, Settings2 } from 'lucide-react'
+import { Clapperboard, Film, Layers, type LucideIcon, Settings2 } from 'lucide-react'
 import logo from '../../resources/icon.svg'
 import type { Video } from '../shared/library.ts'
 import { GIGABYTE, totalSize } from '../shared/storage.ts'
+import { Tag } from './components/Tag.tsx'
 import { formatSize } from './format.ts'
 import styles from './Rail.module.css'
 import { Recorder } from './Recorder.tsx'
 import { useAppState } from './state.tsx'
 
 export type Page = 'clips' | 'recordings' | 'montages' | 'settings'
+
+interface NavItem {
+  name: Page
+  label: string
+  icon: LucideIcon
+  amount?: number
+  /** Whether it is still being worked on. */
+  isBeta?: boolean
+}
 
 interface RailProps {
   page: Page
@@ -17,7 +27,7 @@ interface RailProps {
 export function Rail({ page, onNavigate }: RailProps) {
   const { videos } = useAppState()
   const amountOf = (kind: Video['kind']) => videos.filter((video) => video.kind === kind).length
-  const items = [
+  const items: NavItem[] = [
     { name: 'clips', label: 'Clips', icon: Clapperboard, amount: amountOf('clip') },
     { name: 'recordings', label: 'Recordings', icon: Film, amount: amountOf('recording') },
     {
@@ -25,9 +35,10 @@ export function Rail({ page, onNavigate }: RailProps) {
       label: 'Montages',
       icon: Layers,
       amount: amountOf('montage'),
+      isBeta: true,
     },
-    { name: 'settings', label: 'Settings', icon: Settings2, amount: undefined },
-  ] as const
+    { name: 'settings', label: 'Settings', icon: Settings2 },
+  ]
 
   return (
     <div className={styles.rail}>
@@ -36,7 +47,7 @@ export function Rail({ page, onNavigate }: RailProps) {
         LitePulse
       </div>
       <nav className={styles.nav}>
-        {items.map(({ name, label, icon: Icon, amount }) => (
+        {items.map(({ name, label, icon: Icon, amount, isBeta }) => (
           <button
             key={name}
             type="button"
@@ -45,6 +56,7 @@ export function Rail({ page, onNavigate }: RailProps) {
           >
             <Icon size={17} />
             {label}
+            {isBeta && <Tag name="Beta" />}
             <span className={`${styles.amount} number`}>{amount}</span>
           </button>
         ))}

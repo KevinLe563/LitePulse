@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GAMES } from '../../shared/games.ts'
 import type { Video } from '../../shared/library.ts'
 import { EMPTY_MONTAGE, MAX_PARTS, type Montage } from '../../shared/montage.ts'
+import { Tag } from '../components/Tag.tsx'
 import { showToast } from '../components/toasts.tsx'
 import layout from '../editor/EditorPage.module.css'
 import { Player, toggleFullscreen } from '../editor/Player.tsx'
@@ -118,6 +119,7 @@ export function MontagePage({ initial, onOpen, onClose }: MontagePageProps) {
           <ArrowLeft size={16} />
         </button>
         <h2>New montage</h2>
+        <Tag name="Beta" />
         <span className={layout.spacer} />
         {(parts.length > 0 || music) && (
           <button type="button" className="button plain" onClick={() => change(EMPTY_MONTAGE)}>

@@ -32,14 +32,8 @@
   gap: 12px;
 }
 
-.tag {
+.description p > span {
   margin-left: 4px;
-  padding: 1px 7px;
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 600;
 }
 
 .hint {

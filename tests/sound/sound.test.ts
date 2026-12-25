@@ -84,7 +84,8 @@ it('leaves out the game, and hears the other apps', async () => {
   await leaveOut('Game')
   await expect.poll(async () => (await app.savedSettings()).recordGameSound).toBe(false)
 
-  await playSignals(15)
+  // Shorter ones aren't kept.
+  await playSignals(25)
   await app.page.getByRole('region', { name: 'Recorder' }).getByText('Waiting for').waitFor()
   const { videos, soundProblems } = await app.state()
   const sound = await readSound(join(app.libraryFolder, videos[0].file), 0)

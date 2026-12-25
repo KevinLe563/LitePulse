@@ -6,9 +6,10 @@ import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Worker } from 'node:worker_threads'
 import koffi from 'koffi'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { now } from '../../src/main/clock.ts'
 import { AUDIO_CHANNELS, AUDIO_RATE } from '../../src/main/ffmpeg/capture.ts'
+import type { SoundDevices } from '../../src/main/recording/computerSound.ts'
 import { loadAudioApi } from '../../src/main/windows/audioApi.ts'
 import { createProcessList } from '../../src/main/windows/processes.ts'
 import { createSoundDevices } from '../../src/main/windows/soundDevices.ts'
@@ -16,6 +17,19 @@ import { createSoundDevices } from '../../src/main/windows/soundDevices.ts'
 /** Tones are louder than this, and the hum between them is not. */
 const LOUD = 3000
 const SECONDS = 15
+
+// Koffi knows types by their names, so this can only be done once.
+let devices: SoundDevices
+beforeAll(() => {
+  // Electron does this by itself.
+  koffi.load('ole32.dll').func('int32_t __stdcall CoInitializeEx(void *reserved, uint32_t)')(
+    null,
+    0,
+  )
+  const worker = new URL('../../src/main/windows/appSoundWorker.ts', import.meta.url)
+  const startWorker = () => new Worker(worker)
+  devices = createSoundDevices(loadAudioApi(), createProcessList(), startWorker)
+})
 
 let folder: string
 let programs: ChildProcess[]
@@ -29,25 +43,21 @@ afterEach(async () => {
   await rm(folder, { recursive: true, force: true, maxRetries: 5 })
 })
 
-async function play(name: string, ...options: string[]): Promise<ChildProcess> {
+async function play(name: string, seconds: number, ...options: string[]): Promise<ChildProcess> {
   const file = join(folder, name)
   await copyFile('vendor/signals.exe', file)
-  const program = spawn(file, [`${SECONDS}`, ...options], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const program = spawn(file, [`${seconds}`, ...options], { stdio: ['ignore', 'pipe', 'inherit'] })
   programs.push(program)
   return program
 }
 
 it('hears apps as completely and as exactly as the speakers, even when it is busy', async () => {
-  // Electron does this by itself.
-  koffi.load('ole32.dll').func('int32_t __stdcall CoInitializeEx(void *reserved, uint32_t)')(
-    null,
-    0,
-  )
-  const worker = new URL('../../src/main/windows/appSoundWorker.ts', import.meta.url)
-  const startWorker = () => new Worker(worker)
-  const devices = createSoundDevices(loadAudioApi(), createProcessList(), startWorker)
-  await Promise.all([play('Spotify.exe', '2000'), play('Discord.exe', '2800')])
-  const game = await play('game.exe')
+  // These go on for longer than the game.
+  await Promise.all([
+    play('Spotify.exe', 3 * SECONDS, '2000'),
+    play('Discord.exe', 3 * SECONDS, '2800'),
+  ])
+  const game = await play('game.exe', SECONDS)
   const played: number[] = []
   if (game.stdout) {
     createInterface(game.stdout).on('line', (line) => played.push(Number(line.split(' ')[1])))
@@ -65,7 +75,10 @@ it('hears apps as completely and as exactly as the speakers, even when it is bus
   while (game.exitCode === null) {
     for (const source of sources) {
       for (const { pcm, heardAt } of source.device.read()) {
-        if (source.end) source.gaps.push(Math.abs(heardAt - source.end))
+        const gap = Math.abs(heardAt - source.end)
+        if (source.end) source.gaps.push(gap)
+        if (source.end && gap > 0.002)
+          console.log(`${source.id}: ${gap} s, ${heardAt - start} s after the start`)
         const length = pcm.length / AUDIO_CHANNELS / AUDIO_RATE
         source.end = heardAt + length
         source.length += length
@@ -82,7 +95,9 @@ it('hears apps as completely and as exactly as the speakers, even when it is bus
   for (const { device } of sources) device.close()
 
   const [speakers, heardGame, discord] = sources.map((source) => {
-    const errors = played.slice(2, -2).map((time) => {
+    // The other app has no signals.
+    const heard = source.tones.length > 1 ? played.slice(2, -2) : []
+    const errors = heard.map((time) => {
       const distances = source.tones.map((tone) => tone - time)
       return 1000 * distances.toSorted((a, b) => Math.abs(a) - Math.abs(b))[0]
     })
@@ -94,6 +109,7 @@ it('hears apps as completely and as exactly as the speakers, even when it is bus
   })
   expect(played.length).toBeGreaterThan(8)
   for (const { errors } of [speakers, heardGame]) {
+    expect(errors.length).toBeGreaterThan(4)
     expect(errors.filter((error) => Math.abs(error) > 5)).toEqual([])
   }
   for (const { longest, length } of [heardGame, discord]) {

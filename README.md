@@ -23,14 +23,14 @@ LitePulse doesn't change anything about how your game plays. There's no account,
 
 ## Supported games
 
-| Game                      | What LitePulse finds                          |
-| ------------------------- | --------------------------------------------- |
-| VALORANT                  | Kills, deaths and assists                     |
-| Counter-Strike 2 (beta)   | Kills, deaths and assists                     |
-| Escape from Tarkov (beta) | Kills and deaths                              |
-| League of Legends (beta)  | Kills, deaths and assists                     |
-| Teamfight Tactics (beta)  | Won and lost rounds, and how the match ends   |
-| Aimlabs (beta)            | The start and end of each task                |
+| Game                      | What LitePulse finds                        |
+| ------------------------- | ------------------------------------------- |
+| VALORANT                  | Kills, deaths and assists                   |
+| Counter-Strike 2 (beta)   | Kills, deaths and assists                   |
+| Escape from Tarkov (beta) | Kills and deaths                            |
+| League of Legends (beta)  | Kills, deaths and assists                   |
+| Teamfight Tactics (beta)  | Won and lost rounds, and how the match ends |
+| Aimlabs (beta)            | The start and end of each task              |
 
 More are on the way.
 

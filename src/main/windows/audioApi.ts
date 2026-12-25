@@ -120,6 +120,7 @@ export function loadAudioApi() {
       'const void *session',
     ),
     start: method(10, 'Start'),
+    setEvent: method(13, 'SetEventHandle', 'void *event'),
     getService: method(14, 'GetService', 'const void *interface', '_Out_ void **service'),
     // IAudioCaptureClient
     getBuffer: method(

@@ -19,9 +19,15 @@ export interface SoundDevices {
   listApps(leftOut: string[]): SoundApp[] | undefined
 }
 
+/** A piece of sound, and the time at which it began. */
+export interface Sound {
+  pcm: Int16Array
+  heardAt: number
+}
+
 export interface SoundDevice {
   /** Takes what has been played since the last time. Throws when the device is gone. */
-  read(): Iterable<{ pcm: Int16Array; heardAt: number }>
+  read(): Iterable<Sound>
   close(): void
 }
 

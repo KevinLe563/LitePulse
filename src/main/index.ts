@@ -57,13 +57,14 @@ async function loadWindowsParts(): Promise<WindowsParts> {
   const { loadInstalledGames } = await import('./windows/installedGames.ts')
   const { createSoundDevices } = await import('./windows/soundDevices.ts')
   const { createProcessList } = await import('./windows/processes.ts')
+  const { default: startWorker } = await import('./windows/appSoundWorker.ts?nodeWorker')
   const audio = loadAudioApi()
   const listProcesses = createProcessList()
   return {
     findGames: createGameFinder(listProcesses),
     copyFile: createFileCopier(),
     installedGames: loadInstalledGames(),
-    soundDevices: createSoundDevices(audio, listProcesses),
+    soundDevices: createSoundDevices(audio, listProcesses, () => startWorker({})),
     playChime: createChime(audio),
   }
 }

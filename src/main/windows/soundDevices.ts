@@ -1,37 +1,22 @@
 import { release } from 'node:os'
-import koffi from 'koffi'
-import { now } from '../clock.ts'
-import { AUDIO_CHANNELS, AUDIO_RATE } from '../ffmpeg/capture.ts'
+import type { Worker } from 'node:worker_threads'
 import type { SoundDevice, SoundDevices } from '../recording/computerSound.ts'
 import { chooseProcesses, listSoundApps, type Process } from '../recording/soundApps.ts'
-import { createProcessOpener } from './appSound.ts'
+import { createAppSound } from './appSoundThread.ts'
 import {
   ANY_CONTEXT,
   AUDIO_CLIENT,
   type AudioApi,
-  CAPTURE_CLIENT,
-  CONVERT,
   FOR_GAMES,
   OUTPUT,
-  pcmFormat,
   SESSION,
   SESSION_MANAGER,
-  SHARED,
 } from './audioApi.ts'
+import { listen } from './listen.ts'
 import { ask } from './objects.ts'
-
-const FORMAT = pcmFormat(AUDIO_CHANNELS, AUDIO_RATE)
 
 const CONNECTED = 0x1
 const EXPIRED = 2
-
-/** Hear what is played, instead of playing something. */
-const LISTEN = 0x2_0000
-/** How much sound Windows keeps while the app is too busy to take it. In units of 100 ns. */
-const BUFFER = 5 * 10_000_000
-
-const IS_SILENT = 0x2
-const HAS_NO_TIME = 0x4
 
 /** Older versions of Windows can't listen to single apps. */
 const FIRST_BUILD_WITH_APPS = 19_041
@@ -43,9 +28,14 @@ const PROCESS = 'process '
  *
  * To leave out some apps, it listens to all others one by one instead.
  */
-export function createSoundDevices(audio: AudioApi, listProcesses: () => Process[]): SoundDevices {
+export function createSoundDevices(
+  audio: AudioApi,
+  listProcesses: () => Process[],
+  /** Starts `appSoundWorker.ts`. */
+  startWorker: () => Worker,
+): SoundDevices {
   const canHearApps = Number(release().split('.')[2]) >= FIRST_BUILD_WITH_APPS
-  const openProcess = canHearApps ? createProcessOpener() : undefined
+  const openApp = createAppSound(startWorker)
 
   function find(gameProcess: number, leftOut: string[]): string[] {
     if (!canHearApps || leftOut.length === 0) return findDevices(gameProcess)
@@ -108,40 +98,11 @@ export function createSoundDevices(audio: AudioApi, listProcesses: () => Process
   }
 
   async function open(id: string): Promise<SoundDevice> {
-    if (openProcess && id.startsWith(PROCESS)) {
-      return listen(await openProcess(Number(id.slice(PROCESS.length))))
-    }
+    if (id.startsWith(PROCESS)) return openApp(Number(id.slice(PROCESS.length)))
     using objects = new DisposableStack()
     const keep = (object: unknown) => objects.adopt(object, audio.release)
     const device = keep(ask(audio.openDevice, keep(audio.createDeviceList()), id))
-    return listen(ask(audio.activate, device, AUDIO_CLIENT, ANY_CONTEXT, null))
-  }
-
-  /** Hears what a client is for, and takes care of the client from then on. */
-  function listen(client: unknown): SoundDevice {
-    using objects = new DisposableStack()
-    const keep = (object: unknown) => objects.adopt(object, audio.release)
-    keep(client)
-    audio.initialize(client, SHARED, LISTEN + CONVERT, BUFFER, 0, FORMAT, null)
-    const sound = keep(ask(audio.getService, client, CAPTURE_CLIENT))
-    audio.start(client)
-    const kept = objects.move()
-
-    let end = now()
-    function* read() {
-      while (ask<number>(audio.getNextLength, sound) > 0) {
-        const [data, length, flags, time] = [[null], [0], [0], [0]]
-        audio.getBuffer(sound, data, length, flags, null, time)
-        const samples = AUDIO_CHANNELS * length[0]
-        const isSilent = flags[0] & IS_SILENT
-        const pcm = isSilent ? new Int16Array(samples) : koffi.decode(data[0], 'int16_t', samples)
-        audio.releaseBuffer(sound, length[0])
-        const heardAt = flags[0] & HAS_NO_TIME ? end : time[0] / 1e7
-        end = heardAt + length[0] / AUDIO_RATE
-        yield { pcm, heardAt }
-      }
-    }
-    return { read, close: () => kept.dispose() }
+    return listen(audio, ask(audio.activate, device, AUDIO_CLIENT, ANY_CONTEXT, null))
   }
 
   const listApps = (leftOut: string[]) =>

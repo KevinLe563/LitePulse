@@ -118,7 +118,7 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     await app.open()
     await openGames()
     await app.page.getByRole('button', { name: /^VALORANT/ }).click()
-    const crop = app.page.getByLabel('Cut off black bars')
+    const crop = app.page.getByLabel('Remove black bars')
     await app.page.getByLabel('Keep full recordings').waitFor()
     expect(await crop.count()).toBe(0)
     await app.evaluate(({ screen }) => {

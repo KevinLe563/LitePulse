@@ -68,8 +68,8 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
         />
         {(hasWideScreen || settings.cropSides) && (
           <SwitchRow
-            title="Cut off black bars"
-            hint="Turn on if the game doesn't fill your wide screen"
+            title="Remove black bars"
+            hint={`If ${name} has black bars on the left and right of your screen, this keeps them out of your videos`}
             value={settings.cropSides}
             onChange={(cropSides) => set({ cropSides })}
           />

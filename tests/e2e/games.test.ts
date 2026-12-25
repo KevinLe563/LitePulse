@@ -113,6 +113,25 @@ describe.skipIf(!hasFfmpeg)('the games', () => {
     await expect.poll(list).toEqual([...downloaded, ...more])
   })
 
+  it('can have black bars cut off, but only on a wide screen', async () => {
+    app = await TestApp.create()
+    await app.open()
+    await openGames()
+    await app.page.getByRole('button', { name: /^VALORANT/ }).click()
+    const crop = app.page.getByLabel('Cut off black bars')
+    await app.page.getByLabel('Keep full recordings').waitFor()
+    expect(await crop.count()).toBe(0)
+    await app.evaluate(({ screen }) => {
+      const [display] = screen.getAllDisplays()
+      const size = { width: 3840, height: 1080 }
+      screen.getAllDisplays = () => [{ ...display, size }]
+    })
+    // Any change brings the news to the window.
+    await app.page.getByLabel('Keep full recordings').click()
+    await crop.check()
+    await expect.poll(async () => (await app.state()).settings.games.valorant?.cropSides).toBe(true)
+  })
+
   it('can be removed, but their videos stay', async () => {
     app = await TestApp.create()
     await app.addVideos([{ title: 'Ace' }])

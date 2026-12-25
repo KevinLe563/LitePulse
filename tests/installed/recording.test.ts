@@ -4,6 +4,8 @@ import { cp, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { afterEach, expect, it } from 'vitest'
+import { captureArgs } from '../../src/main/ffmpeg/capture.ts'
+import { SOFTWARE_ENCODER } from '../../src/main/ffmpeg/encoders.ts'
 import { findRows } from '../../src/main/games/valorant/killFeed.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { TestApp } from '../e2e/testApp.ts'
@@ -140,6 +142,55 @@ it.each<[Settings['captureMethod'], Settings['maxHeight']]>([
     expect(existsSync(join(app.libraryFolder, clip.file))).toBe(false)
   },
 )
+
+it('leaves out black bars, but nothing of the game', async () => {
+  results = join('test-results', 'black bars')
+  const games = { valorant: { ...DEFAULT_GAME_SETTINGS.valorant, cropSides: true } }
+  const settings = { captureMethod: 'window', maxHeight: 720, fps: 60, quality: 'small' } as const
+  app = await TestApp.create({ games, ...settings })
+  game = await PretendGame.create(app.folder, 45, [])
+  await app.open()
+  const recorder = app.page.getByRole('region', { name: 'Recorder' })
+  // A 16:9 picture in a window this wide has bars of 427 pixels on both sides.
+  game.open(600)
+  await recorder.getByRole('button', { name: 'Stop recording' }).waitFor()
+  await setTimeout(25_000)
+  await game.close()
+  await recorder.getByText('Waiting for VALORANT').waitFor()
+
+  const [recording] = (await app.state()).videos
+  const file = join(app.libraryFolder, recording.file)
+  const { width, height } = await app.ffmpeg.probe(file)
+  expect([width, height]).toEqual([1066, 600])
+  // It has the same colors at the edges as the game.
+  for (const edge of ['iw*0.03:ih:0:0', 'iw*0.03:ih:iw*0.97:0']) {
+    const [recorded, played] = await Promise.all(
+      [file, game.match].map((it) => readPictures(it, 5, 1, edge, '1:4')),
+    )
+    console.log(`At the edge: ${[...recorded]}, in the game: ${[...played]}`)
+    for (const [i, value] of recorded.entries())
+      expect(Math.abs(value - played[i])).toBeLessThan(40)
+  }
+
+  // The same for the screen, which can't be made wide enough here.
+  const screen = { width: 1920, height: 1080 }
+  const middle = join(app.folder, 'middle.mp4')
+  const capture = { width: 1440, height: 1080 }
+  const args = captureArgs({
+    source: { method: 'screen', output: 0, screen, sides: 240, capture },
+    ...{ scaler: 'cpu', encoder: SOFTWARE_ENCODER, fps: 30, quality: 'small', file: middle },
+    ...{ view: { left: 0, top: 0, height: 0.1 }, looksPerSecond: 1 },
+  })
+  const pipe = join(app.folder, 'looks.raw')
+  // Nobody reads the pipes here, so the looks and the clock go elsewhere.
+  const graph = args[args.indexOf('-filter_complex') + 1]
+  const plain = graph.replace(/,metadata=print:[^,]*direct=1:enable='[^']*'/, '')
+  const command = args.map((arg) => (arg === graph ? plain : arg === 'pipe:1' ? pipe : arg))
+  command.splice(command.indexOf('[video]') + 1, 0, '-t', '2')
+  command.splice(command.indexOf('[feed]') + 1, 0, '-frames:v', '1')
+  await app.ffmpeg.run(command)
+  expect(await app.ffmpeg.probe(middle)).toMatchObject(capture)
+})
 
 it('finds the tasks in Aimlabs, and loses no frames although it rarely looks', async () => {
   results = join('test-results', 'Aimlabs')

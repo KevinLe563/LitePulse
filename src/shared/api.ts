@@ -32,6 +32,8 @@ export interface AppState {
   highlightsProblem?: string
   /** Set when the folder with the videos can't be opened. */
   libraryProblem?: string
+  /** Whether a screen is wider than 16:9. Some games leave its sides black. */
+  hasWideScreen: boolean
   /** Another program already uses the clip hotkey. */
   isHotkeyTaken: boolean
   /** Left out until the app has found out what this computer can do. */

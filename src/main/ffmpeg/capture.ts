@@ -9,12 +9,12 @@ export interface Size {
   height: number
 }
 
-/** Where the picture comes from. */
+/** Where the picture comes from. `sides` is how much of it is cut off, left and right each. */
 export type CaptureSource =
   /** One window, even when others cover it. Needs Windows 11 to work without a yellow border. */
-  | { method: 'window'; handle: number; capture: Size }
+  | { method: 'window'; handle: number; sides: number; capture: Size }
   /** Everything on one screen. */
-  | { method: 'screen'; output: number; screen: Size; capture: Size }
+  | { method: 'screen'; output: number; screen: Size; sides: number; capture: Size }
   /** Any FFmpeg input, for trying the app without a game. */
   | { method: 'input'; args: string[]; capture: Size }
 
@@ -41,6 +41,11 @@ export const AUDIO_CHANNELS = 2
 export function captureSize(screen: Size, maxHeight: number): Size {
   const height = Math.min(screen.height, maxHeight)
   return { width: even((screen.width * height) / screen.height), height: even(height) }
+}
+
+/** How much there is left and right of a 16:9 picture in the middle, in pixels each. */
+export function sidesOf({ width, height }: Size): number {
+  return Math.max(0, Math.floor((width - even((height * 16) / 9)) / 2))
 }
 
 /** The size of the images for the detector. They are scaled as if the game were 1080 pixels tall. */
@@ -171,12 +176,15 @@ function sourceFilter({ source, scaler, fps, audioPort }: CaptureOptions): strin
   const { width, height } = source.capture
   switch (source.method) {
     case 'window':
-      return `gfxcapture=hwnd=${source.handle}:width=${width}:height=${height}:resize_mode=scale_aspect:max_framerate=${windowTiming(fps).limit}`
+      return `gfxcapture=hwnd=${source.handle}:crop_left=${source.sides}:crop_right=${source.sides}:width=${width}:height=${height}:resize_mode=scale_aspect:max_framerate=${windowTiming(fps).limit}`
     case 'screen': {
       // Windows can hand over old pictures to those who rarely ask.
       const step = Math.max(1, 60 / fps)
+      const { screen, sides } = source
+      const size = `${screen.width - 2 * sides}x${screen.height}`
+      const area = sides > 0 ? `:offset_x=${sides}:video_size=${size}` : ''
       return chain([
-        `ddagrab=output_idx=${source.output}:framerate=${step * fps}`,
+        `ddagrab=output_idx=${source.output}:framerate=${step * fps}${area}`,
         ...(step > 1 ? [`framestep=${step}`] : []),
         ...(isScaled(source) ? SCALER_FILTERS[scaler](source.capture) : []),
       ])
@@ -186,9 +194,9 @@ function sourceFilter({ source, scaler, fps, audioPort }: CaptureOptions): strin
   }
 }
 
-/** Whether a screen is larger than its recording. */
-function isScaled({ screen, capture }: CaptureSource & { method: 'screen' }): boolean {
-  return screen.width !== capture.width || screen.height !== capture.height
+/** Whether what is captured of a screen is larger than its recording. */
+function isScaled({ screen, sides, capture }: CaptureSource & { method: 'screen' }): boolean {
+  return screen.width - 2 * sides !== capture.width || screen.height !== capture.height
 }
 
 const chain = (filters: string[]) => (filters.length > 0 ? filters.join(',') : 'null')

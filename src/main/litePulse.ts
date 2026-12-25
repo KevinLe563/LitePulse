@@ -11,6 +11,7 @@ import {
   nativeImage,
   nativeTheme,
   net,
+  screen,
   shell,
 } from 'electron'
 import icon from '../../resources/icon.png?asset'
@@ -233,6 +234,7 @@ export class LitePulse {
       highlightsProblem,
       libraryProblem,
       isHotkeyTaken,
+      hasWideScreen: screen.getAllDisplays().some(({ size }) => size.width / size.height > 1.8),
       encoder: encoder && {
         name: ENCODER_NAMES[encoder.codec],
         isHardware: encoder !== SOFTWARE_ENCODER,

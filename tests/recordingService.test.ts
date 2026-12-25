@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { CaptureSource } from '../src/main/ffmpeg/capture.ts'
+import type { CaptureSource, Size } from '../src/main/ffmpeg/capture.ts'
 import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
 import valorant from '../src/main/games/valorant/index.ts'
 import { Library } from '../src/main/library/library.ts'
-import { chooseSource } from '../src/main/recording/chooseSource.ts'
+import { chooseSource, type SourceSettings } from '../src/main/recording/chooseSource.ts'
 import type { RecordingResult } from '../src/main/recording/liveRecording.ts'
 import { RecordingService } from '../src/main/recording/recordingService.ts'
 import type { RunningGame } from '../src/main/recording/runningGame.ts'
@@ -36,18 +36,26 @@ describe('chooseSource', () => {
     build: number,
     failures = 0,
     fps: Settings['fps'] = 60,
-  ) => chooseSource(window, { captureMethod, maxHeight: 1080, fps }, failures, `10.0.${build}`)
+  ) =>
+    chooseSource(
+      window,
+      { captureMethod, maxHeight: 1080, fps, cropSides: false },
+      failures,
+      `10.0.${build}`,
+    )
 
   it('records the window on Windows 11 and the screen on Windows 10', () => {
     expect(choose('auto', 26_100)).toEqual({
       method: 'window',
       handle: 42,
+      sides: 0,
       capture: { width: 1600, height: 900 },
     })
     expect(choose('auto', 19_045)).toEqual({
       method: 'screen',
       output: 1,
       screen: window.screen,
+      sides: 0,
       capture: { width: 1920, height: 1080 },
     })
   })
@@ -63,6 +71,36 @@ describe('chooseSource', () => {
     expect(choose('auto', 19_045, 1).method).toBe('window')
     expect(choose('window', 19_045, 1).method).toBe('window')
     expect(choose('screen', 26_100, 1).method).toBe('screen')
+  })
+})
+
+describe('leaving out the sides', () => {
+  const choose = (
+    captureMethod: 'window' | 'screen',
+    size: Size,
+    screen = size,
+    settings: Partial<SourceSettings> = {},
+  ) => {
+    const place = { x: 0, y: 0, output: 0, ...screen }
+    const window = { handle: 1, isMinimized: false, size, screen: place }
+    const all = { captureMethod, maxHeight: 1080, fps: 60, cropSides: true, ...settings } as const
+    const { sides, capture } = chooseSource(window, all, 0) as CaptureSource & { sides: number }
+    return [sides, capture.width, capture.height]
+  }
+  const wide = { width: 3840, height: 1080 }
+
+  it('keeps the 16:9 picture in the middle of a wide window or screen', () => {
+    for (const method of ['window', 'screen'] as const) {
+      expect(choose(method, wide)).toEqual([960, 1920, 1080])
+      expect(choose(method, { width: 3440, height: 1440 })).toEqual([440, 1920, 1080])
+      expect(choose(method, { width: 2560, height: 1440 })).toEqual([0, 1920, 1080])
+      expect(choose(method, { width: 1280, height: 1024 })).toEqual([0, 1280, 1024])
+      expect(choose(method, wide, wide, { cropSides: false })).toEqual([0, 3840, 1080])
+    }
+  })
+
+  it('records the whole screen if the game is only on a part of it', () => {
+    expect(choose('screen', { width: 1920, height: 1080 }, wide)).toEqual([0, 3840, 1080])
   })
 })
 
@@ -164,6 +202,33 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     expect(world.greetings).toBe(2)
     await service.shutDown()
     expect(service.status.state).not.toBe('recording')
+  })
+
+  it.concurrent('starts over when the sides are cut off and the window gets another size', async () => {
+    const { world, settings, service, reach } = await watch('size', () => match)
+    const open = (id: number, size: Size, isMinimized = false) => {
+      const running = game(id, id)
+      world.running = running.window && {
+        ...running,
+        window: { ...running.window, size, isMinimized },
+      }
+    }
+    open(700, SIZE)
+    await reach('recording')
+    open(700, { width: 640, height: 360 })
+    await sleep(3000)
+    expect(world.starts).toBe(1)
+
+    settings.games.valorant = { ...DEFAULT_GAME_SETTINGS.valorant, cropSides: true }
+    open(701, SIZE)
+    await vi.waitFor(() => expect(world.starts).toBe(2), { timeout: 15_000 })
+    await reach('recording')
+    open(701, { width: 0, height: 0 }, true)
+    await sleep(3000)
+    expect(world.starts).toBe(2)
+    open(701, { width: 640, height: 360 })
+    await vi.waitFor(() => expect(world.starts).toBe(3), { timeout: 15_000 })
+    await service.shutDown()
   })
 
   it.concurrent('leaves a game alone that should not be recorded', async () => {

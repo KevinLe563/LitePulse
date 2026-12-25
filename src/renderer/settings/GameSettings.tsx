@@ -17,7 +17,8 @@ interface GameSettingsProps {
 
 /** What to record of a game, and what to clip. */
 export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
-  const { games } = useAppState().settings
+  const { settings: all, hasWideScreen } = useAppState()
+  const { games } = all
   const update = useUpdateSettings()
   const { name, detects, hint, hasHeadshots, notice } = GAMES[game]
   const rules = settings.autoClip
@@ -65,6 +66,14 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
           value={settings.keepRecording}
           onChange={(keepRecording) => set({ keepRecording })}
         />
+        {(hasWideScreen || settings.cropSides) && (
+          <SwitchRow
+            title="Cut off black bars"
+            hint="Turn on if the game doesn't fill your wide screen"
+            value={settings.cropSides}
+            onChange={(cropSides) => set({ cropSides })}
+          />
+        )}
       </Group>
       <Group title="Auto-clips">
         <SwitchRow

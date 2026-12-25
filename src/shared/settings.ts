@@ -27,6 +27,8 @@ const gameSchema = z.object({
   record: z.boolean().default(true),
   /** Keep the whole session after the game closes, or only the clips made from it. */
   keepRecording: z.boolean().default(true),
+  /** Leaves out what is left and right of a 16:9 picture in the middle of a wider screen. */
+  cropSides: z.boolean().default(false),
   autoClip: autoClipSchema.prefault({}),
 })
 

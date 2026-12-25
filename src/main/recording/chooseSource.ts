@@ -1,11 +1,14 @@
 import { release } from 'node:os'
-import type { Settings } from '../../shared/settings.ts'
-import { type CaptureSource, captureSize } from '../ffmpeg/capture.ts'
+import type { GameSettings, Settings } from '../../shared/settings.ts'
+import { type CaptureSource, captureSize, type Size, sidesOf } from '../ffmpeg/capture.ts'
 import type { GameWindow } from './runningGame.ts'
 
 /** The first builds that show a window without a border, and more than 60 times a second. */
 const WINDOWS_11 = 22_000
 const WINDOWS_11_24H2 = 26_100
+
+export type SourceSettings = Pick<Settings, 'captureMethod' | 'maxHeight' | 'fps'> &
+  Pick<GameSettings, 'cropSides'>
 
 /**
  * Picks between recording the game's window and recording the whole screen.
@@ -17,7 +20,7 @@ const WINDOWS_11_24H2 = 26_100
  */
 export function chooseSource(
   window: GameWindow,
-  settings: Pick<Settings, 'captureMethod' | 'maxHeight' | 'fps'>,
+  settings: SourceSettings,
   failures: number,
   windowsVersion = release(),
 ): CaptureSource {
@@ -28,7 +31,12 @@ export function chooseSource(
     method = isWindowBest === (failures % 2 === 0) ? 'window' : 'screen'
   }
   const { handle, size, screen } = window
+  // The middle of the screen is only that of the game if the game is on all of it.
+  const isFull = size.width === screen.width && size.height === screen.height
+  const sides = settings.cropSides && (method === 'window' || isFull) ? sidesOf(size) : 0
+  const capture = ({ width, height }: Size) =>
+    captureSize({ width: width - 2 * sides, height }, settings.maxHeight)
   return method === 'window'
-    ? { method, handle, capture: captureSize(size, settings.maxHeight) }
-    : { method, output: screen.output, screen, capture: captureSize(screen, settings.maxHeight) }
+    ? { method, handle, sides, capture: capture(size) }
+    : { method, output: screen.output, screen, sides, capture: capture(screen) }
 }

@@ -32,9 +32,9 @@ export class PretendGame {
     this.match = join(folder, 'match.mp4')
   }
 
-  open(): void {
+  open(height = 1080): void {
     const place = ['-noborder', '-alwaysontop', '-left', '0', '-top', '0']
-    const size = ['-x', '1920', '-y', '1080']
+    const size = ['-x', '1920', '-y', `${height}`]
     const args = ['-loglevel', 'error', ...place, ...size, this.match]
     this.player = spawn(this.program, args, { stdio: 'inherit' })
   }

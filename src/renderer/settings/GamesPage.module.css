@@ -76,6 +76,7 @@
 
 .download {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 14px;
 }

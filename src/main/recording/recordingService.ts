@@ -8,6 +8,7 @@ import { GIGABYTE } from '../../shared/storage.ts'
 import type { CaptureSource } from '../ffmpeg/capture.ts'
 import { SOFTWARE_ENCODER } from '../ffmpeg/encoders.ts'
 import type { GamePack } from '../games/detector.ts'
+import type { SourceSettings } from './chooseSource.ts'
 import { LiveRecording, type RecordingResult, type RecordingTools } from './liveRecording.ts'
 import type { SoundSource } from './recorder.ts'
 import type { FindGames, GameWindow, RunningGame } from './runningGame.ts'
@@ -15,7 +16,7 @@ import type { FindGames, GameWindow, RunningGame } from './runningGame.ts'
 export interface ServiceOptions {
   findGames: FindGames
   /** Picks what to record, given how often recording this game has failed already. */
-  chooseSource: (window: GameWindow, settings: Settings, failures: number) => CaptureSource
+  chooseSource: (window: GameWindow, settings: SourceSettings, failures: number) => CaptureSource
   settings: () => Settings
   loadPack: (game: GameId) => Promise<GamePack>
   /** Waits until it is known what the graphics card can do, and the library is open. */
@@ -64,7 +65,9 @@ export class RecordingService {
   private open: RunningGame[] = []
   private launch: Launch = newLaunch()
   private isStarting = false
-  private current: { recording: LiveRecording; window: GameWindow; misses: number } | undefined
+  private current:
+    | { recording: LiveRecording; window: GameWindow; isCropped: boolean; misses: number }
+    | undefined
   private readonly saving = new Set<Promise<void>>()
   private storageCheckAt = 0
   private problem: string | undefined
@@ -166,7 +169,12 @@ export class RecordingService {
    */
   private hasEnded(current: NonNullable<typeof this.current>, running?: RunningGame): boolean {
     if (!this.options.settings().games[current.recording.game]) return true
-    const isThere = running?.window?.handle === current.window.handle
+    const window = running?.window
+    // The sides are cut off by the size from the start, so a new one needs a new recording.
+    const { width, height } = current.window.size
+    const hasSize = window?.size.width === width && window.size.height === height
+    if (current.isCropped && window && !window.isMinimized && !hasSize) return true
+    const isThere = window?.handle === current.window.handle
     current.misses = isThere ? 0 : current.misses + 1
     return !running || current.misses >= 2
   }
@@ -190,7 +198,7 @@ export class RecordingService {
       }
       const recording = await LiveRecording.start(
         game,
-        chooseSource(window, settings, launch.failures),
+        chooseSource(window, { ...settings, cropSides: rules.cropSides }, launch.failures),
         {
           ...found,
           // By the third attempt the graphics card may be to blame.
@@ -205,7 +213,7 @@ export class RecordingService {
           onProblem,
         },
       )
-      this.current = { recording, window, misses: 0 }
+      this.current = { recording, window, isCropped: rules.cropSides, misses: 0 }
       this.problem = undefined
       if (!launch.hasStarted) onStarted(game, window)
       launch.hasStarted = true

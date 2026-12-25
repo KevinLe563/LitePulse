@@ -7,12 +7,16 @@ import { DatabaseSync } from 'node:sqlite'
  * documented the file, so this is only what it is believed to look like.
  */
 export class AimlabsHistory {
-  readonly file: string
+  readonly folder: string
+  private readonly file: string
   private readonly database: DatabaseSync
 
   /** @param home The player's folder on the computer. */
-  constructor(home: string, journal: 'delete' | 'wal' = 'delete') {
-    this.file = join(home, 'AppData/LocalLow/Statespace/aimlab_tb/klutch.bytes')
+  constructor(home: string, journal: 'delete' | 'wal' = 'delete', account = 'FDA1') {
+    this.folder = join(home, 'AppData/LocalLow/Statespace/aimlab_tb')
+    this.file = join(this.folder, account && `Users/${account}/LocalDB`, 'Klutch.bytes')
+    // It was here before Aimlabs had more than one account on a computer.
+    if (!account) this.file = join(this.folder, 'klutch.bytes')
     mkdirSync(dirname(this.file), { recursive: true })
     this.database = new DatabaseSync(this.file)
     this.run(`PRAGMA journal_mode = ${journal}`)

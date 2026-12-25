@@ -60,7 +60,7 @@ export function Timeline(props: TimelineProps) {
               />
             </div>
           ))}
-          <Marks events={events} parts={parts} range={view} />
+          <Marks events={events} parts={parts} duration={duration} range={view} />
         </div>
       )}
     </TimeScale>

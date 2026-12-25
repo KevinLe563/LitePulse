@@ -3,6 +3,7 @@ import {
   CircleCheck,
   CircleX,
   createLucideIcon,
+  Flag,
   Handshake,
   type LucideIcon,
   Trophy,
@@ -50,6 +51,9 @@ export function EventIcon({ kind, size = 15 }: { kind: GameEventKind; size?: num
   const Icon = ICONS[kind]
   return <Icon size={size} />
 }
+
+/** Shows where a task was over. */
+export const TaskEndIcon = Flag
 
 /** What has happened, as icons with numbers. */
 export function EventCounts({ events }: { events: GameEvent[] }) {

@@ -189,7 +189,7 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     await app.page.getByRole('img', { name: '1 victory, 1 round won' }).waitFor()
   })
 
-  it('marks where a task in Aimlabs began, and can clip all of it', async () => {
+  it('marks where a task in Aimlabs began and ended, and can clip all of it', async () => {
     app.home = join(app.folder, 'home')
     const history = new AimlabsHistory(app.home)
     const write = (time: number) => new Date(time).toISOString()

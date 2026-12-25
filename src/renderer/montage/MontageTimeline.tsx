@@ -177,7 +177,9 @@ export function MontageTimeline(props: MontageTimelineProps) {
                 </div>
               )
             })}
-            {!move && !trim && <Marks events={events} parts={[whole]} range={view} />}
+            {!move && !trim && (
+              <Marks events={events} parts={[whole]} duration={whole.end} range={view} />
+            )}
           </div>
           {music && (
             <div className={styles.music}>

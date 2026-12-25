@@ -42,7 +42,7 @@ describe('the tasks in Aimlabs', () => {
   function open(journal?: 'delete' | 'wal'): void {
     game = new AimlabsHistory(home, journal)
     game.add('gridshot', utc(videoStart - HOUR), utc(videoStart - HOUR + 60_000))
-    detector = new TaskHistory(game.file)
+    detector = new TaskHistory(game.folder)
     expect(look()).toEqual([])
   }
 
@@ -104,8 +104,36 @@ describe('the tasks in Aimlabs', () => {
     game.run('COMMIT')
   })
 
+  it('are found in the file of every account, and in the one from before there were accounts', () => {
+    open()
+    const current = game
+    for (const account of ['FDA2', '']) {
+      game = new AimlabsHistory(home, 'delete', account)
+      play(-600, -540)
+      play(10, 70, `${account}!`)
+      // This file has just been added, so what is in it is new.
+      expect(look()).toMatchObject([{ name: `${account}!` }])
+      game.close()
+    }
+    game = current
+    play(80, 110)
+    expect(look()).toHaveLength(1)
+  })
+
+  it('are found even if the file of another account is broken', () => {
+    const broken = new AimlabsHistory(home, 'delete', 'FDA0')
+    broken.run('ALTER TABLE TaskData RENAME TO Something')
+    broken.close()
+    game = new AimlabsHistory(home)
+    detector = new TaskHistory(game.folder)
+    look()
+    play(80, 110)
+    expect(look()).toHaveLength(1)
+    for (let i = 0; i < 5; i++) expect(look()).toEqual([])
+  })
+
   it('can begin with the very first one', () => {
-    detector = new TaskHistory(join(home, 'AppData/LocalLow/Statespace/aimlab_tb/klutch.bytes'))
+    detector = new TaskHistory(join(home, 'AppData/LocalLow/Statespace/aimlab_tb'))
     expect(look()).toEqual([])
     // It may also mean that Aimlabs keeps them somewhere else now.
     expect(() => detector.flush()).toThrow('no results')

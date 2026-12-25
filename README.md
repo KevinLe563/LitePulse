@@ -32,7 +32,7 @@ LitePulse only records. It never changes how your game plays or gets in its way.
 | Escape from Tarkov (beta) | Kills and deaths                              |
 | League of Legends (beta)  | Kills, deaths and assists                     |
 | Teamfight Tactics (beta)  | Won and lost rounds, and the end of the match |
-| Aimlabs (beta)            | The start of each task                        |
+| Aimlabs (beta)            | The start and end of each task                |
 
 More are on the way.
 

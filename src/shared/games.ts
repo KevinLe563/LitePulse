@@ -120,7 +120,7 @@ export const GAMES: Record<GameId, Game> = {
     steamId: 714010,
     isBeta: true,
     detects: ['task'],
-    finds: 'the start of each task',
+    finds: 'the start and end of each task',
     counts: { Tasks: ['task'] },
     hasHeadshots: false,
     overlayCorner: 'bottom right',

@@ -15,7 +15,7 @@ const TFT = [
   'Finds won and lost rounds, and the end of the match',
   'Download',
 ]
-const AIMLABS = ['Aimlabs Beta', 'Finds the start of each task', 'Download']
+const AIMLABS = ['Aimlabs Beta', 'Finds the start and end of each task', 'Download']
 const COUNTER_STRIKE = ['Counter-Strike 2 Beta', FINDS, 'Download']
 const TARKOV = ['Escape from Tarkov Beta', 'Finds kills and deaths', 'Download']
 const LEAGUE = ['League of Legends Beta', FINDS, 'Download']

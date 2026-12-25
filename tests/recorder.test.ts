@@ -52,6 +52,30 @@ describe.skipIf(!hasFfmpeg)('recording something live', () => {
     expect(await usualGap(ffmpeg, file, LOOK_EVERY)).toBeLessThan(0.08)
   })
 
+  it.concurrent('writes down when the picture has stopped, to find out why', async () => {
+    const messages: string[] = []
+    const game = "testsrc2=size=640x360:rate=60,realtime,select='not(between(t,2,3.2))'"
+    const recorder = await Recorder.start({
+      ffmpegPath: FFMPEG,
+      capture: {
+        ...settings,
+        source: {
+          method: 'input',
+          args: ['-f', 'lavfi', '-i', game],
+          capture: { width: 640, height: 360 },
+        },
+        file: join(folder, 'freeze.mp4'),
+      },
+      onLook: () => {},
+      log: (message) => messages.push(message),
+    })
+    await sleep(5000)
+    await recorder.stop()
+    expect(messages).toHaveLength(1)
+    // One frame in ten is reported, so this can be a little more.
+    expect(messages[0]).toMatch(/^No picture for 1\.[2-4] s, (1\.[89]|2\.0) s into the recording/)
+  })
+
   it.concurrent('keeps the sound in step with the picture', async () => {
     const fps = 30
     const game = await playSignals(fps)

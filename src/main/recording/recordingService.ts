@@ -19,7 +19,7 @@ export interface ServiceOptions {
   settings: () => Settings
   loadPack: (game: GameId) => Promise<GamePack>
   /** Waits until it is known what the graphics card can do, and the library is open. */
-  tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'scaler' | 'encoder' | 'library'>>
+  tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'scaler' | 'encoder' | 'library' | 'log'>>
   /** Called before each recording, and returns what to listen to. */
   chooseSound: (gameProcess: number) => SoundSource | undefined
   onStatus: () => void

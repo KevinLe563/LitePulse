@@ -280,6 +280,7 @@ export class LitePulse {
       scaler: await this.scalerSearch,
       encoder: await this.encoderSearch,
       library: this.library,
+      log,
     }
   }
 

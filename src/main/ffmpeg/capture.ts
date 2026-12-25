@@ -70,6 +70,13 @@ export function readTime([red, green, blue]: Uint8Array): number {
  */
 const KEEP_BACK = 'setpts=PTS+60/TB'
 
+/**
+ * How many pieces of picture and sound can wait for the disk. When it is busy, a single write
+ * can take a second. By default only a few fit, and then FFmpeg stops to capture. This is
+ * enough for six seconds at 120 frames per second, and takes no memory while nothing waits.
+ */
+const DISK_QUEUE = 1024
+
 /** FFmpeg writes the times of the frames that it captures to this pipe. */
 export const CLOCK_PIPE = 3
 
@@ -143,7 +150,7 @@ export function captureArgs(options: CaptureOptions): string[] {
     ...encoderArgs(encoder, { ...capture, fps, quality }),
     ...(audioPort ? ['-map', '0:a', ...AUDIO_ARGS] : []),
     // This kind of MP4 can be read while it is still being written, and survives a crash.
-    ...['-movflags', '+hybrid_fragmented', file],
+    ...['-movflags', '+hybrid_fragmented', '-thread_queue_size', `${DISK_QUEUE}`, file],
     ...['-map', '[feed]', '-fps_mode', 'vfr', '-thread_queue_size', '16'],
     // With more threads, FFmpeg hands over each image only when the next one comes.
     ...['-threads', '1', '-f', 'rawvideo', 'pipe:1'],

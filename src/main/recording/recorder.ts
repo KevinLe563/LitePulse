@@ -38,12 +38,24 @@ export interface RecorderOptions {
    * the time that it is now. It can come in late when the computer is busy.
    */
   onLook: (image: RgbImage, time: number, now: number) => void
+  /** Hears about freezes in the picture, to find out where they come from. */
+  log?: (message: string) => void
 }
 
 /** How long to wait for the first picture. A game that is minimised gives none. */
 const START_TIMEOUT = 12_000
 /** How long FFmpeg gets to finish the file. */
 const STOP_TIMEOUT = 10_000
+/** A gap in the picture that a player would call a freeze, in seconds. */
+const FREEZE = 0.5
+/** With a longer gap, the game was most likely minimised or loading. */
+const MAX_FREEZE = 5
+/** Enough to see what is going on. */
+const MAX_FREEZES = 20
+/** How often to check whether the app itself is held up, in seconds. */
+const PAUSE_CHECK = 0.25
+/** How many of these checks count, which has to be longer than a freeze. */
+const PAUSE_MEMORY = 30
 /** Sound is sent to FFmpeg in pieces of 40 ms. */
 const SOUND_PIECE = 0.04 * AUDIO_RATE
 
@@ -71,6 +83,8 @@ export class Recorder {
   private startTime = Number.POSITIVE_INFINITY
   private wasStopped = false
   private log = ''
+  /** By how much the app was late each time that it had something to do lately, in seconds. */
+  private pauses: number[] = []
 
   /** Resolves when the first picture is in, and rejects if none comes. */
   static async start(options: RecorderOptions): Promise<Recorder> {
@@ -102,14 +116,16 @@ export class Recorder {
     })
     // FFmpeg may be gone by the time it is told to stop.
     this.process.stdin.on('error', () => {})
-    this.readClock()
+    this.readClock(options.log)
     const { source, view } = options.capture
     this.readLooks(lookSize(source.capture, view), options.onLook)
 
     const stopSound = this.sendSound(options.capture.fps)
+    const watch = this.watchForPauses()
     this.ended = new Promise((resolve) => {
       const end = (code: number | null) => {
         stopSound()
+        clearInterval(watch)
         resolve({ wasStopped: this.wasStopped, isComplete: code === 0, log: this.log })
       }
       this.process.on('close', end)
@@ -135,14 +151,38 @@ export class Recorder {
   }
 
   /** A report can be late when the computer is busy, but never early. */
-  private readClock(): void {
+  private readClock(log: RecorderOptions['log']): void {
     const clock = this.process.stdio[CLOCK_PIPE] as Readable
+    let last = 0
+    let freezes = 0
     clock.setEncoding('latin1').on('data', (report: string) => {
       const arrival = now()
       for (const time of readFrameTimes(report)) {
         this.startTime = Math.min(this.startTime, arrival - time)
+        const gap = time - last
+        if (gap > FREEZE && gap < MAX_FREEZE && ++freezes <= MAX_FREEZES) {
+          const held = this.longestPause.toFixed(1)
+          log?.(
+            `No picture for ${gap.toFixed(1)} s, ${last.toFixed(1)} s into the recording. LitePulse was held up for ${held} s.`,
+          )
+        }
+        last = time
       }
     })
+  }
+
+  /** For how long the app couldn't do anything lately, in seconds. */
+  private get longestPause(): number {
+    return Math.max(0, ...this.pauses)
+  }
+
+  private watchForPauses(): NodeJS.Timeout {
+    let last = now()
+    return setInterval(() => {
+      const time = now()
+      this.pauses = [...this.pauses, time - last - PAUSE_CHECK].slice(-PAUSE_MEMORY)
+      last = time
+    }, PAUSE_CHECK * 1000)
   }
 
   private readLooks({ width, height }: Size, onLook: RecorderOptions['onLook']): void {

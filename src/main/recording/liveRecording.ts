@@ -31,6 +31,7 @@ export interface RecordingTools {
   /** Called once when there is no way to tell what happens in the game. */
   onBlind: (error: unknown) => void
   onProblem: (message: string, error: unknown) => void
+  log?: (message: string) => void
 }
 
 export interface RecordingResult {
@@ -118,7 +119,7 @@ export class LiveRecording {
   }
 
   private async begin(source: CaptureSource): Promise<void> {
-    const { ffmpeg, scaler, encoder, library, pack, settings, sound } = this.tools
+    const { ffmpeg, scaler, encoder, library, pack, settings, sound, log } = this.tools
     const { fps, quality } = settings
     const { view, looksPerSecond } = pack
     const name = GAMES[this.game].name
@@ -131,6 +132,7 @@ export class LiveRecording {
         capture: { source, scaler, encoder, fps, quality, view, looksPerSecond, file: path },
         sound,
         onLook: (image, time, now) => this.look(image, time, now),
+        log,
       })
       this.video = await library.add({
         kind: 'recording',

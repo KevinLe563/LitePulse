@@ -88,6 +88,10 @@ describe.skipIf(!hasFfmpeg)('montages', () => {
 
     await openTab('Montages')
     await page.getByRole('heading', { name: 'No montages yet' }).waitFor()
+    await page.getByRole('navigation').getByText('Beta').hover()
+    await page.getByRole('tooltip').getByText('Still in development').waitFor()
+    await page.mouse.move(0, 0)
+    await page.getByRole('tooltip').waitFor({ state: 'detached' })
     await button('New montage').click()
     await page.getByText('Pick the clips you want').waitFor()
     for (const title of ['Whiff', 'Double kill', 'Ace']) await choice(title).click()

@@ -2,7 +2,7 @@ import { Clapperboard, Film, Layers, type LucideIcon, Settings2 } from 'lucide-r
 import logo from '../../resources/icon.svg'
 import type { Video } from '../shared/library.ts'
 import { GIGABYTE, totalSize } from '../shared/storage.ts'
-import { Tag } from './components/Tag.tsx'
+import { BetaTag } from './components/BetaTag.tsx'
 import { formatSize } from './format.ts'
 import styles from './Rail.module.css'
 import { Recorder } from './Recorder.tsx'
@@ -56,7 +56,7 @@ export function Rail({ page, onNavigate }: RailProps) {
           >
             <Icon size={17} />
             {label}
-            {isBeta && <Tag name="Beta" />}
+            {isBeta && <BetaTag />}
             <span className={`${styles.amount} number`}>{amount}</span>
           </button>
         ))}

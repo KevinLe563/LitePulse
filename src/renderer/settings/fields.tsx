@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useState } from 'react'
-import { Tag } from '../components/Tag.tsx'
+import { BetaTag } from '../components/BetaTag.tsx'
 import styles from './fields.module.css'
 
 /** Settings that belong together. */
@@ -15,16 +15,16 @@ export function Group({ title, children }: { title?: string; children: ReactNode
 interface RowProps {
   icon?: ReactNode
   title: string
-  /** A word next to the title that sets it apart. */
-  tag?: string
+  /** Whether it is still being worked on. */
+  isBeta?: boolean
   hint?: ReactNode
 }
 
 /** One setting: what it does on the left, and the control on the right. */
-export function Row({ icon, title, tag, hint, children }: RowProps & { children: ReactNode }) {
+export function Row({ icon, title, isBeta, hint, children }: RowProps & { children: ReactNode }) {
   return (
     <div className={styles.row}>
-      <Description icon={icon} title={title} tag={tag} hint={hint} />
+      <Description icon={icon} title={title} isBeta={isBeta} hint={hint} />
       {children}
     </div>
   )
@@ -58,13 +58,13 @@ export function SwitchRow({ icon, title, hint, action, value, onChange }: Switch
   )
 }
 
-export function Description({ icon, title, tag, hint }: RowProps) {
+export function Description({ icon, title, isBeta, hint }: RowProps) {
   return (
     <div className={styles.description}>
       {icon}
       <div>
         <p>
-          {title} {tag && <Tag name={tag} />}
+          {title} {isBeta && <BetaTag />}
         </p>
         {hint && <p className={styles.hint}>{hint}</p>}
       </div>

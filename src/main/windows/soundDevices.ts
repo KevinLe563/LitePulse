@@ -6,7 +6,6 @@ import {
   ANY_CONTEXT,
   AUDIO_CLIENT,
   type AudioApi,
-  ask,
   CAPTURE_CLIENT,
   CONVERT,
   FOR_GAMES,
@@ -16,6 +15,7 @@ import {
   SESSION_MANAGER,
   SHARED,
 } from './audioApi.ts'
+import { ask } from './objects.ts'
 
 const FORMAT = pcmFormat(AUDIO_CHANNELS, AUDIO_RATE)
 

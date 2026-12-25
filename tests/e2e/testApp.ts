@@ -27,6 +27,8 @@ export class TestApp {
    * no folder for videos in it, which can happen on a real computer too.
    */
   home: string | undefined
+  /** Where the app keeps its own files, if it isn't told to use the folder of the test. */
+  ownFolder: string | undefined
   page!: Page
   private app: ElectronApplication | undefined
 
@@ -65,7 +67,7 @@ export class TestApp {
   }
 
   private get userData() {
-    return join(this.folder, 'data')
+    return this.ownFolder ?? join(this.folder, 'data')
   }
 
   private get settingsFile() {
@@ -127,7 +129,7 @@ export class TestApp {
 
   private get args() {
     return [
-      `--user-data-dir=${this.userData}`,
+      ...(this.ownFolder ? [] : [`--user-data-dir=${this.userData}`]),
       ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
       ...(process.env.LITEPULSE_APP ? [] : ['.']),
     ]

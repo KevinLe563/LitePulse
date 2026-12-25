@@ -3,7 +3,7 @@ import { call, useAppState, useUpdateSettings } from '../state.tsx'
 import { Group, Row, SwitchRow } from './fields.tsx'
 
 export function GeneralSettings() {
-  const { settings } = useAppState()
+  const { settings, isFromStore } = useAppState()
   const update = useUpdateSettings()
   return (
     <Group>
@@ -13,12 +13,14 @@ export function GeneralSettings() {
         value={settings.startWithWindows}
         onChange={(startWithWindows) => update({ startWithWindows })}
       />
-      <SwitchRow
-        title="Update automatically"
-        hint="Only while no game is running"
-        value={settings.autoUpdate}
-        onChange={(autoUpdate) => update({ autoUpdate })}
-      />
+      {!isFromStore && (
+        <SwitchRow
+          title="Update automatically"
+          hint="Only while no game is running"
+          value={settings.autoUpdate}
+          onChange={(autoUpdate) => update({ autoUpdate })}
+        />
+      )}
       <SwitchRow
         title="In-game overlay"
         hint="Shows briefly when recording starts and when you clip"

@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
+// This decides where the app keeps its files, so it has to come first.
+import './windows/store.ts'
 
 const MAX_SIZE = 1024 ** 2
 

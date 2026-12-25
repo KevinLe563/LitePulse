@@ -8,7 +8,8 @@ const PROGRAMS = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 const SWITCHES = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`
 const NAME = 'app.litepulse'
 
-describe('starting with Windows', () => {
+/** The app from the Store does this in another way, see `store.test.ts`. */
+describe.skipIf(process.env.LITEPULSE_STORE)('starting with Windows', () => {
   let app: TestApp
   beforeEach(async () => {
     for (const key of [PROGRAMS, SWITCHES]) registry('delete', key, '/f')

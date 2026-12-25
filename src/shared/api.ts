@@ -16,6 +16,8 @@ export interface AppState {
   update: UpdateStatus
   /** Not while a game is open, or a clip is being saved. */
   canUpdate: boolean
+  /** The Microsoft Store updates the app, instead of the app itself. */
+  isFromStore: boolean
   settings: Settings
   downloads: Record<GameId, GameDownload>
   /** Finished videos, newest first. */

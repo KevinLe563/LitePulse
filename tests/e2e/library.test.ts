@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { cp, readdir, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hasFfmpeg } from '../support/ffmpeg.ts'
+import { copiedFile } from './clipboard.ts'
 import { TestApp } from './testApp.ts'
 
 const HOUR = 3_600_000
@@ -59,15 +59,6 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     ])
   })
 
-  /** The file that would be pasted. */
-  const copiedFile = () => {
-    if (process.platform !== 'win32') return app.evaluate(({ clipboard }) => clipboard.readText())
-    const command = '(Get-Clipboard -Format FileDropList).FullName'
-    return spawnSync('powershell', ['-NoProfile', '-Command', command], {
-      encoding: 'utf8',
-    }).stdout.trim()
-  }
-
   it('copies a clip for Discord, and makes it smaller only if it has to be', async () => {
     await app.addVideos([{ title: 'Ace' }, { title: 'Huge', size: 30_000_000 }])
     await app.open()
@@ -80,12 +71,12 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     await done.waitFor()
     // Windows can have two names for the same folder.
     const original = join(app.libraryFolder, 'Clips', 'Ace.mp4')
-    expect(realpathSync.native(await copiedFile())).toBe(realpathSync.native(original))
+    expect(realpathSync.native(await copiedFile(app))).toBe(realpathSync.native(original))
     await page.getByRole('button', { name: 'Dismiss' }).click()
 
     await copy('Huge')
     await done.waitFor()
-    const file = await copiedFile()
+    const file = await copiedFile(app)
     expect(basename(file)).toBe('Huge.mp4')
     expect((await stat(file)).size).toBeLessThan(20_000_000)
     expect((await app.ffmpeg.probe(file)).duration).toBeCloseTo(10, 0)

@@ -5,6 +5,7 @@ import { app } from 'electron'
 import { NsisUpdater } from 'electron-updater'
 import type { UpdateStatus } from '../shared/status.ts'
 import { log } from './log.ts'
+import { isFromStore } from './windows/store.ts'
 
 /** Exists while an update is installed that has closed the window. */
 const REOPEN_FILE = join(app.getPath('userData'), 'reopen')
@@ -93,8 +94,12 @@ export class Updater {
   }
 }
 
-/** The address of the files that were released together with this version of the app. */
+/**
+ * The address of the files that were released together with this version of the app. The one
+ * from the Store brings them along, because its apps should get all of their code from there.
+ */
 export function releaseAddress(): string {
+  if (isFromStore) return pathToFileURL(join(process.resourcesPath, 'games')).href
   if (!CONFIG_FILE) return pathToFileURL(join(app.getAppPath(), 'dist', 'games')).href
   const config = readFileSync(CONFIG_FILE, 'utf8')
   const read = (key: string) => config.match(new RegExp(`^${key}: (.+)$`, 'm'))?.[1]

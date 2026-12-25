@@ -49,6 +49,7 @@ import { createTestGame } from './testGame.ts'
 import { TrayIcon } from './tray.ts'
 import { releaseAddress, shouldReopen, Updater } from './updater.ts'
 import type { InstalledGames } from './windows/installedGames.ts'
+import { isFromStore } from './windows/store.ts'
 
 const UPDATE_INTERVAL = 60 * 60_000
 /** There may be no network yet when Windows has just started. */
@@ -163,7 +164,7 @@ export class LitePulse {
   /** @param args What the app was started with. */
   start(args: string[]): void {
     void this.settings.update({})
-    this.followWindows()
+    void this.followWindows()
     this.openLibrary()
     const { songs, installedGames } = this
     serveMedia({ library: () => this.library, songs, readIcon: installedGames.readIcon })
@@ -197,7 +198,7 @@ export class LitePulse {
       this.window.focus()
       return
     }
-    this.followWindows()
+    void this.followWindows()
     void this.update()
     this.window = openMainWindow(icon)
     // The player may come back from the settings of Windows.
@@ -216,6 +217,7 @@ export class LitePulse {
       version: app.getVersion(),
       update: this.updater.status,
       canUpdate: this.canUpdate,
+      isFromStore,
       settings: this.settings.get(),
       downloads: this.packs.status,
       videos: this.library.list().filter((video) => !video.unfinished),
@@ -338,12 +340,27 @@ export class LitePulse {
    * Makes Windows start LitePulse from the first time it runs. After that, whoever turns
    * this off in Windows also turns it off here, instead of having to do it every day.
    */
-  private followWindows(): void {
+  private async followWindows(): Promise<void> {
     if (!app.isPackaged) return
-    const { startWithWindows } = this.settings.get()
-    const isOn = startsWithWindows()
-    if (isOn === undefined) setStartWithWindows(startWithWindows)
-    else if (isOn !== startWithWindows) void this.settings.update({ startWithWindows: isOn })
+    try {
+      const isOn = await startsWithWindows()
+      const { startWithWindows } = this.settings.get()
+      if (isOn === undefined) await setStartWithWindows(startWithWindows)
+      else if (isOn !== startWithWindows) {
+        await this.settings.update({ startWithWindows: isOn })
+        this.publish()
+      }
+    } catch (error) {
+      log("Couldn't ask Windows whether it starts LitePulse.", error)
+    }
+  }
+
+  private async changeStart(startWithWindows: boolean): Promise<void> {
+    if (!app.isPackaged || (await setStartWithWindows(startWithWindows))) return
+    await this.settings.update({ startWithWindows: false })
+    this.publish()
+    void shell.openExternal('ms-settings:startupapps')
+    throw new Error('Turn on LitePulse in the settings of Windows')
   }
 
   /**
@@ -456,7 +473,7 @@ export class LitePulse {
 
   /** A download could slow down a game, and closing the app would interrupt the rest. */
   private get canUpdate(): boolean {
-    return !this.service.isBusy && !this.saving && !this.copying
+    return !isFromStore && !this.service.isBusy && !this.saving && !this.copying
   }
 
   /** Clips what just happened. The player hears and sees at once that it worked. */
@@ -644,7 +661,6 @@ export class LitePulse {
       throw new Error('Stop recording before you change the folder')
     }
     const { startWithWindows, recordMicrophone } = await this.settings.update(changes)
-    if ('startWithWindows' in changes && app.isPackaged) setStartWithWindows(startWithWindows)
     if ('recordMicrophone' in changes) {
       this.noteSound('microphone')
       if (recordMicrophone) this.tryMicrophone()
@@ -653,6 +669,7 @@ export class LitePulse {
     this.applySettings()
     this.publish()
     await this.library.enforceCap()
+    if ('startWithWindows' in changes) await this.changeStart(startWithWindows)
   }
 
   private async chooseFolder(): Promise<void> {

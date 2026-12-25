@@ -2,13 +2,14 @@ import { app, clipboard, session } from 'electron'
 import { LitePulse, type WindowsParts } from './litePulse.ts'
 import { log, openLog } from './log.ts'
 import { registerMediaProtocol } from './media.ts'
+import { isFromStore } from './windows/store.ts'
 
 registerMediaProtocol()
 // Otherwise, the hidden window that listens to the microphone only gets to work when the
 // processor has nothing else to do, so never while a game is loading.
 app.commandLine.appendSwitch('disable-renderer-backgrounding')
-// Windows needs this to show who a notification comes from.
-app.setAppUserModelId('app.litepulse')
+// Windows needs this to show who a notification comes from. It knows that of the Store's apps.
+if (!isFromStore) app.setAppUserModelId('app.litepulse')
 // Chromium would download a dictionary from Google, only to check the spelling of clip names.
 app.on('session-created', (session) => session.setSpellCheckerLanguages([]))
 

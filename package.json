@@ -17,6 +17,7 @@
     "build": "electron-vite build",
     "ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "package": "electron-vite build && electron-builder --publish never",
+    "package:store": "electron-vite build && electron-builder --win appx --config electron-builder.store.yml --publish never",
     "typecheck": "tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json && tsc -p tsconfig.e2e.json",
     "lint": "biome ci .",
     "format": "biome check --write .",

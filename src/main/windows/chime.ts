@@ -5,7 +5,6 @@ import {
   ANY_CONTEXT,
   AUDIO_CLIENT,
   type AudioApi,
-  ask,
   CONVERT,
   FOR_GAMES,
   OUTPUT,
@@ -13,6 +12,7 @@ import {
   RENDER_CLIENT,
   SHARED,
 } from './audioApi.ts'
+import { ask } from './objects.ts'
 
 /** Creates a function that plays the sound for a new clip, so that it is heard almost at once. */
 export function createChime(audio: AudioApi): () => void {

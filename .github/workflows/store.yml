@@ -1,0 +1,79 @@
+name: Store
+
+# Builds the package for the Microsoft Store, and tests it on Windows.
+on:
+  workflow_dispatch:
+  # The website and the texts for GitHub have nothing to do with the app.
+  push:
+    branches: [master]
+    paths-ignore: [site/**, "*.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ffmpeg -- ffplay
+      - run: npm run package:store
+
+      # Only the package from here goes to the Store, which signs it. The tests change theirs.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LitePulse-Store
+          path: dist/LitePulse-Store-*.appx
+          retention-days: 7
+
+      # Windows only installs signed packages, so this one gets a signature that nobody
+      # else trusts.
+      - name: Install LitePulse
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          $kit = Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/10.*/x64' | Sort-Object FullName | Select-Object -Last 1
+          $folder = "$env:RUNNER_TEMP/package"
+          & "$kit/makeappx.exe" unpack /o /p (Get-Item dist/LitePulse-Store-*.appx) /d $folder
+          if ($LASTEXITCODE) { throw 'The package is broken.' }
+          gcc -shared -o "$folder/app/resources/ffmpeg/avicap32.dll" tests/installed/withoutGpu.c
+          & "$kit/makeappx.exe" pack /o /d $folder /p "$env:RUNNER_TEMP/test.appx"
+          if ($LASTEXITCODE) { throw 'The package could not be put together again.' }
+          $use = '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
+          $certificate = New-SelfSignedCertificate -Type Custom -Subject 'CN=LitePulse' -KeyUsage DigitalSignature -CertStoreLocation Cert:/CurrentUser/My -TextExtension $use
+          Export-Certificate $certificate -FilePath "$env:RUNNER_TEMP/test.cer"
+          Import-Certificate "$env:RUNNER_TEMP/test.cer" -CertStoreLocation Cert:/LocalMachine/TrustedPeople
+          & "$kit/signtool.exe" sign /fd SHA256 /sha1 $certificate.Thumbprint "$env:RUNNER_TEMP/test.appx"
+          if ($LASTEXITCODE) { throw 'The package could not be signed.' }
+          Add-AppxPackage "$env:RUNNER_TEMP/test.appx"
+          $app = Get-AppxPackage LitePulse
+          $app | Format-List
+          "LITEPULSE_STORE=$($app.PackageFamilyName)" >> $env:GITHUB_ENV
+          "LITEPULSE_APP=$($app.InstallLocation)/app/LitePulse.exe" >> $env:GITHUB_ENV
+
+      - run: npm run test:installed
+        env:
+          # What an app from the Store writes into the usual folder can't be seen from outside.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+
+      - name: Remove LitePulse again
+        run: |
+          Get-AppxPackage LitePulse | Remove-AppxPackage
+          if (Test-Path "$env:LOCALAPPDATA/Packages/$env:LITEPULSE_STORE") { throw 'Something of LitePulse is still there.' }
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: Test recordings from the Store version
+          path: test-results
+          retention-days: 7

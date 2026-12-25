@@ -64,8 +64,8 @@ it('leaves out an app, and hears the others in step with the picture', async () 
   const { page } = app
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Video & audio' }).click()
-  await page.getByRole('button', { name: 'Discord' }).waitFor()
-  await page.getByRole('button', { name: 'Spotify' }).click()
+  await page.getByRole('checkbox', { name: 'Discord' }).waitFor()
+  await page.getByRole('checkbox', { name: 'Spotify' }).click()
   await expect.poll(async () => (await app.savedSettings()).leftOutApps).toEqual(['spotify'])
 
   const file = await recordSignals(60, 0.2)
@@ -124,7 +124,6 @@ async function recordSignals(fps: number, mostWrong: number): Promise<string> {
       const signal = found.find((signal) => Math.abs(signal.time - time) < 0.5)
       return signal ? errorOf(signal, delay, fps) : Number.NaN
     })
-    .toSorted((a, b) => a - b)
   console.log(`${name}: ${errors.map((error) => (1000 * error).toFixed(1)).join(', ')} ms`)
   expect(errors.length).toBeGreaterThan(9)
   // GitHub's computers show some pictures late, above all when other programs are busy.

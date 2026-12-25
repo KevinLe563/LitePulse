@@ -11,6 +11,7 @@ const NAMES: Record<string, string> = {
   chrome: 'Chrome',
   discordcanary: 'Discord Canary',
   discordptb: 'Discord PTB',
+  epicgameslauncher: 'Epic Games',
   itunes: 'iTunes',
   'microsoft.media.player': 'Media Player',
   'ms-teams': 'Teams',

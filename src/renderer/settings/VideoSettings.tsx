@@ -3,7 +3,7 @@ import { Select } from '../components/Select.tsx'
 import { formatSize } from '../format.ts'
 import { call, useAppState, useUpdateSettings } from '../state.tsx'
 import { Group, Row, SwitchRow } from './fields.tsx'
-import { LeftOutApps } from './LeftOutApps.tsx'
+import { SoundSources } from './SoundSources.tsx'
 
 export function VideoSettings() {
   const { settings, encoder, soundProblems } = useAppState()
@@ -84,11 +84,10 @@ export function VideoSettings() {
       <Group title="Audio">
         <SwitchRow
           title="Computer audio"
-          hint="Includes music and voice chat"
+          hint="Your game, voice chat and other apps"
           value={settings.recordSound}
           onChange={(recordSound) => update({ recordSound })}
         />
-        {settings.recordSound && <LeftOutApps />}
         <SwitchRow
           title="Microphone"
           hint={microphone?.message}
@@ -107,6 +106,7 @@ export function VideoSettings() {
           onChange={(recordMicrophone) => update({ recordMicrophone })}
         />
       </Group>
+      {settings.recordSound && <SoundSources />}
     </>
   )
 }

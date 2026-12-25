@@ -2,6 +2,8 @@
 
 LitePulse records your games on Windows, finds your kills, deaths and wins, and saves the good moments as clips. It's free and open source.
 
+**[Website and download](https://litepulse.litesuite.fyi)**
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/clips-dark.webp" />
   <img src="pictures/clips.webp" alt="The library of LitePulse, with clips called Triple kill, Double kill and Quad kill" />

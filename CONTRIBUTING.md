@@ -69,4 +69,4 @@ The pages are in `site/public`, in plain HTML and CSS. There is nothing to build
 npx wrangler dev
 ```
 
-To put them online with every push to `master`, connect the repository to Cloudflare under **Workers & Pages**, with the name `litepulse` and the root directory `site`.
+They are online at [litepulse.litesuite.fyi](https://litepulse.litesuite.fyi). Cloudflare updates them with every push to `master`. For that, the repository is connected to Cloudflare under **Workers & Pages**, with the name `litepulse`, the branch `master` and the root directory `site`.

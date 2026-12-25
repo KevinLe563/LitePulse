@@ -2,6 +2,9 @@
 {
   "name": "litepulse",
   "compatibility_date": "2026-12-23",
+  "routes": [{ "pattern": "litepulse.litesuite.fyi", "custom_domain": true }],
+  // There should only be one address.
+  "workers_dev": false,
   "assets": {
     "directory": "public",
     "not_found_handling": "404-page"

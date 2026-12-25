@@ -1,7 +1,7 @@
 {
   "name": "litepulse",
   "productName": "LitePulse",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "private": true,
   "description": "Records your games on Windows, finds the kills and deaths, and turns them into clips.",
   "author": "LitePulse",

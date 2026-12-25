@@ -48,6 +48,8 @@ const START_TIMEOUT = 12_000
 const STOP_TIMEOUT = 10_000
 /** A gap in the picture that a player would call a freeze, in seconds. */
 const FREEZE = 0.5
+/** A game that is always slow has long gaps too, so a freeze has to be this much longer. */
+const UNUSUAL = 3
 /** With a longer gap, the game was most likely minimised or loading. */
 const MAX_FREEZE = 5
 /** Enough to see what is going on. */
@@ -154,19 +156,22 @@ export class Recorder {
   private readClock(log: RecorderOptions['log']): void {
     const clock = this.process.stdio[CLOCK_PIPE] as Readable
     let last = 0
+    let lastGap = 0
     let freezes = 0
     clock.setEncoding('latin1').on('data', (report: string) => {
       const arrival = now()
       for (const time of readFrameTimes(report)) {
         this.startTime = Math.min(this.startTime, arrival - time)
         const gap = time - last
-        if (gap > FREEZE && gap < MAX_FREEZE && ++freezes <= MAX_FREEZES) {
+        const isFreeze = gap > FREEZE && gap > UNUSUAL * lastGap && gap < MAX_FREEZE
+        if (isFreeze && ++freezes <= MAX_FREEZES) {
           const held = this.longestPause.toFixed(1)
           log?.(
             `No picture for ${gap.toFixed(1)} s, ${last.toFixed(1)} s into the recording. LitePulse was held up for ${held} s.`,
           )
         }
         last = time
+        lastGap = gap
       }
     })
   }

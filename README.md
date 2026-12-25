@@ -1,6 +1,6 @@
 # LitePulse
 
-LitePulse records your games on Windows, finds your kills, deaths and wins, and saves the good moments as clips. It's free and open source.
+Just play. LitePulse records your games and clips your best moments for you. It's free, open source and made for Windows.
 
 **[Website and download](https://litepulse.litesuite.fyi)**
 
@@ -9,19 +9,17 @@ LitePulse records your games on Windows, finds your kills, deaths and wins, and 
   <img src="pictures/clips.webp" alt="The library of LitePulse, with clips called Triple kill, Double kill and Quad kill" />
 </picture>
 
-- **Only the games you play.** LitePulse records the ones you add and ignores everything else.
-- **Full recordings.** They start with the game and stop when you close it.
-- **Auto-clips.** You choose what's worth a clip, such as kills in a row, deaths or the end of a match.
-- **A clip key.** `F8` saves the last 30 seconds. You can change the key and the length.
-- **An in-game overlay.** It tells you for a few seconds that recording has started, or that your clip key worked.
-- **An editor.** Every highlight is on the timeline. Pick one and trim it, or join several.
-- **Montages.** Put your best clips together and add a song in the background.
-- **Copy for Discord.** One click makes a clip small enough for Discord. Then just paste it.
-- **Only the sound you want.** Turn off music or any other app, and keep the game and your friends.
-- **A storage limit.** When it's full, your oldest videos are deleted. Starred ones always stay.
-- **Automatic updates.** New versions install themselves while you're not playing.
+## What you get
 
-LitePulse only records. It never changes how your game plays or gets in its way. There's no account, and your videos are never uploaded.
+Pick the games you play and forget about it. LitePulse starts recording when you launch one and stops when you close it. When something good happens, it saves a clip, and you decide what counts as good: every kill, only the triple kills, or even your deaths.
+
+If something else is worth keeping, press `F8` to save the last 30 seconds. And since your whole match is recorded too, you can always go back and clip it later.
+
+Copy a clip and paste it straight into Discord, or turn your favorites into a montage with some music. If you'd rather not have Spotify in your videos, you can leave it out.
+
+Old videos make room for new ones, so your drive won't fill up. Just star the ones you want to keep.
+
+LitePulse doesn't change anything about how your game plays. There's no account, and nothing gets uploaded.
 
 ## Supported games
 
@@ -31,7 +29,7 @@ LitePulse only records. It never changes how your game plays or gets in its way.
 | Counter-Strike 2 (beta)   | Kills, deaths and assists                     |
 | Escape from Tarkov (beta) | Kills and deaths                              |
 | League of Legends (beta)  | Kills, deaths and assists                     |
-| Teamfight Tactics (beta)  | Won and lost rounds, and the end of the match |
+| Teamfight Tactics (beta)  | Won and lost rounds, and how the match ends   |
 | Aimlabs (beta)            | The start and end of each task                |
 
 More are on the way.
@@ -41,16 +39,16 @@ More are on the way.
 You need Windows 10 or 11.
 
 1. Download `LitePulse-Setup` from the [latest release](https://github.com/LiteSuite/LitePulse/releases/latest).
-2. Run it. Windows warns you about apps it doesn't know yet. Choose **More info**, then **Run anyway**.
-3. Add the games you play under **Settings > Games**.
+2. Run it. Windows doesn't know LitePulse yet, so it may show a warning. Click **More info**, then **Run anyway**.
+3. Add your games under **Settings > Games**, and go play.
 
-LitePulse starts with Windows and waits next to the clock until you play. Your clips are normal MP4 files in `Videos\LitePulse`.
+LitePulse starts with Windows and stays out of the way until you play. You'll find your videos in `Videos\LitePulse`.
 
-On Windows 10, LitePulse records the whole screen that the game is on, so other things on it can end up in a video too.
+One thing to know on Windows 10: LitePulse records your whole screen there, so anything on top of your game shows up in the video too.
 
 ## Help
 
-If something doesn't work, [open an issue](https://github.com/LiteSuite/LitePulse/issues). To build LitePulse yourself or to add a game, see [CONTRIBUTING.md](CONTRIBUTING.md).
+Something not working? [Open an issue](https://github.com/LiteSuite/LitePulse/issues). Want to build it yourself or add a game? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

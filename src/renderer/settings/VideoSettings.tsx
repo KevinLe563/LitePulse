@@ -3,6 +3,7 @@ import { Select } from '../components/Select.tsx'
 import { formatSize } from '../format.ts'
 import { call, useAppState, useUpdateSettings } from '../state.tsx'
 import { Group, Row, SwitchRow } from './fields.tsx'
+import { LeftOutApps } from './LeftOutApps.tsx'
 
 export function VideoSettings() {
   const { settings, encoder, soundProblems } = useAppState()
@@ -87,6 +88,7 @@ export function VideoSettings() {
           value={settings.recordSound}
           onChange={(recordSound) => update({ recordSound })}
         />
+        {settings.recordSound && <LeftOutApps />}
         <SwitchRow
           title="Microphone"
           hint={microphone?.message}

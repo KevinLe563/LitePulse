@@ -6,6 +6,10 @@
  * So a test can compare the recording with what really happened.
  *
  *   signals.exe <seconds>
+ *
+ * With a frequency, it is another app instead, which only plays a quiet tone.
+ *
+ *   signals.exe <seconds> <frequency>
  */
 #define COBJMACROS
 #include <initguid.h>
@@ -65,6 +69,9 @@ static BOOL is_signal(double time) {
   return time >= EVERY && fmod(time, EVERY) < LENGTH;
 }
 
+/* The frequency of the tone that another app plays, or 0 for a game. */
+static double tone;
+
 static void fill_sound(void) {
   UINT32 waiting;
   float *data;
@@ -74,7 +81,9 @@ static void fill_sound(void) {
   check(IAudioRenderClient_GetBuffer(renderer, count, (BYTE **)&data), "GetBuffer");
   for (UINT32 i = 0; i < count; i++, written++) {
     float level = is_signal((double)written / format->nSamplesPerSec) ? 0.2f : 0.01f;
-    for (int channel = 0; channel < format->nChannels; channel++) *data++ = written % 100 < 50 ? level : -level;
+    float value = written % 100 < 50 ? level : -level;
+    if (tone) value = (float)(0.01 * sin(6.283185307179586 * fmod(tone * written / format->nSamplesPerSec, 1)));
+    for (int channel = 0; channel < format->nChannels; channel++) *data++ = value;
   }
   check(IAudioRenderClient_ReleaseBuffer(renderer, count, 0), "ReleaseBuffer");
 }
@@ -94,6 +103,15 @@ int main(int count, char **arguments) {
   ticks_per_second = (double)frequency.QuadPart;
   setvbuf(stdout, NULL, _IONBF, 0);
   SetProcessDPIAware();
+
+  if (count > 2) {
+    tone = atof(arguments[2]);
+    open_sound();
+    fill_sound();
+    check(IAudioClient_Start(client), "Start");
+    for (double start = now(); now() - start < seconds; Sleep(10)) fill_sound();
+    return 0;
+  }
 
   int width = GetSystemMetrics(SM_CXSCREEN), height = GetSystemMetrics(SM_CYSCREEN);
   HWND window = CreateWindowExA(WS_EX_TOPMOST, "STATIC", "Signals", WS_POPUP | WS_VISIBLE, 0, 0,

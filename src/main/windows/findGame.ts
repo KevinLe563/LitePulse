@@ -1,12 +1,12 @@
 import koffi from 'koffi'
 import { GAME_IDS, GAMES } from '../../shared/games.ts'
 import type { FindGames, GameWindow } from '../recording/runningGame.ts'
+import type { Process } from '../recording/soundApps.ts'
 
 /** Smaller windows are splash screens. */
 const MIN_WIDTH = 640
 const MIN_HEIGHT = 360
 
-const SNAPSHOT_PROCESSES = 0x2
 const NEAREST_MONITOR = 0x2
 const DISPLAY_ATTACHED = 0x1
 const DISPLAY_PRIMARY = 0x4
@@ -17,12 +17,12 @@ const DISPLAY_PRIMARY = 0x4
  * It only goes through Windows' lists of processes and windows. The process of a game
  * is never opened, because anti-cheat software watches for that.
  */
-export function createGameFinder(): FindGames {
+export function createGameFinder(listProcesses: () => Process[]): FindGames {
   const windows = loadWindowsApi()
   const programs = new Map(GAME_IDS.map((game) => [GAMES[game].process.toLowerCase(), game]))
 
   return () =>
-    [...windows.listProcesses()].flatMap(({ name, processId }) => {
+    listProcesses().flatMap(({ name, processId }) => {
       const game = programs.get(name.toLowerCase())
       return game ? [{ game, processId, window: windows.findWindow(processId) }] : []
     })
@@ -36,21 +36,8 @@ interface Rect {
 }
 
 function loadWindowsApi() {
-  const kernel32 = koffi.load('kernel32.dll')
   const user32 = koffi.load('user32.dll')
 
-  const processEntry = koffi.struct('PROCESSENTRY32W', {
-    dwSize: 'uint32_t',
-    cntUsage: 'uint32_t',
-    th32ProcessID: 'uint32_t',
-    th32DefaultHeapID: 'uintptr_t',
-    th32ModuleID: 'uint32_t',
-    cntThreads: 'uint32_t',
-    th32ParentProcessID: 'uint32_t',
-    pcPriClassBase: 'int32_t',
-    dwFlags: 'uint32_t',
-    szExeFile: koffi.array('char16_t', 260, 'String'),
-  })
   const rect = koffi.struct('RECT', {
     left: 'int32_t',
     top: 'int32_t',
@@ -73,16 +60,6 @@ function loadWindowsApi() {
     DeviceKey: koffi.array('char16_t', 128, 'String'),
   })
 
-  const createSnapshot = kernel32.func(
-    'intptr_t __stdcall CreateToolhelp32Snapshot(uint32_t flags, uint32_t processId)',
-  )
-  const firstProcess = kernel32.func(
-    'bool __stdcall Process32FirstW(intptr_t snapshot, _Inout_ PROCESSENTRY32W *entry)',
-  )
-  const nextProcess = kernel32.func(
-    'bool __stdcall Process32NextW(intptr_t snapshot, _Inout_ PROCESSENTRY32W *entry)',
-  )
-  const closeHandle = kernel32.func('bool __stdcall CloseHandle(intptr_t handle)')
   const nextWindow = user32.func(
     'intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, const char16_t *class, const char16_t *title)',
   )
@@ -101,21 +78,6 @@ function loadWindowsApi() {
   const describeDisplay = user32.func(
     'bool __stdcall EnumDisplayDevicesW(const char16_t *device, uint32_t index, _Inout_ DISPLAY_DEVICEW *info, uint32_t flags)',
   )
-
-  function* listProcesses() {
-    const snapshot = createSnapshot(SNAPSHOT_PROCESSES, 0)
-    if (snapshot === -1) throw new Error('Windows did not list the running programs.')
-    try {
-      const entry = { dwSize: koffi.sizeof(processEntry), th32ProcessID: 0, szExeFile: '' }
-      let hasMore = firstProcess(snapshot, entry)
-      while (hasMore) {
-        yield { name: entry.szExeFile, processId: entry.th32ProcessID }
-        hasMore = nextProcess(snapshot, entry)
-      }
-    } finally {
-      closeHandle(snapshot)
-    }
-  }
 
   /** The largest window of a process, going by the part without borders. */
   function findWindow(processId: number): GameWindow | undefined {
@@ -165,5 +127,5 @@ function loadWindowsApi() {
     return names
   }
 
-  return { listProcesses, findWindow }
+  return { findWindow }
 }

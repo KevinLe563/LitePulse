@@ -104,8 +104,11 @@
   cursor: pointer;
 }
 
-.toggle + .toggle {
-  margin-left: 6px;
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .toggle:hover {

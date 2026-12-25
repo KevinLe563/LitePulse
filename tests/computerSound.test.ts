@@ -9,11 +9,14 @@ let gone: Set<string>
 let open: string[]
 let heard: Set<string>
 let problems: boolean[]
+/** The apps that the player doesn't want to hear. */
+let leftOut: string[]
 let stop: () => void
 
 beforeEach(() => {
   vi.useFakeTimers()
   needed = ['speakers']
+  leftOut = []
   gone = new Set()
   open = []
   heard = new Set()
@@ -27,11 +30,12 @@ function start(): void {
   }
   stop = listenToComputer({
     devices: {
-      find: () => {
+      find: (_game, leftOut) => {
         if (needed.length === 0) throw new Error('No devices')
-        return needed
+        return leftOut.length > 0 ? ['game', 'other app'] : needed
       },
-      open: (id) => {
+      listApps: () => [],
+      open: async (id) => {
         check(id)
         open.push(id)
         const read = () => {
@@ -45,6 +49,7 @@ function start(): void {
       },
     },
     gameProcess: 1,
+    leftOut: () => leftOut,
     onSound: (id) => heard.add(id),
     onProblem: (hasProblem) => problems.push(hasProblem),
     log: () => {},
@@ -52,53 +57,72 @@ function start(): void {
 }
 
 /** Lets some seconds pass, and returns what has been heard in them. */
-function listen(seconds: number): string[] {
+async function listen(seconds: number): Promise<string[]> {
   heard.clear()
-  vi.advanceTimersByTime(seconds * 1000)
+  await vi.advanceTimersByTimeAsync(seconds * 1000)
   return [...heard]
 }
 
-it('hears every device that is needed, until it is told to stop', () => {
+it('hears every device that is needed, until it is told to stop', async () => {
   needed = ['speakers', 'headphones']
   start()
-  expect(listen(1)).toEqual(['speakers', 'headphones'])
+  expect(await listen(1)).toEqual(['speakers', 'headphones'])
   stop()
   expect(open).toEqual([])
-  expect(listen(10)).toEqual([])
+  expect(await listen(10)).toEqual([])
 })
 
-it('follows the player to another device', () => {
+it('follows the player to another device', async () => {
   start()
-  expect(listen(3)).toEqual(['speakers'])
+  expect(await listen(3)).toEqual(['speakers'])
   needed = ['headphones']
-  listen(3)
+  await listen(3)
   expect(open).toEqual(['headphones'])
-  expect(listen(3)).toEqual(['headphones'])
+  expect(await listen(3)).toEqual(['headphones'])
   expect(problems).toEqual([])
 })
 
-it('goes on right after a device has been unplugged', () => {
+it('goes on right after a device has been unplugged', async () => {
   start()
   gone.add('speakers')
   needed = ['headphones']
-  expect(listen(0.5)).toEqual(['headphones'])
+  expect(await listen(0.5)).toEqual(['headphones'])
   expect(problems).toEqual([])
 })
 
-it('tells when it hears nothing, and when that is over', () => {
+it('tells when it hears nothing, and when that is over', async () => {
   needed = []
   start()
+  await listen(10)
   expect(problems).toEqual([true])
-  listen(10)
   needed = ['speakers']
-  expect(listen(3)).toEqual(['speakers'])
+  expect(await listen(3)).toEqual(['speakers'])
   expect(problems).toEqual([true, false])
 })
 
-it('still hears the game when another device does not work', () => {
+it('still hears the game when another device does not work', async () => {
   needed = ['speakers', 'headphones']
   gone.add('speakers')
   start()
-  expect(listen(3)).toEqual(['headphones'])
+  expect(await listen(3)).toEqual(['headphones'])
   expect(problems).toEqual([true])
+})
+
+it('leaves out apps from the moment the player wants that', async () => {
+  start()
+  expect(await listen(3)).toEqual(['speakers'])
+  leftOut = ['spotify']
+  await listen(3)
+  expect(open).toEqual(['game', 'other app'])
+  leftOut = []
+  await listen(3)
+  expect(open).toEqual(['speakers'])
+  expect(problems).toEqual([])
+})
+
+it('closes what opens after the end', async () => {
+  start()
+  stop()
+  await listen(3)
+  expect(open).toEqual([])
 })

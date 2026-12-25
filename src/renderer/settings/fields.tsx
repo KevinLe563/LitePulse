@@ -71,6 +71,11 @@ export function Description({ icon, title, tag, hint }: RowProps) {
   )
 }
 
+/** Puts a few `Toggle`s next to each other. */
+export function Toggles({ children }: { children: ReactNode }) {
+  return <div className={styles.toggles}>{children}</div>
+}
+
 /** A button that stays pressed, for choosing any number of things from a few. */
 export function Toggle({ name, value, onChange }: FieldProps<boolean> & { name: string }) {
   return (

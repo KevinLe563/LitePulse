@@ -6,7 +6,7 @@ import { confirm } from '../components/confirm.tsx'
 import { GameIcon } from '../components/GameIcon.tsx'
 import { count } from '../format.ts'
 import { call, useAppState, useUpdateSettings } from '../state.tsx'
-import { Group, NumberField, Row, SwitchRow, Toggle } from './fields.tsx'
+import { Group, NumberField, Row, SwitchRow, Toggle, Toggles } from './fields.tsx'
 import styles from './GameSettings.module.css'
 
 interface GameSettingsProps {
@@ -75,7 +75,7 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
         />
         {rules.enabled && events.length > 1 && (
           <Row title="Make clips of">
-            <div>
+            <Toggles>
               {events.map(({ rule, label }) => (
                 <Toggle
                   key={rule}
@@ -84,7 +84,7 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
                   onChange={(value) => setRules({ [rule]: value })}
                 />
               ))}
-            </div>
+            </Toggles>
           </Row>
         )}
         {rules.enabled && rules.kills && detects.includes('kill') && (

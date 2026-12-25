@@ -56,6 +56,8 @@ export const settingsSchema = z.object({
   /** "auto" goes by the version of Windows, see `chooseSource`. */
   captureMethod: z.enum(['auto', 'window', 'screen']).default('auto'),
   recordSound: z.boolean().default(true),
+  /** Apps whose sound isn't recorded, such as "spotify". See `SoundApp`. */
+  leftOutApps: z.array(z.string().max(260)).default([]),
   recordMicrophone: z.boolean().default(false),
 
   /** Saves the last few seconds of play as a clip. Empty turns it off. */

@@ -2,6 +2,7 @@ import type { GameId } from './games.ts'
 import type { Segment, Video } from './library.ts'
 import type { Montage, MontageRequest, Song } from './montage.ts'
 import type { Settings } from './settings.ts'
+import type { SoundApp } from './soundApps.ts'
 import type {
   GameDownload,
   RecorderStatus,
@@ -45,6 +46,8 @@ export interface Api {
   chooseFolder(): void
   openFolder(): void
   openLog(): void
+  /** The apps that can be left out of recordings, or nothing if this Windows is too old. */
+  listSoundApps(): SoundApp[] | undefined
   /** Opens the page of Windows' settings that says which apps can use the microphone. */
   openMicrophoneSettings(): void
 

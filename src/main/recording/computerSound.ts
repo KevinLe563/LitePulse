@@ -1,3 +1,4 @@
+import type { SoundApp } from '../../shared/soundApps.ts'
 import type { OnSound } from './recorder.ts'
 
 /** How often to check whether the player has switched to other headphones, in milliseconds. */
@@ -7,10 +8,15 @@ const READ_INTERVAL = 100
 
 /** Speakers, headphones and everything else that plays sound. */
 export interface SoundDevices {
-  /** The devices to listen to: the default one, and any other that the game plays on. */
-  find(gameProcess: number): string[]
+  /**
+   * The devices to listen to: the default one, and any other that the game plays on. If some
+   * apps are left out, each of the others counts as a device.
+   */
+  find(gameProcess: number, leftOut: string[]): string[]
   /** Starts listening to a device. */
-  open(id: string): SoundDevice
+  open(id: string): SoundDevice | Promise<SoundDevice>
+  /** The apps that can be left out. This doesn't work in every version of Windows. */
+  listApps(leftOut: string[]): SoundApp[] | undefined
 }
 
 export interface SoundDevice {
@@ -22,6 +28,8 @@ export interface SoundDevice {
 interface ListenOptions {
   devices: SoundDevices
   gameProcess: number
+  /** The apps that the player doesn't want to hear at the moment. */
+  leftOut: () => string[]
   /** Gets the sound of each device by itself. */
   onSound: OnSound
   /** Called when something can't be heard, and again when that is over. */
@@ -31,9 +39,11 @@ interface ListenOptions {
 
 /** Listens to what the computer plays, and returns a function to stop that. */
 export function listenToComputer(options: ListenOptions): () => void {
-  const { devices, gameProcess, onSound, onProblem, log } = options
+  const { devices, gameProcess, leftOut, onSound, onProblem, log } = options
   const open = new Map<string, SoundDevice>()
   let problem = ''
+  let isLooking = false
+  let isStopped = false
 
   const close = (id: string) => {
     open.get(id)?.close()
@@ -41,15 +51,19 @@ export function listenToComputer(options: ListenOptions): () => void {
   }
 
   /** Opens the devices that are needed now, and closes the others. */
-  const look = () => {
+  const look = async () => {
+    if (isLooking || isStopped) return
+    isLooking = true
     const errors: unknown[] = []
     try {
-      const needed = devices.find(gameProcess)
+      const needed = devices.find(gameProcess, leftOut())
       for (const id of open.keys()) if (!needed.includes(id)) close(id)
       for (const id of needed) {
         if (open.has(id)) continue
         try {
-          open.set(id, devices.open(id))
+          const device = await devices.open(id)
+          if (isStopped) return device.close()
+          open.set(id, device)
           log(`Listening to ${id}`)
         } catch (error) {
           errors.push(error)
@@ -57,6 +71,8 @@ export function listenToComputer(options: ListenOptions): () => void {
       }
     } catch (error) {
       errors.push(error)
+    } finally {
+      isLooking = false
     }
 
     const reason = errors.join('\n')
@@ -83,6 +99,7 @@ export function listenToComputer(options: ListenOptions): () => void {
   look()
   const timers = [setInterval(look, LOOK_INTERVAL), setInterval(read, READ_INTERVAL)]
   return () => {
+    isStopped = true
     for (const timer of timers) clearInterval(timer)
     for (const id of open.keys()) close(id)
   }

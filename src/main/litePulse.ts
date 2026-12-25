@@ -291,6 +291,7 @@ export class LitePulse {
       settings: this.settings.get(),
       devices: this.soundDevices,
       gameProcess,
+      leftOut: () => this.settings.get().leftOutApps,
       onProblem: (input, problem) => {
         const isNew = this.noteSound(input, problem)
         if (isNew && problem) this.notify('LitePulse', problem.message)
@@ -516,6 +517,7 @@ export class LitePulse {
       chooseFolder: () => this.chooseFolder(),
       openFolder: async () => void (await shell.openPath(this.library.folder)),
       openLog: () => shell.showItemInFolder(LOG_FILE),
+      listSoundApps: () => this.soundDevices?.listApps(this.settings.get().leftOutApps),
       openMicrophoneSettings: () => shell.openExternal('ms-settings:privacy-microphone'),
 
       addGame: (game) => this.addGame(game),

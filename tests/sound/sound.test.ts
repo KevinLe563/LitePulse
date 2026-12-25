@@ -51,6 +51,62 @@ it.each<Session>([
     spawn(process.execPath, ['-e', 'for (;;) {}']),
   )
 
+  await recordSignals(fps, session.load ? 0.5 : 0.2)
+})
+
+it('leaves out an app, and hears the others in step with the picture', async () => {
+  name = 'left out'
+  app = await TestApp.create({ captureMethod: 'window', maxHeight: 720, quality: 'small' })
+  app.findsRealGames = true
+  await app.open()
+  // These last until the end of the test.
+  load = await Promise.all([openPlayer('Spotify.exe', 2000), openPlayer('Discord.exe', 2800)])
+  const { page } = app
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Video & audio' }).click()
+  await page.getByRole('button', { name: 'Discord' }).waitFor()
+  await page.getByRole('button', { name: 'Spotify' }).click()
+  await expect.poll(async () => (await app.savedSettings()).leftOutApps).toEqual(['spotify'])
+
+  const file = await recordSignals(60, 0.2)
+  const sound = await readSound(file, 0)
+  const [music, chat] = [2000, 2800].map((frequency) => loudnessOf(sound, frequency))
+  console.log(`Spotify: ${music.toFixed(5)}, Discord: ${chat.toFixed(5)}`)
+  expect(music).toBeLessThan(0.001)
+  // It is as loud as it was played.
+  expect(chat).toBeGreaterThan(0.008)
+  expect(chat).toBeLessThan(0.012)
+  expect((await app.state()).soundProblems).toEqual({})
+})
+
+/** Another app, which plays a tone for as long as it is open. */
+async function openPlayer(program: string, frequency: number): Promise<ChildProcess> {
+  const file = join(app.folder, program)
+  await copyFile('vendor/signals.exe', file)
+  return spawn(file, ['300', `${frequency}`], { stdio: 'inherit' })
+}
+
+/** How loud a tone is, going by the usual second. */
+function loudnessOf(sound: Int16Array, frequency: number): number {
+  const seconds: number[] = []
+  for (let start = EDGE * SOUND_RATE; start + SOUND_RATE < sound.length; start += SOUND_RATE) {
+    let [x, y] = [0, 0]
+    for (let i = 0; i < SOUND_RATE; i++) {
+      const angle = (2 * Math.PI * frequency * i) / SOUND_RATE
+      x += sound[start + i] * Math.cos(angle)
+      y += sound[start + i] * Math.sin(angle)
+    }
+    seconds.push((2 * Math.hypot(x, y)) / SOUND_RATE / 32_768)
+  }
+  return seconds.toSorted((a, b) => a - b)[Math.floor(seconds.length / 2)]
+}
+
+/**
+ * Records the pretend game, and checks that its sound is in step with the picture and has no
+ * gaps. Returns the file.
+ */
+async function recordSignals(fps: number, mostWrong: number): Promise<string> {
+  const recorder = app.page.getByRole('region', { name: 'Recorder' })
   const { signals: played, endedAt } = await playSignals(25)
   await recorder.getByText('Waiting for VALORANT').waitFor()
   const [recording] = (await app.state()).videos
@@ -73,14 +129,15 @@ it.each<Session>([
   expect(errors.length).toBeGreaterThan(9)
   // GitHub's computers show some pictures late, above all when other programs are busy.
   const wrong = errors.filter((error) => !(Math.abs(error) < MAX_ERROR))
-  expect(wrong.length / errors.length).toBeLessThan(session.load ? 0.5 : 0.2)
+  expect(wrong.length / errors.length).toBeLessThan(mostWrong)
 
   // There is a quiet hum between the signals.
   const hum = ['-vn', '-af', 'silencedetect=noise=-55dB:duration=0.004']
   const log = await app.ffmpeg.run(['-i', file, ...hum, '-f', 'null', '-'])
   const gaps = [...log.matchAll(/silence_start: ([\d.]+)/g)].map(([, time]) => Number(time))
   expect(gaps.filter(isInside)).toEqual([])
-})
+  return file
+}
 
 it('plays a sound of its own when the player clips something', async () => {
   name = 'clip'

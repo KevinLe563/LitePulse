@@ -1,7 +1,10 @@
+import { release } from 'node:os'
 import koffi from 'koffi'
 import { now } from '../clock.ts'
 import { AUDIO_CHANNELS, AUDIO_RATE } from '../ffmpeg/capture.ts'
 import type { SoundDevice, SoundDevices } from '../recording/computerSound.ts'
+import { chooseProcesses, listSoundApps, type Process } from '../recording/soundApps.ts'
+import { createProcessOpener } from './appSound.ts'
 import {
   ANY_CONTEXT,
   AUDIO_CLIENT,
@@ -30,52 +33,95 @@ const BUFFER = 5 * 10_000_000
 const IS_SILENT = 0x2
 const HAS_NO_TIME = 0x4
 
+/** Older versions of Windows can't listen to single apps. */
+const FIRST_BUILD_WITH_APPS = 19_041
+const PROCESS = 'process '
+
 /**
  * Listens to speakers and headphones through Windows, which also tells when exactly each
  * piece of sound is played. The game doesn't notice any of this.
+ *
+ * To leave out some apps, it listens to all others one by one instead.
  */
-export function createSoundDevices(audio: AudioApi): SoundDevices {
-  function find(gameProcess: number): string[] {
+export function createSoundDevices(audio: AudioApi, listProcesses: () => Process[]): SoundDevices {
+  const canHearApps = Number(release().split('.')[2]) >= FIRST_BUILD_WITH_APPS
+  const openProcess = canHearApps ? createProcessOpener() : undefined
+
+  function find(gameProcess: number, leftOut: string[]): string[] {
+    if (!canHearApps || leftOut.length === 0) return findDevices(gameProcess)
+    const [processes, playing] = [listProcesses(), findPlaying()]
+    const chosen = chooseProcesses({ processes, playing, game: gameProcess, leftOut })
+    return chosen.map((id) => `${PROCESS}${id}`)
+  }
+
+  function findDevices(gameProcess: number): string[] {
     using objects = new DisposableStack()
     const keep = (object: unknown) => objects.adopt(object, audio.release)
 
     const list = keep(audio.createDeviceList())
     const ids = [audio.readId(keep(ask(audio.getDefaultDevice, list, OUTPUT, FOR_GAMES)))]
-    const devices = keep(ask(audio.listDevices, list, OUTPUT, CONNECTED))
-    for (let i = 0; i < ask<number>(audio.countDevices, devices); i++) {
-      const device = keep(ask(audio.getDevice, devices, i))
+    for (const device of listDevices(keep, list)) {
       const id = audio.readId(device)
-      if (ids.includes(id)) continue
-      try {
-        if (isUsedBy(gameProcess, device)) ids.push(id)
-      } catch {
-        // It may have been unplugged just now.
-      }
+      if (!ids.includes(id) && playingOn(device).includes(gameProcess)) ids.push(id)
     }
     return ids
   }
 
+  /** The processes that play sound on any device. */
+  function findPlaying(): number[] {
+    using objects = new DisposableStack()
+    const keep = (object: unknown) => objects.adopt(object, audio.release)
+
+    const devices = listDevices(keep, keep(audio.createDeviceList()))
+    return [...new Set(devices.flatMap(playingOn))]
+  }
+
+  function listDevices(keep: (object: unknown) => unknown, list: unknown): unknown[] {
+    const devices = keep(ask(audio.listDevices, list, OUTPUT, CONNECTED))
+    const count = ask<number>(audio.countDevices, devices)
+    return Array.from({ length: count }, (_, i) => keep(ask(audio.getDevice, devices, i)))
+  }
+
+  function playingOn(device: unknown): number[] {
+    try {
+      return listSessions(device)
+    } catch {
+      // It may have been unplugged just now.
+      return []
+    }
+  }
+
   /** Goes by the same list as the volume mixer of Windows. */
-  function isUsedBy(process: number, device: unknown): boolean {
+  function listSessions(device: unknown): number[] {
     using objects = new DisposableStack()
     const keep = (object: unknown) => objects.adopt(object, audio.release)
 
     const manager = keep(ask(audio.activate, device, SESSION_MANAGER, ANY_CONTEXT, null))
     const sessions = keep(ask(audio.listSessions, manager))
+    const processes: number[] = []
     for (let i = 0; i < ask<number>(audio.countSessions, sessions); i++) {
       const session = keep(ask(audio.query, keep(ask(audio.getSession, sessions, i)), SESSION))
-      if (ask(audio.getProcess, session) !== process) continue
-      if (ask(audio.getState, session) !== EXPIRED) return true
+      if (ask(audio.getState, session) === EXPIRED) continue
+      processes.push(ask<number>(audio.getProcess, session))
     }
-    return false
+    return processes
   }
 
-  function open(id: string): SoundDevice {
+  async function open(id: string): Promise<SoundDevice> {
+    if (openProcess && id.startsWith(PROCESS)) {
+      return listen(await openProcess(Number(id.slice(PROCESS.length))))
+    }
     using objects = new DisposableStack()
     const keep = (object: unknown) => objects.adopt(object, audio.release)
-
     const device = keep(ask(audio.openDevice, keep(audio.createDeviceList()), id))
-    const client = keep(ask(audio.activate, device, AUDIO_CLIENT, ANY_CONTEXT, null))
+    return listen(ask(audio.activate, device, AUDIO_CLIENT, ANY_CONTEXT, null))
+  }
+
+  /** Hears what a client is for, and takes care of the client from then on. */
+  function listen(client: unknown): SoundDevice {
+    using objects = new DisposableStack()
+    const keep = (object: unknown) => objects.adopt(object, audio.release)
+    keep(client)
     audio.initialize(client, SHARED, LISTEN + CONVERT, BUFFER, 0, FORMAT, null)
     const sound = keep(ask(audio.getService, client, CAPTURE_CLIENT))
     audio.start(client)
@@ -98,5 +144,8 @@ export function createSoundDevices(audio: AudioApi): SoundDevices {
     return { read, close: () => kept.dispose() }
   }
 
-  return { find, open }
+  const listApps = (leftOut: string[]) =>
+    canHearApps ? listSoundApps(listProcesses(), findPlaying(), leftOut) : undefined
+
+  return { find, open, listApps }
 }

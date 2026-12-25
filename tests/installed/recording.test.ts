@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { afterEach, expect, it } from 'vitest'
 import { captureArgs } from '../../src/main/ffmpeg/capture.ts'
 import { SOFTWARE_ENCODER } from '../../src/main/ffmpeg/encoders.ts'
+import { Ffmpeg } from '../../src/main/ffmpeg/ffmpeg.ts'
 import { findRows } from '../../src/main/games/valorant/killFeed.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings } from '../../src/shared/settings.ts'
 import { TestApp } from '../e2e/testApp.ts'
@@ -188,7 +189,10 @@ it('leaves out black bars, but nothing of the game', async () => {
   const command = args.map((arg) => (arg === graph ? plain : arg === 'pipe:1' ? pipe : arg))
   command.splice(command.indexOf('[video]') + 1, 0, '-t', '2')
   command.splice(command.indexOf('[feed]') + 1, 0, '-frames:v', '1')
-  await app.ffmpeg.run(command)
+  // Only the one of the app can do without a graphics card on GitHub's computers.
+  const installed = process.env.LITEPULSE_APP
+  const resources = installed && join(dirname(installed), 'resources', 'ffmpeg', 'ffmpeg.exe')
+  await (resources ? new Ffmpeg(resources) : app.ffmpeg).run(command)
   expect(await app.ffmpeg.probe(middle)).toMatchObject(capture)
 })
 

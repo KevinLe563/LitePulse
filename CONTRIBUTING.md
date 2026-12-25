@@ -41,7 +41,6 @@ The Windows workflow builds the installer and tries it out. To try changes that 
 | `src/main/windows`   | Asks Windows for a game's window, folder, icon and sound            |
 | `src/renderer`       | The window: library, editor, montages, settings                     |
 | `src/shared`         | Used by both sides: settings, rules for clips, the API between them |
-| `site`               | The website, which isn't part of the app                            |
 
 ## Adding a game
 
@@ -60,13 +59,3 @@ Set its number in `package.json` and push that. Then create a release on the Rel
 Updates and games come from the releases of the repository in `package.json`. If you publish a version of your own, change that, and register it with Riot first, for [VALORANT](https://developer.riotgames.com/docs/valorant), [League of Legends](https://developer.riotgames.com/docs/lol) and [Teamfight Tactics](https://developer.riotgames.com/docs/tft). Riot wants that for every product for its players.
 
 The FFmpeg in the installer is version 9.1, built by [gyan.dev](https://www.gyan.dev/ffmpeg/builds/). Its license, and where to get its source code, are in `resources\ffmpeg` of the installed app.
-
-## The website
-
-The pages are in `site/public`, in plain HTML and CSS. There is nothing to build. To see them the way Cloudflare serves them, run this in `site`:
-
-```bash
-npx wrangler dev
-```
-
-They are online at [litepulse.litesuite.fyi](https://litepulse.litesuite.fyi). Cloudflare updates them with every push to `master`. For that, the repository is connected to Cloudflare under **Workers & Pages**, with the name `litepulse`, the branch `master` and the root directory `site`.

@@ -5,12 +5,12 @@ on:
   workflow_dispatch:
   release:
     types: [published]
-  # The website and the texts for GitHub have nothing to do with the app.
+  # The pictures and the texts for GitHub have nothing to do with the app.
   push:
     branches: [master]
-    paths-ignore: [site/**, "*.md"]
+    paths-ignore: [pictures/**, "*.md"]
   pull_request:
-    paths-ignore: [site/**, "*.md"]
+    paths-ignore: [pictures/**, "*.md"]
 
 permissions:
   contents: read

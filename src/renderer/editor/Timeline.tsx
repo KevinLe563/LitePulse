@@ -4,6 +4,7 @@ import type { Segment } from '../../shared/library.ts'
 import { followPointer } from './followPointer.ts'
 import { Marks } from './Marks.tsx'
 import { moveEdge, type Parts } from './parts.ts'
+import type { Position } from './position.ts'
 import styles from './Timeline.module.css'
 import { type Scale, TimeScale } from './TimeScale.tsx'
 import type { View } from './view.ts'
@@ -12,7 +13,7 @@ interface TimelineProps {
   duration: number
   events: GameEvent[]
   parts: Parts
-  time: number
+  position: Position
   view: View
   onViewChange: (view: View) => void
   onSeek: (time: number) => void
@@ -22,7 +23,7 @@ interface TimelineProps {
 
 /** The video from left to right, or a part of it when zoomed in. What is cut out is paler. */
 export function Timeline(props: TimelineProps) {
-  const { duration, events, parts, time, view, onViewChange, onSeek, onPartsChange } = props
+  const { duration, events, parts, position, view, onViewChange, onSeek, onPartsChange } = props
   const dragEdge = (
     { timeAt }: Scale,
     event: PointerEvent<HTMLElement>,
@@ -38,7 +39,7 @@ export function Timeline(props: TimelineProps) {
   }
 
   return (
-    <TimeScale {...{ duration, time, view, onViewChange, onSeek }}>
+    <TimeScale {...{ duration, position, view, onViewChange, onSeek }}>
       {(scale) => (
         <div className={styles.track}>
           {parts.map(({ start, end }, index) => (

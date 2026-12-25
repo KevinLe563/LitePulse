@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useVideoFile } from '../components/useVideoFile.ts'
 import { type Parts, playOn } from './parts.ts'
+import { Position } from './position.ts'
 import { useVolume } from './useVolume.ts'
 
 /**
@@ -10,9 +11,7 @@ import { useVolume } from './useVolume.ts'
 export function usePlayer(videoId: string, parts: Parts) {
   const ref = useRef<HTMLVideoElement>(null)
   useVideoFile(ref, videoId)
-  const [time, setTime] = useState(0)
-  /** The same as `time`, but always up to date. */
-  const position = useRef(0)
+  const [position] = useState(() => new Position())
   const [isPlaying, setIsPlaying] = useState(false)
   const [volume, setVolume] = useVolume()
   const [speed, setSpeed] = useState(1)
@@ -29,20 +28,21 @@ export function usePlayer(videoId: string, parts: Parts) {
     }
   }, [])
 
-  const seek = useCallback((to: number) => {
-    if (!ref.current) return
-    ref.current.currentTime = to
-    position.current = to
-    setTime(to)
-  }, [])
+  const seek = useCallback(
+    (to: number) => {
+      if (!ref.current) return
+      ref.current.currentTime = to
+      position.set(to)
+    },
+    [position],
+  )
 
   const follow = useEffectEvent(() => {
     const video = ref.current
     if (!video) return
-    const next = playOn(parts, position.current, video.currentTime)
+    const next = playOn(parts, position.get(), video.currentTime)
     if (next === 'on') {
-      position.current = video.currentTime
-      setTime(video.currentTime)
+      position.set(video.currentTime)
     } else if (next === 'stop') {
       video.pause()
       seek(parts[parts.length - 1].end)
@@ -67,11 +67,11 @@ export function usePlayer(videoId: string, parts: Parts) {
   }, [speed])
 
   const play = () => {
-    const isAtEnd = Math.abs(position.current - parts[parts.length - 1].end) < 0.05
+    const isAtEnd = Math.abs(position.get() - parts[parts.length - 1].end) < 0.05
     if (isAtEnd) seek(parts[0].start)
     void ref.current?.play()
   }
   const toggle = () => (ref.current?.paused ? play() : ref.current?.pause())
 
-  return { ref, time, isPlaying, volume, setVolume, speed, setSpeed, seek, play, toggle }
+  return { ref, position, isPlaying, volume, setVolume, speed, setSpeed, seek, play, toggle }
 }

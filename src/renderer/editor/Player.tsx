@@ -3,6 +3,7 @@ import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, use
 import { Select } from '../components/Select.tsx'
 import { formatTime } from '../format.ts'
 import styles from './Player.module.css'
+import { type Position, usePosition } from './position.ts'
 
 /** The controls hide when the mouse hasn't moved for this long. In milliseconds. */
 const IDLE_TIME = 2000
@@ -11,7 +12,7 @@ const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4].map((value) => ({ value, name: `${value
 
 /** What the controls show and change. */
 export interface Playback {
-  time: number
+  position: Position
   isPlaying: boolean
   toggle: () => void
   seek: (time: number) => void
@@ -36,7 +37,7 @@ interface PlayerProps {
  * browser would add its own to a video that fills the screen, and then both would react.
  */
 export function Player({ frame, player, duration, children }: PlayerProps) {
-  const { time, isPlaying, volume, setVolume, speed, setSpeed, seek, toggle } = player
+  const { position, isPlaying, volume, setVolume, speed, setSpeed, seek, toggle } = player
   const isFullscreen = useIsFullscreen()
   const [isIdle, setIsIdle] = useState(true)
   const timer = useRef<number>(undefined)
@@ -81,19 +82,7 @@ export function Player({ frame, player, duration, children }: PlayerProps) {
     >
       {children}
       <div className={styles.controls}>
-        {isFullscreen && (
-          <input
-            type="range"
-            className={styles.position}
-            aria-label="Position"
-            min="0"
-            max={duration}
-            step="0.01"
-            value={time}
-            style={{ '--filled': `${(100 * time) / duration}%` } as React.CSSProperties}
-            onChange={(event) => seek(Number(event.target.value))}
-          />
-        )}
+        {isFullscreen && <PositionSlider position={position} duration={duration} onChange={seek} />}
         <button
           type="button"
           title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
@@ -107,7 +96,8 @@ export function Player({ frame, player, duration, children }: PlayerProps) {
           )}
         </button>
         <span className="number">
-          {formatTime(time)} <span className={styles.duration}>/ {formatTime(duration)}</span>
+          <CurrentTime position={position} />{' '}
+          <span className={styles.duration}>/ {formatTime(duration)}</span>
         </span>
         <span className={styles.spacer} />
         {speed && setSpeed && (
@@ -141,6 +131,36 @@ export function Player({ frame, player, duration, children }: PlayerProps) {
         </button>
       </div>
     </div>
+  )
+}
+
+interface PositionProps {
+  position: Position
+}
+
+function CurrentTime({ position }: PositionProps) {
+  return usePosition(position, (time) => formatTime(time))
+}
+
+function PositionSlider(
+  props: PositionProps & { duration: number; onChange: (time: number) => void },
+) {
+  const { position, duration, onChange } = props
+  // Nobody sees smaller steps, even on a large screen.
+  const step = Math.max(0.01, duration / 4000)
+  const time = usePosition(position, (time) => Math.min(duration, step * Math.round(time / step)))
+  return (
+    <input
+      type="range"
+      className={styles.position}
+      aria-label="Position"
+      min="0"
+      max={duration}
+      step="0.01"
+      value={time}
+      style={{ '--filled': `${(100 * time) / duration}%` } as React.CSSProperties}
+      onChange={(event) => onChange(Number(event.target.value))}
+    />
   )
 }
 

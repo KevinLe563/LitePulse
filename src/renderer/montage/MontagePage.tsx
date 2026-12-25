@@ -55,7 +55,7 @@ export function MontagePage({ initial, onOpen, onClose }: MontagePageProps) {
   const [peek, setPeek] = useState<Peek>()
   const sound = { clipVolume, musicVolume, song, songStart }
   const player = useMontagePlayer(settledParts, sound, peek)
-  const { time, duration, isPlaying, seek } = player
+  const { position, duration, isPlaying, seek } = player
   const frame = useRef<HTMLDivElement>(null)
 
   // Whatever has been saved is done, so the next montage starts from scratch.
@@ -78,9 +78,10 @@ export function MontagePage({ initial, onOpen, onClose }: MontagePageProps) {
     if (file) change({ music: { file, start: 0 } })
   }
   const removeCurrent = () => {
-    if (parts.length > 0) change({ parts: parts.toSpliced(shotAt(shotsOf(parts), time), 1) })
+    const current = shotAt(shotsOf(parts), position.get())
+    if (parts.length > 0) change({ parts: parts.toSpliced(current, 1) })
   }
-  const jump = (seconds: number) => seek(Math.max(0, Math.min(duration, time + seconds)))
+  const jump = (seconds: number) => seek(Math.max(0, Math.min(duration, position.get() + seconds)))
   useKeys({
     ' ': player.toggle,
     ArrowLeft: () => jump(-1),
@@ -150,7 +151,7 @@ export function MontagePage({ initial, onOpen, onClose }: MontagePageProps) {
           clips={byId}
           music={music}
           song={song}
-          time={time}
+          position={position}
           isPlaying={isPlaying}
           onSeek={seek}
           onPeek={setPeek}

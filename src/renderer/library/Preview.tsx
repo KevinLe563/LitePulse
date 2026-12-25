@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useVideoFile } from '../components/useVideoFile.ts'
 
 /** Resting the mouse on a clip for this long plays it. In milliseconds. */
@@ -15,6 +15,13 @@ export function usePreview() {
     clearTimeout(timer.current)
     setIsPlaying(false)
   }
+  // The mouse doesn't leave when the player switches to a game, which needs the computer more.
+  useEffect(() => {
+    if (!isPlaying) return
+    const stop = () => setIsPlaying(false)
+    window.addEventListener('blur', stop)
+    return () => window.removeEventListener('blur', stop)
+  }, [isPlaying])
   return [isPlaying, { onMouseEnter, onMouseLeave }] as const
 }
 

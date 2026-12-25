@@ -238,6 +238,17 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     }
   })
 
+  it('plays a clip under the mouse, until the player switches to a game', async () => {
+    await app.addVideos([{ title: 'Ace' }])
+    await app.open()
+    const preview = app.page.locator('li video')
+    await clip('Ace').getByText('Ace').hover()
+    await preview.waitFor()
+    // The mouse is still there, but the window is no longer in use.
+    await app.page.evaluate(() => dispatchEvent(new Event('blur')))
+    await expect.poll(() => preview.count()).toBe(0)
+  })
+
   it('lets a clip be dragged into another program', async () => {
     await app.addVideos([{ title: 'Ace' }])
     await app.open()

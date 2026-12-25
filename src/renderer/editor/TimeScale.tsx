@@ -3,6 +3,7 @@ import { type PointerEvent, type ReactNode, useEffect, useRef } from 'react'
 import { useSize } from '../components/useSize.ts'
 import { formatTime } from '../format.ts'
 import { followPointer } from './followPointer.ts'
+import { type Position, usePosition } from './position.ts'
 import styles from './TimeScale.module.css'
 import { moveView, ticksOf, type View, zoomView } from './view.ts'
 
@@ -19,7 +20,7 @@ export interface Scale {
 interface TimeScaleProps {
   duration: number
   /** Where the playhead is. Without one, there is none. */
-  time?: number
+  position?: Position
   view: View
   onViewChange: (view: View) => void
   onSeek: (time: number) => void
@@ -29,10 +30,9 @@ interface TimeScaleProps {
 
 /** Time from left to right, which can be zoomed and moved, with a playhead. */
 export function TimeScale(props: TimeScaleProps) {
-  const { duration, time, view, onViewChange, onSeek, children } = props
+  const { duration, position, view, onViewChange, onSeek, children } = props
   const [ref, { width }] = useSize<HTMLDivElement>()
   const span = view.end - view.start
-  const isVisible = (at: number) => at >= view.start && at <= view.end
   const scale: Scale = {
     left: (at) => `${(100 * (at - view.start)) / span}%`,
     width: (seconds) => `${(100 * seconds) / span}%`,
@@ -66,7 +66,8 @@ export function TimeScale(props: TimeScaleProps) {
   }, [ref])
 
   const zoom = (factor: number) => {
-    const middle = time !== undefined && isVisible(time) ? time : view.start + span / 2
+    const time = position?.get()
+    const middle = time !== undefined && isIn(view, time) ? time : view.start + span / 2
     onViewChange(zoomView(view, middle, factor, duration))
   }
 
@@ -75,9 +76,7 @@ export function TimeScale(props: TimeScaleProps) {
       <div ref={ref} className={styles.scale} data-testid="timeline" onPointerDown={scrub}>
         <Ruler view={view} width={width} />
         {children(scale)}
-        {time !== undefined && isVisible(time) && (
-          <div className={styles.playhead} style={{ left: scale.left(time) }} />
-        )}
+        {position && <Playhead position={position} view={view} width={width} />}
       </div>
       <div className={styles.zoom}>
         <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1.6)}>
@@ -90,6 +89,19 @@ export function TimeScale(props: TimeScaleProps) {
       {span < duration && <Scrollbar {...{ width, duration, view, onViewChange }} />}
     </div>
   )
+}
+
+const isIn = ({ start, end }: View, time: number) => time >= start && time <= end
+
+function Playhead({ position, view, width }: { position: Position; view: View; width: number }) {
+  // In whole pixels of the screen, so that it only moves when somebody can see it.
+  const x = usePosition(position, (time) => {
+    if (!isIn(view, time)) return undefined
+    const left = ((time - view.start) / (view.end - view.start)) * width
+    return Math.round(left * devicePixelRatio) / devicePixelRatio
+  })
+  if (x === undefined) return null
+  return <div className={styles.playhead} style={{ transform: `translateX(${x}px)` }} />
 }
 
 /** How tall the lines at the written times are, and the ones in between. */

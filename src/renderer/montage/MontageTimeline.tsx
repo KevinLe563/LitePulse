@@ -5,6 +5,7 @@ import { eventsInParts, type Montage, type MontagePart, type Song } from '../../
 import { followPointer } from '../editor/followPointer.ts'
 import { Marks } from '../editor/Marks.tsx'
 import { lengthOf, moveEdge } from '../editor/parts.ts'
+import { type Position, usePosition } from '../editor/position.ts'
 import { type Scale, TimeScale } from '../editor/TimeScale.tsx'
 import { usePageTurning } from '../editor/usePageTurning.ts'
 import { moveView, type View } from '../editor/view.ts'
@@ -18,7 +19,7 @@ interface MontageTimelineProps {
   clips: Map<string, Video>
   music: Montage['music']
   song: Song | undefined
-  time: number
+  position: Position
   isPlaying: boolean
   onSeek: (time: number) => void
   /** Shows what is at the edge of a clip for as long as it is being dragged. */
@@ -35,7 +36,7 @@ const SNAP = 8
 
 /** The clips of a montage next to each other, and the song below them. */
 export function MontageTimeline(props: MontageTimelineProps) {
-  const { parts, clips, music, song, time, isPlaying } = props
+  const { parts, clips, music, song, position, isPlaying } = props
   const { onSeek, onPeek, onPartsChange, onMusicChange } = props
   const duration = lengthOf(parts)
   const [zoomed, setZoomed] = useState<View>()
@@ -53,9 +54,10 @@ export function MontageTimeline(props: MontageTimelineProps) {
     (view: View) => setZoomed(view.end - view.start < duration ? view : undefined),
     [duration],
   )
-  usePageTurning({ time: isPlaying ? time : undefined, view, onViewChange: setView, duration })
+  usePageTurning({ position, isPlaying, view, onViewChange: setView, duration })
 
   const shots = shotsOf(parts)
+  const current = usePosition(position, (time) => shotAt(shots, time))
   const places = useMemo(() => {
     // Everything makes room for the clip that is being moved.
     const order = parts.map((_, index) => index)
@@ -125,7 +127,7 @@ export function MontageTimeline(props: MontageTimelineProps) {
   return (
     <TimeScale
       duration={trim?.duration ?? duration}
-      time={trim || move ? undefined : time}
+      position={trim || move ? undefined : position}
       view={view}
       onViewChange={setView}
       onSeek={onSeek}
@@ -145,7 +147,7 @@ export function MontageTimeline(props: MontageTimelineProps) {
                   key={index}
                   className={styles.clip}
                   data-moving={isMoving}
-                  data-current={index === shotAt(shots, time)}
+                  data-current={index === current}
                   title={clips.get(shot.videoId)?.title}
                   style={{ left: scale.left(left), width: scale.width(length) }}
                   onPointerDown={(event) => dragClip(event, scale, index)}

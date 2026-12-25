@@ -44,16 +44,16 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
   const parts = edit.value
   const isUncut = isWhole(parts, duration)
   const player = usePlayer(video.id, parts)
-  const { time, isPlaying, seek, play } = player
+  const { position, isPlaying, seek, play } = player
   const frame = useRef<HTMLDivElement>(null)
   const { autoClip: rules } =
     (game && settings.games[game]) ?? DEFAULT_GAME_SETTINGS[game ?? 'valorant']
   const moments = useMemo(() => findMoments(video, rules), [video, rules])
 
-  usePageTurning({ time: isPlaying ? time : undefined, view, onViewChange: setView, duration })
-  const jump = (seconds: number) => seek(Math.max(0, Math.min(duration, time + seconds)))
-  const setStart = () => edit.change(startPartAt(parts, time, duration))
-  const setEnd = () => edit.change(endPartAt(parts, time))
+  usePageTurning({ position, isPlaying, view, onViewChange: setView, duration })
+  const jump = (seconds: number) => seek(Math.max(0, Math.min(duration, position.get() + seconds)))
+  const setStart = () => edit.change(startPartAt(parts, position.get(), duration))
+  const setEnd = () => edit.change(endPartAt(parts, position.get()))
   const show = (part: Segment) => {
     setView(viewAround(part, duration))
     seek(part.start)
@@ -140,7 +140,7 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
         duration={duration}
         events={events}
         parts={parts}
-        time={time}
+        position={position}
         view={view}
         onViewChange={setView}
         onSeek={seek}

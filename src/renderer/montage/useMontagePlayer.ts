@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { FADE, type MontagePart, type Song } from '../../shared/montage.ts'
 import { lengthOf } from '../editor/parts.ts'
+import { Position } from '../editor/position.ts'
 import { useVolume } from '../editor/useVolume.ts'
 import { shotAt, shotsOf } from './shots.ts'
 
@@ -52,17 +53,11 @@ export function useMontagePlayer(parts: MontagePart[], sound: Sound, peek?: Peek
   const lastStart = useRef<{ video: HTMLVideoElement; at: number; from: number }>(undefined)
   /** How long that took the last time. The next clip is started this much earlier. */
   const lead = useRef(0.08)
-  const [time, setTime] = useState(0)
-  /** The same as `time`, but always up to date. */
-  const position = useRef(0)
+  const [position] = useState(() => new Position())
   const [isPlaying, setIsPlaying] = useState(false)
   const [volume, setVolume] = useVolume()
 
   const back = () => (front.current === first ? second : first)
-  const setPosition = (to: number) => {
-    position.current = to
-    setTime(to)
-  }
 
   /** Shows a place in a clip as soon as it has been loaded. Until then, the picture stays. */
   const show = (videoId: string, at: number) => {
@@ -79,7 +74,7 @@ export function useMontagePlayer(parts: MontagePart[], sound: Sound, peek?: Peek
     play(video)
   }
   const seek = (to: number) => {
-    setPosition(to)
+    position.set(to)
     index.current = shotAt(shots, to)
     const shot = shots[index.current]
     if (!shot) return
@@ -98,11 +93,11 @@ export function useMontagePlayer(parts: MontagePart[], sound: Sound, peek?: Peek
     const video = active.current.current
     const shot = shots[index.current]
     if (!video || !shot || !isReady(video)) return
-    setPosition(shot.at + Math.min(video.currentTime, shot.end) - shot.start)
+    position.set(shot.at + Math.min(video.currentTime, shot.end) - shot.start)
   }
   const start = () => {
     if (shots.length === 0 || peek) return
-    if (position.current > duration - 0.05) seek(0)
+    if (position.get() > duration - 0.05) seek(0)
     setIsPlaying(true)
     startVideo(active.current.current)
   }
@@ -122,9 +117,9 @@ export function useMontagePlayer(parts: MontagePart[], sound: Sound, peek?: Peek
   const refresh = useEffectEvent(() => {
     if (peek || shots.length === 0) pause()
     if (peek) {
-      setPosition(peek.at)
+      position.set(peek.at)
       show(peek.videoId, peek.time)
-    } else seek(Math.min(position.current, duration))
+    } else seek(Math.min(position.get(), duration))
   })
   // biome-ignore lint/correctness/useExhaustiveDependencies: Runs when clips are moved or trimmed.
   useEffect(() => refresh(), [shots, peek])
@@ -167,11 +162,11 @@ export function useMontagePlayer(parts: MontagePart[], sound: Sound, peek?: Peek
     }
     if (!next) {
       pause()
-      setPosition(duration)
+      position.set(duration)
       return
     }
     index.current++
-    setPosition(next.at)
+    position.set(next.at)
     video.pause()
     active.current = back()
     if (active.current.current?.paused) {
@@ -193,7 +188,7 @@ export function useMontagePlayer(parts: MontagePart[], sound: Sound, peek?: Peek
     const element = music.current
     const { song, songStart, musicVolume } = sound
     if (!element || !song) return
-    const at = position.current - songStart
+    const at = position.get() - songStart
     if (!isRunning || at < 0 || at >= song.duration) {
       element.pause()
       return
@@ -203,7 +198,7 @@ export function useMontagePlayer(parts: MontagePart[], sound: Sound, peek?: Peek
     const correction = Math.min(MAX_CORRECTION, Math.max(-MAX_CORRECTION, drift))
     element.playbackRate = Math.abs(drift) < FINE_DRIFT ? 1 : 1 - correction
     const fade = Math.min(FADE, duration / 2)
-    element.volume = volume * musicVolume * Math.min(1, (duration - position.current) / fade)
+    element.volume = volume * musicVolume * Math.min(1, (duration - position.get()) / fade)
     if (element.paused) play(element)
   }
   useEffect(() => {
@@ -231,7 +226,7 @@ export function useMontagePlayer(parts: MontagePart[], sound: Sound, peek?: Peek
 
   return {
     ...{ first, second, music },
-    ...{ time, duration, isPlaying, volume, setVolume, seek },
+    ...{ position, duration, isPlaying, volume, setVolume, seek },
     pause,
     toggle: () => (isPlaying ? pause() : start()),
   }

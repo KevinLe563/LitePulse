@@ -76,8 +76,8 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
 
   useKeys({
     ' ': player.toggle,
-    ArrowLeft: () => jump(-1),
-    ArrowRight: () => jump(1),
+    ArrowLeft: () => jump(-5),
+    ArrowRight: () => jump(5),
     'shift+ArrowLeft': () => jump(-10),
     'shift+ArrowRight': () => jump(10),
     ',': () => jump(-1 / settings.fps),

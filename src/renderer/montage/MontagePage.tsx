@@ -84,8 +84,8 @@ export function MontagePage({ initial, onOpen, onClose }: MontagePageProps) {
   const jump = (seconds: number) => seek(Math.max(0, Math.min(duration, position.get() + seconds)))
   useKeys({
     ' ': player.toggle,
-    ArrowLeft: () => jump(-1),
-    ArrowRight: () => jump(1),
+    ArrowLeft: () => jump(-5),
+    ArrowRight: () => jump(5),
     'shift+ArrowLeft': () => jump(-10),
     'shift+ArrowRight': () => jump(10),
     ',': () => jump(-1 / settings.fps),

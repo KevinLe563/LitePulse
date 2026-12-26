@@ -114,4 +114,23 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
     await app.open()
     expect(await isDark()).toBe(true)
   })
+
+  it('are saved before the app closes, even when the disk is slow', async () => {
+    await app.open()
+    await app.evaluate(() => {
+      const files = process.getBuiltinModule('node:fs/promises')
+      const { syncBuiltinESMExports } = process.getBuiltinModule('node:module')
+      const { writeFile } = files
+      files.writeFile = async (...args) => {
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        await writeFile(...args)
+      }
+      syncBuiltinESMExports()
+    })
+    // Nobody waits for the answer.
+    await app.page.evaluate(() => void window.litepulse.call('updateSettings', { fps: 30 }))
+    await expect.poll(async () => (await app.state()).settings.fps).toBe(30)
+    await app.close()
+    expect((await app.savedSettings()).fps).toBe(30)
+  })
 })

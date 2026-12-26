@@ -29,6 +29,11 @@ export class Store<Value extends object> {
     await save
     return this.value
   }
+
+  /** Resolves once nothing is being written anymore. */
+  async whenSaved(): Promise<void> {
+    await this.saving
+  }
 }
 
 /** Has a default for everything that may not be left out. */

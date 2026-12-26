@@ -194,9 +194,11 @@ export class LitePulse {
     }, UPDATE_INTERVAL)
   }
 
-  shutDown(): Promise<void> {
+  async shutDown(): Promise<void> {
     globalShortcut.unregisterAll()
-    return this.service.shutDown()
+    await this.service.shutDown()
+    // The last changes can still be on their way to the disk.
+    await Promise.all([this.settings.whenSaved(), this.montage.whenSaved()])
   }
 
   openWindow(): void {

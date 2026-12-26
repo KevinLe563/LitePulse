@@ -79,7 +79,7 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
   afterAll(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }))
 
   async function tools(name: string, changes: (rules: GameSettings) => void) {
-    const noCap = () => ({ cap: 1e12, recordingsFirst: false })
+    const noCap = () => ({ cap: 1e12, recordingsFirst: false, keepDays: { clip: 0, recording: 0 } })
     const library = new Library({ folder: join(folder, name), ffmpeg, rules: noCap })
     await library.load()
     const rules = structuredClone(DEFAULT_GAME_SETTINGS.valorant)

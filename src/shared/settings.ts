@@ -51,6 +51,9 @@ export const settingsSchema = z.object({
   storageCapGB: z.number().int().min(1).max(20_000).default(50),
   /** When the cap is reached, delete full recordings before any clip. */
   recordingsFirst: z.boolean().default(false),
+  /** After how many days clips and recordings are deleted. With 0, they stay. */
+  keepClipsDays: z.number().int().min(0).default(0),
+  keepRecordingsDays: z.number().int().min(0).default(0),
 
   maxHeight: z
     .union([z.literal(720), z.literal(1080), z.literal(1440), z.literal(2160)])

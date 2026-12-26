@@ -20,7 +20,7 @@ describe.skipIf(!hasFfmpeg)('saving a clip', () => {
   /** A recording with an event at every flash. */
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'litepulse-'))
-    const rules = () => ({ cap: 1e12, recordingsFirst: false })
+    const rules = () => ({ cap: 1e12, recordingsFirst: false, keepDays: { clip: 0, recording: 0 } })
     library = new Library({ folder, ffmpeg, rules })
     await library.load()
     const file = library.newFile('recording', 'VALORANT')

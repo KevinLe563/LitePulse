@@ -26,6 +26,8 @@ export const videoSchema = z.object({
    * since 1970.
    */
   createdAt: z.number(),
+  /** When a file that was copied into the folder got here, which can be much later. */
+  addedAt: z.number().optional(),
   /** Seconds. */
   duration: z.number(),
   /** Bytes. */

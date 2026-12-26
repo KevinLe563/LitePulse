@@ -293,4 +293,29 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
     await expect.poll(clipNames).toEqual(['Newest.mp4', 'Oldest.mp4'])
   })
+
+  it('only keeps clips for as long as the player wants', async () => {
+    const day = 24 * HOUR
+    await app.addVideos([
+      { title: 'Starred', createdAt: Date.now() - 40 * day, starred: true },
+      { title: 'Old', createdAt: Date.now() - 40 * day },
+      { title: 'New', createdAt: Date.now() - 2 * day },
+    ])
+    await app.open()
+    const { page } = app
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Storage' }).click()
+    await page.getByRole('combobox', { name: 'Keep recordings for' }).selectOption('3 days')
+    const time = page.getByRole('combobox', { name: 'Keep clips for' })
+    await time.selectOption('1 month')
+    await page.getByRole('heading', { name: 'Delete 1 clip?' }).waitFor()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    expect(await time.locator('option:checked').textContent()).toBe('No time limit')
+    expect(await clipNames()).toHaveLength(3)
+
+    await time.selectOption('1 month')
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await expect.poll(clipNames).toEqual(['New.mp4', 'Starred.mp4'])
+    expect(await time.locator('option:checked').textContent()).toBe('1 month')
+  })
 })

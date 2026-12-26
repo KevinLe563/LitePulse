@@ -142,7 +142,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
 
   /** A service that watches a game which the test opens and closes. */
   async function watch(name: string, source: () => string, idleAfter = 60) {
-    const rules = () => ({ cap: 1e12, recordingsFirst: false })
+    const rules = () => ({ cap: 1e12, recordingsFirst: false, keepDays: { clip: 0, recording: 0 } })
     const library = new Library({ folder: join(folder, name), ffmpeg, rules })
     await library.load()
     const own = structuredClone(DEFAULT_GAME_SETTINGS.valorant)

@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 import { endOf } from '../../shared/events.ts'
 import { GAME_IDS, GAMES } from '../../shared/games.ts'
 import { type Video, videoSchema } from '../../shared/library.ts'
-import { planCleanup, type StorageRules } from '../../shared/storage.ts'
+import { findExpired, planCleanup, type StorageRules } from '../../shared/storage.ts'
 import { repair, savePicture } from '../ffmpeg/edit.ts'
 import type { Ffmpeg } from '../ffmpeg/ffmpeg.ts'
 import { TEMPORARY_NAME, writeSafely } from '../files.ts'
@@ -82,6 +82,7 @@ export class Library {
       else if (!existsSync(this.picturePathOf(video.id))) await this.savePicture(video)
     }
     await this.enforceCap()
+    await this.removeExpired()
   }
 
   /** Newest first. */
@@ -161,9 +162,18 @@ export class Library {
 
   /** Deletes old videos until the library fits the cap. */
   async enforceCap(): Promise<void> {
-    for (const video of planCleanup(this.list(), this.rules())) {
+    await this.removeAll(planCleanup(this.list(), this.rules()))
+  }
+
+  /** Deletes videos that are older than the player wants. */
+  async removeExpired(): Promise<void> {
+    await this.removeAll(findExpired(this.list(), this.rules(), Date.now()))
+  }
+
+  private async removeAll(videos: Video[]): Promise<void> {
+    for (const { id } of videos) {
       // A file that is in use is tried again next time.
-      await this.remove(video.id).catch(() => {})
+      await this.remove(id).catch(() => {})
     }
   }
 
@@ -184,6 +194,7 @@ export class Library {
           title: basename(name, '.mp4'),
           game: GAME_IDS.find((game) => name.startsWith(GAMES[game].name)),
           createdAt: (await stat(path)).mtimeMs,
+          addedAt: Date.now(),
           duration: info.duration,
           events: [],
         })

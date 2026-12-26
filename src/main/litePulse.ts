@@ -52,6 +52,8 @@ import type { InstalledGames } from './windows/installedGames.ts'
 import { isFromStore } from './windows/store.ts'
 
 const UPDATE_INTERVAL = 60 * 60_000
+/** How often to delete videos that are too old. */
+const EXPIRY_INTERVAL = 60 * 60_000
 /** There may be no network yet when Windows has just started. */
 const FIRST_UPDATE = 20_000
 /** Asking for a clip again this soon doesn't make another one. In milliseconds. */
@@ -189,6 +191,7 @@ export class LitePulse {
       void this.update()
       void this.updatePacks()
     }, UPDATE_INTERVAL)
+    setInterval(() => this.library.removeExpired(), EXPIRY_INTERVAL)
   }
 
   private async deleteLeftovers(): Promise<void> {
@@ -645,6 +648,9 @@ export class LitePulse {
     this.applySettings()
     this.publish()
     await this.library.enforceCap()
+    if ('keepClipsDays' in changes || 'keepRecordingsDays' in changes) {
+      await this.library.removeExpired()
+    }
     if ('startWithWindows' in changes) await this.changeStart(startWithWindows)
   }
 

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
 import { Library } from '../src/main/library/library.ts'
 import type { Video } from '../src/shared/library.ts'
-import { planCleanup, type StorageRules, totalSize } from '../src/shared/storage.ts'
+import { findExpired, planCleanup, type StorageRules, totalSize } from '../src/shared/storage.ts'
 
 const video = (id: string, changes: Partial<Video> = {}): Video => ({
   id,
@@ -22,9 +22,43 @@ const video = (id: string, changes: Partial<Video> = {}): Video => ({
   ...changes,
 })
 
+const FOREVER = { clip: 0, recording: 0 }
+
+describe('findExpired', () => {
+  const DAY = 24 * 60 * 60_000
+  const now = 100 * DAY
+  const old = (id: string, days: number, changes: Partial<Video> = {}) =>
+    video(id, { createdAt: now - days * DAY, ...changes })
+  const find = (videos: Video[], clip: number, recording: number) =>
+    findExpired(videos, { cap: 0, recordingsFirst: false, keepDays: { clip, recording } }, now).map(
+      ({ id }) => id,
+    )
+
+  it('has a time for clips and another one for recordings', () => {
+    const videos = [
+      old('new clip', 6.9),
+      old('old clip', 7),
+      old('new recording', 2, { kind: 'recording' }),
+      old('old recording', 4, { kind: 'recording' }),
+    ]
+    expect(find(videos, 7, 3)).toEqual(['old clip', 'old recording'])
+    expect(find(videos, 0, 3)).toEqual(['old recording'])
+    expect(find(videos, 0, 0)).toEqual([])
+  })
+
+  it('leaves starred videos alone, the one being recorded, and files that have just been added', () => {
+    const videos = [
+      old('starred', 50, { starred: true }),
+      old('recording', 50, { kind: 'recording', unfinished: true }),
+      old('added', 50, { addedAt: now - DAY }),
+    ]
+    expect(find(videos, 7, 7)).toEqual([])
+  })
+})
+
 describe('planCleanup', () => {
   const plan = (videos: Video[], cap: number, recordingsFirst = false) =>
-    planCleanup(videos, { cap, recordingsFirst }).map((v) => v.id)
+    planCleanup(videos, { cap, recordingsFirst, keepDays: FOREVER }).map((v) => v.id)
 
   it('deletes the oldest videos until the rest fits', () => {
     const videos = [video('3'), video('1'), video('4'), video('2')]
@@ -57,7 +91,9 @@ describe('planCleanup', () => {
 describe('Library', () => {
   let folder: string
   // These tests use files that aren't videos, so there is no need for the real FFmpeg.
-  const open = async (rules: StorageRules = { cap: 1e9, recordingsFirst: false }) => {
+  const open = async (
+    rules: StorageRules = { cap: 1e9, recordingsFirst: false, keepDays: FOREVER },
+  ) => {
     const ffmpeg = new Ffmpeg('no-ffmpeg-here')
     const library = new Library({ folder, ffmpeg, rules: () => rules })
     await library.load()
@@ -99,13 +135,23 @@ describe('Library', () => {
   })
 
   it('deletes the oldest unstarred clips to stay under the cap', async () => {
-    const library = await open({ cap: 250, recordingsFirst: false })
+    const library = await open({ cap: 250, recordingsFirst: false, keepDays: FOREVER })
     const first = await addClip(library, 1000)
     await library.update(first.id, { starred: true })
     const second = await addClip(library, 2000)
     const third = await addClip(library, 3000)
     expect(library.list().map((v) => v.id)).toEqual([third.id, first.id])
     expect(existsSync(library.pathOf(second))).toBe(false)
+  })
+
+  it('deletes clips once their time is over', async () => {
+    const keepDays = { clip: 7, recording: 0 }
+    const library = await open({ cap: 1e9, recordingsFirst: false, keepDays })
+    const old = await addClip(library, 1000)
+    const recent = await addClip(library, Date.now())
+    await library.removeExpired()
+    expect(library.list()).toEqual([recent])
+    expect(existsSync(library.pathOf(old))).toBe(false)
   })
 
   it('keeps a video in the list when its file cannot be deleted', async () => {

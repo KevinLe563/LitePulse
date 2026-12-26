@@ -167,7 +167,11 @@ export class TestApp {
 
   /** Puts videos into the library while the app is closed. */
   async addVideos(videos: Array<SampleVideo>): Promise<void> {
-    const rules = () => ({ cap: Number.POSITIVE_INFINITY, recordingsFirst: false })
+    const rules = () => ({
+      cap: Number.POSITIVE_INFINITY,
+      recordingsFirst: false,
+      keepDays: { clip: 0, recording: 0 },
+    })
     const library = new Library({ folder: this.libraryFolder, ffmpeg: this.ffmpeg, rules })
     await library.load()
     await Promise.all(videos.map((video) => this.addVideo(library, video)))

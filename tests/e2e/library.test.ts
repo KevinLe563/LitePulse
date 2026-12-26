@@ -69,10 +69,11 @@ describe.skipIf(!hasFfmpeg)('the library', () => {
 
     await copy('Ace')
     await done.waitFor()
+    // The message closes itself before a slow computer has read the clipboard.
+    await page.getByRole('button', { name: 'Dismiss' }).click()
     // Windows can have two names for the same folder.
     const original = join(app.libraryFolder, 'Clips', 'Ace.mp4')
     expect(realpathSync.native(await copiedFile(app))).toBe(realpathSync.native(original))
-    await page.getByRole('button', { name: 'Dismiss' }).click()
 
     await copy('Huge')
     await done.waitFor()

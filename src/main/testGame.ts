@@ -19,7 +19,7 @@ export function createTestGame(file: string) {
     return { video, game: game as GameId }
   }
   const screen = { x: 0, y: 0, ...SIZE, output: 0 }
-  const window = { handle: 1, isMinimized: false, size: SIZE, screen }
+  const window = { handle: 1, isMinimized: false, isActive: true, size: SIZE, screen }
   return {
     findGames: (): RunningGame[] => {
       const { video, game } = read()

@@ -21,13 +21,20 @@ const SIZE = { width: 1280, height: 720 }
 const game = (processId: number, handle = 1, id: GameId = 'valorant'): RunningGame => ({
   game: id,
   processId,
-  window: { handle, isMinimized: false, size: SIZE, screen: { x: 0, y: 0, ...SIZE, output: 0 } },
+  window: {
+    handle,
+    isMinimized: false,
+    isActive: true,
+    size: SIZE,
+    screen: { x: 0, y: 0, ...SIZE, output: 0 },
+  },
 })
 
 describe('chooseSource', () => {
   const window = {
     handle: 42,
     isMinimized: false,
+    isActive: true,
     size: { width: 1600, height: 900 },
     screen: { x: 0, y: 0, width: 2560, height: 1440, output: 1 },
   }
@@ -84,7 +91,7 @@ describe('leaving out the sides', () => {
     settings: Partial<SourceSettings> = {},
   ) => {
     const place = { x: 0, y: 0, output: 0, ...screen }
-    const window = { handle: 1, isMinimized: false, size, screen: place }
+    const window = { handle: 1, isMinimized: false, isActive: true, size, screen: place }
     const all = { captureMethod, maxHeight: 1080, fps: 60, cropSides: true, ...settings } as const
     const { sides, capture } = chooseSource(window, all, 0) as CaptureSource & { sides: number }
     return [sides, capture.width, capture.height]
@@ -104,7 +111,7 @@ describe('leaving out the sides', () => {
   it('gives the game as much space as with the sides', () => {
     const bitrate = (cropSides: boolean) => {
       const screen = { x: 0, y: 0, output: 0, ...wide }
-      const window = { handle: 1, isMinimized: false, size: wide, screen }
+      const window = { handle: 1, isMinimized: false, isActive: true, size: wide, screen }
       const settings = { captureMethod: 'window', maxHeight: 1080, fps: 120, cropSides } as const
       const args = captureArgs({
         source: chooseSource(window, settings, 0),
@@ -221,30 +228,42 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
     expect(service.status.state).not.toBe('recording')
   })
 
-  it.concurrent('starts over when the sides are cut off and the window gets another size', async () => {
-    const { world, settings, service, reach } = await watch('size', () => match)
-    const open = (id: number, size: Size, isMinimized = false) => {
-      const running = game(id, id)
-      world.running = running.window && {
-        ...running,
-        window: { ...running.window, size, isMinimized },
-      }
-    }
-    open(700, SIZE)
+  /** A game whose window has some size, and that the player may have left for another window. */
+  const resized = (id: number, size: Size, isActive = true, isMinimized = false): RunningGame => {
+    const running = game(id, id)
+    const window = running.window && { ...running.window, size, isActive, isMinimized }
+    return { ...running, window }
+  }
+  const OTHER_SIZE = { width: 640, height: 360 }
+
+  it.concurrent('goes on when the window gets another size', async () => {
+    const { world, service, reach } = await watch('size', () => match)
+    world.running = resized(700, SIZE)
     await reach('recording')
-    open(700, { width: 640, height: 360 })
-    await sleep(3000)
+    world.running = resized(700, OTHER_SIZE)
+    await sleep(9000)
+    expect(world.starts).toBe(1)
+    await service.shutDown()
+  })
+
+  it.concurrent('only starts over for a new size without the sides, once the player is back', async () => {
+    const { world, settings, service, reach } = await watch('sides', () => match)
+    settings.games.valorant = { ...DEFAULT_GAME_SETTINGS.valorant, cropSides: true }
+    world.running = resized(701, SIZE)
+    await reach('recording')
+    world.running = resized(701, { width: 0, height: 0 }, true, true)
+    await sleep(2500)
+    world.running = resized(701, OTHER_SIZE, false)
+    await sleep(7000)
+    // The game can be a little late to get its size back.
+    world.running = resized(701, OTHER_SIZE)
+    await sleep(2500)
+    world.running = resized(701, SIZE)
+    await sleep(2500)
     expect(world.starts).toBe(1)
 
-    settings.games.valorant = { ...DEFAULT_GAME_SETTINGS.valorant, cropSides: true }
-    open(701, SIZE)
+    world.running = resized(701, OTHER_SIZE)
     await vi.waitFor(() => expect(world.starts).toBe(2), { timeout: 15_000 })
-    await reach('recording')
-    open(701, { width: 0, height: 0 }, true)
-    await sleep(3000)
-    expect(world.starts).toBe(2)
-    open(701, { width: 640, height: 360 })
-    await vi.waitFor(() => expect(world.starts).toBe(3), { timeout: 15_000 })
     await service.shutDown()
   })
 

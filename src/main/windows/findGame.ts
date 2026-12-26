@@ -68,6 +68,7 @@ function loadWindowsApi() {
   )
   const isVisible = user32.func('bool __stdcall IsWindowVisible(intptr_t window)')
   const isMinimized = user32.func('bool __stdcall IsIconic(intptr_t window)')
+  const activeWindow = user32.func('intptr_t __stdcall GetForegroundWindow()')
   const clientRect = user32.func('bool __stdcall GetClientRect(intptr_t window, _Out_ RECT *rect)')
   const monitorOf = user32.func(
     'intptr_t __stdcall MonitorFromWindow(intptr_t window, uint32_t flags)',
@@ -98,7 +99,8 @@ function loadWindowsApi() {
       const area = size.width * size.height
       if (area <= bestArea) continue
       bestArea = area
-      best = { handle, isMinimized: minimized, size, screen: findScreen(handle) }
+      const isActive = handle === activeWindow()
+      best = { handle, isMinimized: minimized, isActive, size, screen: findScreen(handle) }
     }
     return best
   }

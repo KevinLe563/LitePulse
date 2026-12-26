@@ -2,8 +2,11 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import koffi from 'koffi'
 import { GAMES, type GameId } from '../../src/shared/games.ts'
 import { type MatchRow, makeMatch } from '../support/ffmpeg.ts'
+
+const TITLE = 'Pretend game'
 
 /**
  * A window that LitePulse believes to be a game: a video player with the name of the game's
@@ -35,8 +38,18 @@ export class PretendGame {
   open(height = 1080): void {
     const place = ['-noborder', '-alwaysontop', '-left', '0', '-top', '0']
     const size = ['-x', '1920', '-y', `${height}`]
-    const args = ['-loglevel', 'error', ...place, ...size, this.match]
+    const args = ['-loglevel', 'error', '-window_title', TITLE, ...place, ...size, this.match]
     this.player = spawn(this.program, args, { stdio: 'inherit' })
+  }
+
+  /** Gives the window another size. */
+  resize(width: number, height: number): void {
+    const user32 = koffi.load('user32.dll')
+    const find = user32.func('intptr_t FindWindowW(const char16_t *class, const char16_t *title)')
+    const move = user32.func(
+      'bool MoveWindow(intptr_t window, int x, int y, int width, int height, bool repaint)',
+    )
+    if (!move(find(null, TITLE), 0, 0, width, height, true)) throw new Error('It has no window.')
   }
 
   async close(): Promise<void> {

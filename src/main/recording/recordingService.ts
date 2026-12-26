@@ -1,6 +1,6 @@
 import { statfs } from 'node:fs/promises'
 import { countEvents } from '../../shared/events.ts'
-import type { GameId } from '../../shared/games.ts'
+import { GAMES, type GameId } from '../../shared/games.ts'
 import type { Video } from '../../shared/library.ts'
 import type { Settings } from '../../shared/settings.ts'
 import type { RecorderStatus } from '../../shared/status.ts'
@@ -45,6 +45,12 @@ const FREE_SPACE = 2 * GIGABYTE
 /** A recording that ends by itself this soon counts as a failure. In milliseconds. */
 const EARLY_END = 10_000
 
+/**
+ * For how many looks a window has to have a new size before the recording starts over. When the
+ * player comes back to the game from another window, it can take a moment to get its size back.
+ */
+const RESIZED_LOOKS = 3
+
 /** What the service remembers about a game for as long as it is open. */
 interface Launch {
   processId?: number
@@ -66,7 +72,15 @@ export class RecordingService {
   private launch: Launch = newLaunch()
   private isStarting = false
   private current:
-    | { recording: LiveRecording; window: GameWindow; isCropped: boolean; misses: number }
+    | {
+        recording: LiveRecording
+        window: GameWindow
+        isCropped: boolean
+        /** For how many looks the window has been gone. */
+        misses: number
+        /** For how many looks it has had another size. */
+        resized: number
+      }
     | undefined
   private readonly saving = new Set<Promise<void>>()
   private storageCheckAt = 0
@@ -170,12 +184,15 @@ export class RecordingService {
   private hasEnded(current: NonNullable<typeof this.current>, running?: RunningGame): boolean {
     if (!this.options.settings().games[current.recording.game]) return true
     const window = running?.window
-    // The sides are cut off by the size from the start, so a new one needs a new recording.
-    const { width, height } = current.window.size
-    const hasSize = window?.size.width === width && window.size.height === height
-    if (current.isCropped && window && !window.isMinimized && !hasSize) return true
     const isThere = window?.handle === current.window.handle
     current.misses = isThere ? 0 : current.misses + 1
+    // The sides are cut off by the size from the start, so a new one needs a new recording. But
+    // a game can also have another size for as long as the player is in another window.
+    const { width, height } = current.window.size
+    const hasSize = window?.size.width === width && window.size.height === height
+    const isResized = isThere && window?.isActive && !window.isMinimized && !hasSize
+    current.resized = isResized ? current.resized + 1 : 0
+    if (current.isCropped && current.resized >= RESIZED_LOOKS) return true
     return !running || current.misses >= 2
   }
 
@@ -196,6 +213,7 @@ export class RecordingService {
         this.warn('Not enough disk space. Free up at least 2 GB to record.')
         return
       }
+      found.log?.(`Recording ${GAMES[game].name}, ${window.size.width}x${window.size.height}`)
       const recording = await LiveRecording.start(
         game,
         chooseSource(window, { ...settings, cropSides: rules.cropSides }, launch.failures),
@@ -213,7 +231,7 @@ export class RecordingService {
           onProblem,
         },
       )
-      this.current = { recording, window, isCropped: rules.cropSides, misses: 0 }
+      this.current = { recording, window, isCropped: rules.cropSides, misses: 0, resized: 0 }
       this.problem = undefined
       if (!launch.hasStarted) onStarted(game, window)
       launch.hasStarted = true

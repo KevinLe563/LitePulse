@@ -11,6 +11,8 @@ export interface RunningGame {
 export interface GameWindow {
   handle: number
   isMinimized: boolean
+  /** Whether the player is in the game, and not in another window. */
+  isActive: boolean
   /** The size of the picture, without the window's borders. */
   size: Size
   /** The screen that the window is on, with its number in the order that FFmpeg uses. */

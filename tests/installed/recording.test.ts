@@ -155,23 +155,32 @@ it('leaves out black bars, but nothing of the game', async () => {
   // A 16:9 picture in a window this wide has bars of 427 pixels on both sides.
   game.open(600)
   await recorder.getByRole('button', { name: 'Stop recording' }).waitFor()
-  await setTimeout(25_000)
+  await setTimeout(10_000)
+  // That is what can happen when the player goes to another window for a moment.
+  game.resize(1280, 720)
+  await setTimeout(3000)
+  game.resize(1920, 600)
+  await setTimeout(12_000)
   await game.close()
   await recorder.getByText('Waiting for VALORANT').waitFor()
 
-  const [recording] = (await app.state()).videos
+  const { videos } = await app.state()
+  expect(videos).toHaveLength(1)
+  const [recording] = videos
+  expect(recording.duration).toBeGreaterThan(20)
   const file = join(app.libraryFolder, recording.file)
   const { width, height } = await app.ffmpeg.probe(file)
   expect([width, height]).toEqual([1066, 600])
   // It has the same colors at the edges as the game.
-  for (const edge of ['iw*0.03:ih:0:0', 'iw*0.03:ih:iw*0.97:0']) {
-    const [recorded, played] = await Promise.all(
-      [file, game.match].map((it) => readPictures(it, 5, 1, edge, '1:4')),
-    )
-    console.log(`At the edge: ${[...recorded]}, in the game: ${[...played]}`)
-    for (const [i, value] of recorded.entries())
-      expect(Math.abs(value - played[i])).toBeLessThan(40)
-  }
+  for (const time of [5, 18])
+    for (const edge of ['iw*0.03:ih:0:0', 'iw*0.03:ih:iw*0.97:0']) {
+      const [recorded, played] = await Promise.all(
+        [file, game.match].map((it) => readPictures(it, time, 1, edge, '1:4')),
+      )
+      console.log(`At the edge: ${[...recorded]}, in the game: ${[...played]}`)
+      for (const [i, value] of recorded.entries())
+        expect(Math.abs(value - played[i])).toBeLessThan(40)
+    }
 
   // The same for the screen, which can't be made wide enough here.
   const screen = { width: 1920, height: 1080 }

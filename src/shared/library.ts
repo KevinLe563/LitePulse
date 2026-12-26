@@ -14,7 +14,8 @@ const eventSchema = z.object({
 /** What LitePulse remembers about a video. Kept as one small JSON file per video. */
 export const videoSchema = z.object({
   id: z.string(),
-  kind: z.enum(['recording', 'clip', 'montage']),
+  /** Some earlier versions could make montages, which are among the clips now. */
+  kind: z.preprocess((kind) => (kind === 'montage' ? 'clip' : kind), z.enum(['recording', 'clip'])),
   /** Path inside the library folder. */
   file: z.string(),
   title: z.string(),
@@ -31,8 +32,6 @@ export const videoSchema = z.object({
   size: z.number(),
   starred: z.boolean(),
   events: z.array(eventSchema),
-  /** Whether the kills are timed to the picture. Otherwise they can be off by a tenth of a second. */
-  isExact: z.boolean().optional(),
   /** Set while recording, so that a recording cut short can be repaired later. */
   unfinished: z.boolean().optional(),
 })

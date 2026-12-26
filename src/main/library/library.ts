@@ -13,8 +13,8 @@ import { TEMPORARY_NAME, writeSafely } from '../files.ts'
 const FOLDERS: Record<Video['kind'], string> = {
   recording: 'Recordings',
   clip: 'Clips',
-  montage: 'Montages',
 }
+const KINDS = ['recording', 'clip'] as const
 const DETAILS_FOLDER = '.litepulse'
 
 type NewVideo = Omit<Video, 'id' | 'size' | 'starred'> & Partial<Pick<Video, 'starred'>>
@@ -28,7 +28,7 @@ export interface LibraryOptions {
 }
 
 /**
- * The recordings, clips and montages, kept as ordinary files in one folder.
+ * The recordings, and clips, kept as ordinary files in one folder.
  *
  * What the app knows about each video, such as its star, sits next to it in a
  * hidden folder. There is no database, so the folder can be moved or copied freely.
@@ -171,7 +171,7 @@ export class Library {
   private async adoptNewFiles(): Promise<void> {
     const isKnown = (file: string) =>
       this.takenNames.has(file) || this.list().some((video) => video.file === file)
-    for (const kind of videoSchema.shape.kind.options) {
+    for (const kind of KINDS) {
       for (const name of await readdir(join(this.folder, FOLDERS[kind]))) {
         const file = `${FOLDERS[kind]}/${name}`
         if (!name.toLowerCase().endsWith('.mp4') || isKnown(file)) continue

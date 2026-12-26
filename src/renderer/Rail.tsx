@@ -1,22 +1,19 @@
-import { Clapperboard, Film, Layers, type LucideIcon, Settings2 } from 'lucide-react'
+import { Clapperboard, Film, type LucideIcon, Settings2 } from 'lucide-react'
 import logo from '../../resources/icon.svg'
 import type { Video } from '../shared/library.ts'
 import { GIGABYTE, totalSize } from '../shared/storage.ts'
-import { BetaTag } from './components/BetaTag.tsx'
 import { formatSize } from './format.ts'
 import styles from './Rail.module.css'
 import { Recorder } from './Recorder.tsx'
 import { useAppState } from './state.tsx'
 
-export type Page = 'clips' | 'recordings' | 'montages' | 'settings'
+export type Page = 'clips' | 'recordings' | 'settings'
 
 interface NavItem {
   name: Page
   label: string
   icon: LucideIcon
   amount?: number
-  /** Whether it is still being worked on. */
-  isBeta?: boolean
 }
 
 interface RailProps {
@@ -30,13 +27,6 @@ export function Rail({ page, onNavigate }: RailProps) {
   const items: NavItem[] = [
     { name: 'clips', label: 'Clips', icon: Clapperboard, amount: amountOf('clip') },
     { name: 'recordings', label: 'Recordings', icon: Film, amount: amountOf('recording') },
-    {
-      name: 'montages',
-      label: 'Montages',
-      icon: Layers,
-      amount: amountOf('montage'),
-      isBeta: true,
-    },
     { name: 'settings', label: 'Settings', icon: Settings2 },
   ]
 
@@ -47,7 +37,7 @@ export function Rail({ page, onNavigate }: RailProps) {
         LitePulse
       </div>
       <nav className={styles.nav}>
-        {items.map(({ name, label, icon: Icon, amount, isBeta }) => (
+        {items.map(({ name, label, icon: Icon, amount }) => (
           <button
             key={name}
             type="button"
@@ -56,7 +46,6 @@ export function Rail({ page, onNavigate }: RailProps) {
           >
             <Icon size={17} />
             {label}
-            {isBeta && <BetaTag />}
             <span className={`${styles.amount} number`}>{amount}</span>
           </button>
         ))}

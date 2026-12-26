@@ -99,10 +99,12 @@ describe.skipIf(!hasFfmpeg)('recording something live', () => {
     game.stop()
     const joined = join(folder, 'joined.mp4')
     await joinParts(ffmpeg, {
+      source: file,
       parts: [
-        { source: file, hasAudio: true, start: 1.51, end: 4.52 },
-        { source: file, hasAudio: true, start: 4.99, end: 7.5 },
+        { start: 1.51, end: 4.52 },
+        { start: 4.99, end: 7.5 },
       ],
+      hasAudio: true,
       encoder: SOFTWARE_ENCODER,
       format: { width: 640, height: 360, fps, quality: 'small' },
       target: joined,

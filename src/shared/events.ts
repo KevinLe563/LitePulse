@@ -1,4 +1,5 @@
 import { GAMES, type GameId } from './games.ts'
+import type { Segment } from './library.ts'
 
 /**
  * What LitePulse can spot in a game, plus the marks a player sets with the clip hotkey. What
@@ -101,4 +102,14 @@ export function eventsBetween(
     ...(event.start !== undefined && { start: move(event.start) }),
     ...(event.end !== undefined && { end: move(event.end) }),
   }))
+}
+
+/** The events that can be seen once parts of a video have been put behind each other. */
+export function eventsInParts(events: GameEvent[], parts: Segment[]): GameEvent[] {
+  let offset = 0
+  return parts.flatMap(({ start, end }) => {
+    const visible = eventsBetween(events, start, end, offset)
+    offset += end - start
+    return visible
+  })
 }

@@ -291,10 +291,12 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     const joined = join(folder, 'joined.mp4')
     const seconds: number[] = []
     await joinParts(ffmpeg, {
+      source,
       parts: [
-        { source, hasAudio: false, start: 1, end: 3 },
-        { source, hasAudio: false, start: 20, end: 21.5 },
+        { start: 1, end: 3 },
+        { start: 20, end: 21.5 },
       ],
+      hasAudio: false,
       encoder: SOFTWARE_ENCODER,
       format: { width: 1280, height: 720, fps: 30, quality: 'small' },
       target: joined,

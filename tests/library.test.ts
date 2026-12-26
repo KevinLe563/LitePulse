@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -123,6 +123,18 @@ describe('Library', () => {
     const details = join(folder, '.litepulse', `${clip.id}.json`)
     await writeFile(details, JSON.stringify({ ...clip, game: 'chess' }))
     expect((await open()).list()).toEqual([{ ...clip, game: undefined }])
+  })
+
+  it('keeps montages from earlier versions among the clips', async () => {
+    await open()
+    const old = { ...video('1', { file: 'Montages/Best of.mp4', starred: true }), kind: 'montage' }
+    await mkdir(join(folder, 'Montages'))
+    await writeFile(join(folder, old.file), 'x')
+    await writeFile(join(folder, '.litepulse', '1.json'), JSON.stringify(old))
+    const library = await open()
+    expect(library.list()).toEqual([{ ...old, kind: 'clip' }])
+    await library.update('1', { title: 'Best of 2026' })
+    expect((await open()).list()).toMatchObject([{ kind: 'clip', title: 'Best of 2026' }])
   })
 
   it('picks file names that are free and allowed on Windows', async () => {

@@ -25,7 +25,7 @@ const RULES: Array<[path: RegExp, needs: Needs]> = [
   // Texts and pictures for GitHub.
   [/^(pictures\/.*|[^/]+\.md|LICENSE)$/, { recording: false, games: false }],
   // Pages that have nothing to do with a recording that is going on.
-  [/^src\/renderer\/(editor|library|montage|settings)\//, { recording: false, games: false }],
+  [/^src\/renderer\/(editor|library|settings)\//, { recording: false, games: false }],
   [
     /^src\/renderer\/(components\/.*|(App|Rail|Version)\..*|state\.tsx|format\.ts|app\.css)$/,
     { recording: false, games: true },

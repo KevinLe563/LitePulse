@@ -1,5 +1,6 @@
+import { rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import packFiles from 'virtual:game-packs'
 import {
   app,
@@ -16,10 +17,8 @@ import {
 } from 'electron'
 import icon from '../../resources/icon.png?asset'
 import type { ApiHandlers, AppState, Messages } from '../shared/api.ts'
-import type { GameEvent } from '../shared/events.ts'
 import { GAME_IDS, GAMES, type GameId } from '../shared/games.ts'
 import type { Video } from '../shared/library.ts'
-import { type Montage, montageSchema, type Song } from '../shared/montage.ts'
 import { DEFAULT_GAME_SETTINGS, type Settings, settingsSchema } from '../shared/settings.ts'
 import type { SoundInput, SoundProblem } from '../shared/status.ts'
 import { storageRules } from '../shared/storage.ts'
@@ -32,9 +31,6 @@ import { GamePacks } from './games/packs.ts'
 import { Copies, TooLongError } from './library/copies.ts'
 import { Library } from './library/library.ts'
 import { type SaveTools, saveClip } from './library/saveClip.ts'
-import { saveMontage } from './library/saveMontage.ts'
-import { Songs } from './library/songs.ts'
-import { timeKills } from './library/timeKills.ts'
 import { LOG_FILE, log } from './log.ts'
 import { serveMedia } from './media.ts'
 import { openMainWindow, openOverlay, paintWindow } from './pages.ts'
@@ -62,7 +58,8 @@ const FIRST_UPDATE = 20_000
 const CLIP_PAUSE = 1000
 /** How long the player gets to answer when Windows asks about the microphone. */
 const MICROPHONE_TIMEOUT = 60_000
-const SONG_TYPES = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'wma']
+/** What earlier versions kept for montages. */
+const LEFTOVERS = ['montage.json', 'songs']
 
 export interface WindowsParts {
   findGames: FindGames
@@ -77,10 +74,6 @@ export interface WindowsParts {
 /** Ties the parts of the app together. */
 export class LitePulse {
   private readonly settings: Store<Settings>
-  private readonly montage = new Store<Montage>(
-    join(app.getPath('userData'), 'montage.json'),
-    montageSchema,
-  )
   private readonly packs = new GamePacks({
     folder: join(app.getPath('userData'), 'games'),
     files: packFiles,
@@ -89,13 +82,7 @@ export class LitePulse {
     onProgress: () => this.publish(),
   })
   private readonly ffmpeg = new Ffmpeg(ffmpegPath())
-  private readonly songs = new Songs(join(app.getPath('userData'), 'songs'), this.ffmpeg)
   private readonly copies = new Copies(join(app.getPath('userData'), 'copies'), this.ffmpeg)
-  /** The window can't ask for any other files. */
-  /** Clips whose kills are being timed right now, and the last one of them. */
-  private readonly timing = new Map<string, Promise<GameEvent[]>>()
-  private lastTiming: Promise<unknown> = Promise.resolve()
-  private readonly chosenSongs = new Set([this.montage.get().music?.file])
   private readonly service: RecordingService
   private readonly updater = new Updater(() => this.publish())
   private readonly tray: TrayIcon
@@ -177,15 +164,16 @@ export class LitePulse {
     void this.settings.update({})
     void this.followWindows()
     this.openLibrary()
-    const { songs, readAppIcon } = this
+    const { readAppIcon } = this
     const { readIcon } = this.installedGames
-    serveMedia({ library: () => this.library, songs, readIcon, readAppIcon })
+    serveMedia({ library: () => this.library, readIcon, readAppIcon })
     this.handleCalls()
     nativeTheme.on('updated', () => this.window && paintWindow(this.window))
     this.applySettings()
     this.service.start()
     void this.updatePacks()
     void this.copies.clear().catch((error) => log("Couldn't delete old copies.", error))
+    void this.deleteLeftovers().catch((error) => log("Couldn't delete old files.", error))
     this.publish()
 
     // The installer starts the app like this after an update.
@@ -199,11 +187,17 @@ export class LitePulse {
     }, UPDATE_INTERVAL)
   }
 
+  private async deleteLeftovers(): Promise<void> {
+    for (const name of LEFTOVERS) {
+      await rm(join(app.getPath('userData'), name), { recursive: true, force: true })
+    }
+  }
+
   async shutDown(): Promise<void> {
     globalShortcut.unregisterAll()
     await this.service.shutDown()
     // The last changes can still be on their way to the disk.
-    await Promise.all([this.settings.whenSaved(), this.montage.whenSaved()])
+    await this.settings.whenSaved()
   }
 
   openWindow(): void {
@@ -235,7 +229,6 @@ export class LitePulse {
       settings: this.settings.get(),
       downloads: this.packs.status,
       videos: this.library.list().filter((video) => !video.unfinished),
-      montage: this.montage.get(),
       recorder: this.service.status,
       soundProblems,
       highlightsProblem,
@@ -567,23 +560,8 @@ export class LitePulse {
       copyForDiscord: (id) => this.copyForDiscord(id),
       cancelCopy: () => this.copying?.abort(),
 
-      saveClip: (request) => this.save('clip', (tools) => saveClip(request, tools)),
-      saveMontage: (request) => {
-        this.checkSong(request.music?.file)
-        return this.save('montage', (tools) => saveMontage(request, tools))
-      },
+      saveClip: (request) => this.save((tools) => saveClip(request, tools)),
       cancelSave: () => this.saving?.abort(),
-      timeKills: (ids) => this.timeKills(ids),
-
-      updateMontage: async (montage) => {
-        this.checkSong(montage.music?.file)
-        const nothing = { music: undefined, pace: undefined, isArranged: undefined }
-        await this.montage.update({ ...nothing, ...montage })
-        this.publish()
-      },
-      chooseSong: () => this.chooseSong(),
-      loadSong: (file) => this.loadSong(file),
-
       clipNow: () => this.clipNow(),
       stopRecording: () => this.service.stopRecording(),
       resumeRecording: () => this.service.resumeRecording(),
@@ -591,7 +569,7 @@ export class LitePulse {
   }
 
   /** Makes a new video. Returns its ID, or nothing if the player has cancelled it. */
-  private async save(kind: Video['kind'], make: (tools: SaveTools) => Promise<Video>) {
+  private async save(make: (tools: SaveTools) => Promise<Video>) {
     const saving = new AbortController()
     const { signal } = saving
     this.saving = saving
@@ -608,38 +586,11 @@ export class LitePulse {
       return video.id
     } catch (error) {
       if (signal.aborted) return undefined
-      log(`Saving a ${kind} failed.`, error)
-      throw new Error(`Couldn't save the ${kind}. Check the log for details.`)
+      log('Saving a clip failed.', error)
+      throw new Error(`Couldn't save the clip. Check the log for details.`)
     } finally {
       if (this.saving === saving) this.saving = undefined
       this.publish()
-    }
-  }
-
-  /** One clip after the other, and none of them twice at once. */
-  private async timeKills(ids: string[]): Promise<Record<string, GameEvent[]>> {
-    const times = ids.map(async (id) => {
-      const time = this.timing.get(id) ?? this.lastTiming.then(() => this.timeKillsOf(id))
-      this.timing.set(id, time)
-      this.lastTiming = time
-      const events = await time
-      this.timing.delete(id)
-      return [id, events] as const
-    })
-    return Object.fromEntries(await Promise.all(times))
-  }
-
-  /** Without the exact times, a clip can still be cut. */
-  private async timeKillsOf(id: string): Promise<GameEvent[]> {
-    const { ffmpeg, library } = this
-    const { games } = this.settings.get()
-    // Nothing is downloaded for games that the player doesn't have.
-    const loadPack = async (game: GameId) => (games[game] ? this.packs.load(game) : EMPTY_PACK)
-    try {
-      return await timeKills(id, { ffmpeg, library, loadPack })
-    } catch (error) {
-      log("Couldn't time the kills of a clip.", error)
-      return library.get(id)?.events ?? []
     }
   }
 
@@ -674,35 +625,6 @@ export class LitePulse {
       if (this.copying === copying) this.copying = undefined
       this.publish()
     }
-  }
-
-  private async chooseSong(): Promise<string | undefined> {
-    if (!this.window) return undefined
-    const { filePaths } = await dialog.showOpenDialog(this.window, {
-      title: 'Choose a song',
-      filters: [
-        { name: 'Audio', extensions: SONG_TYPES },
-        { name: 'All files', extensions: ['*'] },
-      ],
-      properties: ['openFile'],
-    })
-    const [file] = filePaths
-    this.chosenSongs.add(file)
-    return file
-  }
-
-  private async loadSong(file: string): Promise<Song> {
-    this.checkSong(file)
-    try {
-      return await this.songs.load(file)
-    } catch (error) {
-      log('Loading a song failed.', error)
-      throw new Error(`Couldn't open ${basename(file)}`)
-    }
-  }
-
-  private checkSong(file: string | undefined): void {
-    if (file && !this.chosenSongs.has(file)) throw new Error('Nobody has chosen this song')
   }
 
   private async updateSettings(changes: Partial<Settings>): Promise<void> {

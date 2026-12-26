@@ -37,9 +37,9 @@ The Windows workflow builds the installer and tries it out. It only runs the tes
 | `src/main/recording` | Watches for the game and records it                                 |
 | `src/main/ffmpeg`    | Commands for FFmpeg: capture, encoders, cutting, joining            |
 | `src/main/games`     | Finds events, one folder per game                                   |
-| `src/main/library`   | Videos on the disk, the storage limit, saving clips and montages    |
+| `src/main/library`   | Videos on the disk, the storage limit, saving clips                 |
 | `src/main/windows`   | Asks Windows for a game's window, folder, icon and sound            |
-| `src/renderer`       | The window: library, editor, montages, settings                     |
+| `src/renderer`       | The window: library, editor, settings                               |
 | `src/shared`         | Used by both sides: settings, rules for clips, the API between them |
 
 ## Adding a game

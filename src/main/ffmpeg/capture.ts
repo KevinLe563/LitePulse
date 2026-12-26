@@ -57,16 +57,6 @@ export function lookSize({ width, height }: Size, view: View): Size {
   return { width: even((right - view.left) * 1080), height: even(view.height * 1080) }
 }
 
-/** Filters that turn a picture of the game into an image for the detector. */
-export function lookFilters(size: Size, view: View): string[] {
-  const look = lookSize(size, view)
-  const right = view.right === undefined ? 'iw/2' : `ih*${view.right}`
-  return [
-    `crop=${right}-ih*${view.left}:ih*${view.height}:iw/2+ih*${view.left}:ih*${view.top}`,
-    `scale=${look.width}:${look.height}`,
-  ]
-}
-
 /**
  * Raw images don't say which moment of the video they show. So FFmpeg adds a line of
  * pixels below each image, whose colour is the time in hundredths of a second.
@@ -129,6 +119,8 @@ function windowTiming(fps: number): { limit: number; isOnGrid: boolean } {
 export function captureArgs(options: CaptureOptions): string[] {
   const { source, encoder, fps, quality, view, looksPerSecond, audioPort, file } = options
   const { capture } = source
+  const look = lookSize(capture, view)
+  const right = view.right === undefined ? 'iw/2' : `ih*${view.right}`
   const isOnGpu = source.method === 'window' || (source.method === 'screen' && !isScaled(source))
   const isOnGrid = source.method === 'window' && windowTiming(fps).isOnGrid
 
@@ -149,7 +141,8 @@ export function captureArgs(options: CaptureOptions): string[] {
     `[look]${chain([
       `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${1 / looksPerSecond})'`,
       ...(isOnGpu ? ['hwdownload', 'format=bgra'] : []),
-      ...lookFilters(capture, view),
+      `crop=${right}-ih*${view.left}:ih*${view.height}:iw/2+ih*${view.left}:ih*${view.top}`,
+      `scale=${look.width}:${look.height}`,
       'format=gbrp',
     ])},split[image][copy]`,
     `[copy]${chain(TIME_LINE)}[time]`,

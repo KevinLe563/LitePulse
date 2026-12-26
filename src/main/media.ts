@@ -4,7 +4,6 @@ import { Readable } from 'node:stream'
 import { protocol } from 'electron'
 import { GAME_IDS } from '../shared/games.ts'
 import type { Library } from './library/library.ts'
-import type { Songs } from './library/songs.ts'
 import type { ReadAppIcon } from './windows/appIcons.ts'
 import type { InstalledGames } from './windows/installedGames.ts'
 
@@ -16,16 +15,15 @@ export function registerMediaProtocol(): void {
 
 interface MediaSources {
   library: () => Library
-  songs: Songs
   readIcon: InstalledGames['readIcon']
   readAppIcon?: ReadAppIcon
 }
 
 /**
- * Lets the window show `media://video/<id>`, `media://picture/<id>`, `media://song/<id>`,
- * `media://icon/<game>` and `media://app-icon/<app>`, and no other files.
+ * Lets the window show `media://video/<id>`, `media://picture/<id>`, `media://icon/<game>`
+ * and `media://app-icon/<app>`, and no other files.
  */
-export function serveMedia({ library, songs, readIcon, readAppIcon }: MediaSources): void {
+export function serveMedia({ library, readIcon, readAppIcon }: MediaSources): void {
   protocol.handle('media', async (request) => {
     const { host, pathname } = new URL(request.url)
     const id = decodeURIComponent(pathname.slice(1))
@@ -34,10 +32,6 @@ export function serveMedia({ library, songs, readIcon, readAppIcon }: MediaSourc
       return servePicture(game && (await readIcon(game)))
     }
     if (host === 'app-icon') return servePicture(await readAppIcon?.(id))
-    if (host === 'song') {
-      const path = await songs.pathOf(id)
-      return path ? serveFile(path, 'audio/wav', request) : new Response(null, { status: 404 })
-    }
     const video = library().get(id)
     if (!video) return new Response(null, { status: 404 })
     return host === 'picture'

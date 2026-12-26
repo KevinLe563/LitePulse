@@ -28,7 +28,6 @@ interface PlayerProps {
   frame: RefObject<HTMLDivElement | null>
   player: Playback
   duration: number
-  /** The video, or several on top of each other. */
   children: ReactNode
 }
 
@@ -73,7 +72,6 @@ export function Player({ frame, player, duration, children }: PlayerProps) {
       ref={frame}
       className={styles.player}
       data-idle={isIdle && isPlaying}
-      data-empty={duration === 0}
       onMouseDownCapture={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseLeave={() => setIsIdle(true)}

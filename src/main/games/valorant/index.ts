@@ -15,5 +15,4 @@ export default {
   view: { left: 0, top: 0.055, height: 1 / 3 },
   looksPerSecond: 5,
   reportDelay: REPORT_DELAY,
-  isVisual: true,
 } satisfies GamePack

@@ -1,8 +1,8 @@
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { ClipRequest } from '../../shared/api.ts'
+import { eventsInParts } from '../../shared/events.ts'
 import type { Video } from '../../shared/library.ts'
-import { eventsInParts } from '../../shared/montage.ts'
 import type { Settings } from '../../shared/settings.ts'
 import { copyPart, joinParts } from '../ffmpeg/edit.ts'
 import type { Encoder } from '../ffmpeg/encoders.ts'
@@ -50,7 +50,7 @@ export async function saveClip(request: ClipRequest, tools: SaveTools): Promise<
     const { width, height, hasAudio } = await ffmpeg.probe(source)
     const { fps, quality } = settings
     await joinParts(ffmpeg, {
-      parts: parts.map((part) => ({ ...part, source, hasAudio })),
+      ...{ source, parts, hasAudio },
       encoder,
       format: { width, height, fps, quality },
       target,
@@ -59,6 +59,6 @@ export async function saveClip(request: ClipRequest, tools: SaveTools): Promise<
     })
   }
   const { game, events: happened } = video
-  const events = eventsInParts(saved.map((part) => ({ ...part, events: happened })))
+  const events = eventsInParts(happened, saved)
   return library.add({ kind: 'clip', file, title, game, createdAt: Date.now(), duration, events })
 }

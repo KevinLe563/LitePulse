@@ -5,7 +5,7 @@ import { app } from 'electron'
 /** Whether this is the LitePulse from the Microsoft Store, which the Store keeps up to date. */
 export const isFromStore = process.windowsStore === true
 
-const MOVED = ['settings.json', 'montage.json']
+const MOVED = ['settings.json']
 
 /**
  * Windows hides what an app from the Store writes into the usual folder from all other

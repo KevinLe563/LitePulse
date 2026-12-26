@@ -1,7 +1,5 @@
-import type { GameEvent } from './events.ts'
 import type { GameId } from './games.ts'
 import type { Segment, Video } from './library.ts'
-import type { Montage, MontageRequest, Song } from './montage.ts'
 import type { Settings } from './settings.ts'
 import type { SoundApp } from './soundApps.ts'
 import type {
@@ -24,8 +22,6 @@ export interface AppState {
   downloads: Record<GameId, GameDownload>
   /** Finished videos, newest first. */
   videos: Video[]
-  /** The one that the player is working on. */
-  montage: Montage
   recorder: RecorderStatus
   /** What can't be heard at the moment, or couldn't at the last try. */
   soundProblems: Partial<Record<SoundInput, SoundProblem>>
@@ -81,18 +77,7 @@ export interface Api {
 
   /** Makes a new clip from parts of a video. Returns its ID, or nothing if it was cancelled. */
   saveClip(request: ClipRequest): string | undefined
-  /** Makes one video of several clips. Also returns its ID, or nothing. */
-  saveMontage(request: MontageRequest): string | undefined
   cancelSave(): void
-
-  /** Times the kills of clips to the picture, for cutting them to music. Returns their events. */
-  timeKills(ids: string[]): Record<string, GameEvent[]>
-  /** Remembers what the player has done so far. */
-  updateMontage(montage: Montage): void
-  /** Lets the player pick a song. Returns where it is, or nothing. */
-  chooseSong(): string | undefined
-  /** Gets a song ready to be played. Only works for songs that the player has picked. */
-  loadSong(file: string): Song
 
   clipNow(): void
   stopRecording(): void
@@ -113,7 +98,7 @@ export interface ClipRequest {
 /** What the app tells the window without being asked. */
 export interface Messages {
   state: AppState
-  /** From 0 to 1, while a clip or montage is being saved. */
+  /** From 0 to 1, while a clip is being saved. */
   saveProgress: number
   /** The same for a smaller copy of a video. */
   copyProgress: { id: string; progress: number }

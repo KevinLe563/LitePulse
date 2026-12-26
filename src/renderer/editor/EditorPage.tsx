@@ -172,7 +172,6 @@ export function EditorPage({ video, onOpen, onClose }: EditorPageProps) {
           </p>
         ) : (
           <SaveBar
-            kind="clip"
             suggestedTitle={kept.length > 0 ? describeEvents(kept, game) : video.title}
             length={lengthOf(parts)}
             onSave={save}

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -141,7 +141,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
   afterAll(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }))
 
   /** A service that watches a game which the test opens and closes. */
-  async function watch(name: string, source: () => string) {
+  async function watch(name: string, source: () => string, idleAfter = 60) {
     const rules = () => ({ cap: 1e12, recordingsFirst: false })
     const library = new Library({ folder: join(folder, name), ffmpeg, rules })
     await library.load()
@@ -156,6 +156,7 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
       starts: 0,
       launches: [] as GameId[],
       greetings: 0,
+      idleTime: 0,
       clips: [] as Video[],
     }
     const service = new RecordingService({
@@ -165,6 +166,8 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
         return { method: 'input', args: ['-re', '-i', source()], capture: SIZE }
       },
       settings: () => settings,
+      idleTime: () => world.idleTime,
+      idleAfter,
       loadPack: async () => valorant,
       tools: async () => ({ ffmpeg, scaler: 'cpu', encoder: SOFTWARE_ENCODER, library }),
       chooseSound: () => undefined,
@@ -264,6 +267,65 @@ describe.skipIf(!hasFfmpeg)('RecordingService', () => {
 
     world.running = resized(701, OTHER_SIZE)
     await vi.waitFor(() => expect(world.starts).toBe(2), { timeout: 15_000 })
+    await service.shutDown()
+  })
+
+  it.concurrent('pauses while the player is away, and makes one recording of it', async () => {
+    const { world, service, library, reach } = await watch('idle', () => match, 5)
+    world.running = game(800)
+    await reach('recording')
+    // The kill at the start counts as well.
+    world.idleTime = 1000
+    await reach('paused')
+    expect(service.clipNow()).toBeUndefined()
+    await sleep(4000)
+    // Using another window isn't playing.
+    const { window } = game(800)
+    world.running = { ...game(800), window: window && { ...window, isActive: false } }
+    world.idleTime = 0
+    await sleep(2500)
+    expect(service.status.state).toBe('paused')
+    world.running = game(800)
+    await reach('recording')
+    await sleep(3000)
+    world.running = undefined
+    await reach('waiting')
+
+    expect(world.greetings).toBe(1)
+    expect(world.results).toHaveLength(1)
+    expect(world.problems).toEqual([])
+    const recordings = library.list().filter((video) => video.kind === 'recording')
+    expect(recordings).toHaveLength(1)
+    // The video starts again after the pause, so the kill is in there twice.
+    expect(recordings[0].events.map((event) => event.kind)).toEqual(['kill', 'kill'])
+    expect(await readdir(join(library.folder, 'Recordings'))).toHaveLength(1)
+    await service.shutDown()
+  })
+
+  it.concurrent('goes on in the same recording once the window has its size back', async () => {
+    const { world, settings, service, reach } = await watch('back', () => match, 5)
+    settings.games.valorant = { ...DEFAULT_GAME_SETTINGS.valorant, cropSides: true }
+    world.running = resized(802, SIZE)
+    await reach('recording')
+    world.running = resized(802, { width: 0, height: 0 }, false, true)
+    await reach('paused')
+    world.running = resized(802, OTHER_SIZE)
+    await sleep(2500)
+    expect(service.status.state).toBe('paused')
+    world.running = resized(802, SIZE)
+    await reach('recording')
+    await service.shutDown()
+    expect(world.results).toHaveLength(1)
+  })
+
+  it.concurrent('records everything if the player wants that', async () => {
+    const { world, settings, service, reach } = await watch('everything', () => match, 5)
+    settings.games.valorant = { ...DEFAULT_GAME_SETTINGS.valorant, pauseWhenIdle: false }
+    world.idleTime = 1000
+    world.running = game(801)
+    await reach('recording')
+    await sleep(9000)
+    expect(service.status.state).toBe('recording')
     await service.shutDown()
   })
 

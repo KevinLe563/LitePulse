@@ -11,6 +11,7 @@ import { now } from '../../src/main/clock.ts'
 import { AUDIO_CHANNELS, AUDIO_RATE } from '../../src/main/ffmpeg/capture.ts'
 import type { SoundDevices } from '../../src/main/recording/computerSound.ts'
 import { loadAudioApi } from '../../src/main/windows/audioApi.ts'
+import { createIdleTimer } from '../../src/main/windows/idleTime.ts'
 import { createProcessList } from '../../src/main/windows/processes.ts'
 import { createSoundDevices } from '../../src/main/windows/soundDevices.ts'
 
@@ -120,4 +121,19 @@ it('hears apps as completely and as exactly as the speakers, even when it is bus
     expect(longest).toBeLessThan(2)
     expect(length).toBeGreaterThan(seconds - 1)
   }
+})
+
+it('knows when the player has used the mouse', async () => {
+  const idleTime = createIdleTimer()
+  const move = koffi
+    .load('user32.dll')
+    .func('void __stdcall mouse_event(uint32_t, int32_t, int32_t, uint32_t, uintptr_t)')
+  move(1, 1, 1, 0, 0)
+  await sleep(2500)
+  const idle = idleTime()
+  expect(idle).toBeGreaterThan(2)
+  expect(idle).toBeLessThan(60)
+  move(1, 1, 1, 0, 0)
+  await sleep(100)
+  expect(idleTime()).toBeLessThan(1)
 })

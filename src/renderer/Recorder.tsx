@@ -35,6 +35,8 @@ function Status({ recorder }: { recorder: RecorderStatus }) {
       return <Line isLive>Starting to record</Line>
     case 'saving':
       return <Line isLive>Saving your clips</Line>
+    case 'paused':
+      return <Line>Paused while you're away</Line>
     case 'stopped':
       return (
         <>

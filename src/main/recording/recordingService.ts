@@ -18,6 +18,10 @@ export interface ServiceOptions {
   /** Picks what to record, given how often recording this game has failed already. */
   chooseSource: (window: GameWindow, settings: SourceSettings, failures: number) => CaptureSource
   settings: () => Settings
+  /** For how many seconds the player hasn't touched the mouse or the keyboard. */
+  idleTime: () => number
+  /** After how many seconds a player is away. */
+  idleAfter?: number
   loadPack: (game: GameId) => Promise<GamePack>
   /** Waits until it is known what the graphics card can do, and the library is open. */
   tools: () => Promise<Pick<RecordingTools, 'ffmpeg' | 'scaler' | 'encoder' | 'library' | 'log'>>
@@ -39,6 +43,12 @@ export interface ServiceOptions {
 }
 
 const LOOK_INTERVAL = 2000
+/** During a pause, every moment counts once the player is back. */
+const WAKE_INTERVAL = 250
+/** Moving the mouse all the time in another window is no reason to look. In seconds. */
+const WAKE_AFTER = 5
+/** Long enough to watch the others until the next round. In seconds. */
+const IDLE_AFTER = 180
 const STORAGE_INTERVAL = 10_000
 /** A recording needs this much space on the disk to start, and stops at half of it. */
 const FREE_SPACE = 2 * GIGABYTE
@@ -65,7 +75,7 @@ interface Launch {
 /** Watches for games and records them from start to end, one at a time. */
 export class RecordingService {
   private readonly options: ServiceOptions
-  private timer: NodeJS.Timeout | undefined
+  private timers: NodeJS.Timeout[] = []
   private looking: Promise<void> | undefined
   /** The games that were open at the last look, recorded or not. */
   private open: RunningGame[] = []
@@ -76,6 +86,8 @@ export class RecordingService {
         recording: LiveRecording
         window: GameWindow
         isCropped: boolean
+        /** When the player last did something in the game, in milliseconds since 1970. */
+        activeAt: number
         /** For how many looks the window has been gone. */
         misses: number
         /** For how many looks it has had another size. */
@@ -91,13 +103,20 @@ export class RecordingService {
   }
 
   start(): void {
-    this.timer = setInterval(() => this.look(), LOOK_INTERVAL)
+    let lastIdle = 0
+    const wake = () => {
+      if (!this.current?.recording.isPaused) return
+      const idle = this.options.idleTime()
+      if (idle < lastIdle && lastIdle > WAKE_AFTER) this.look()
+      lastIdle = idle
+    }
+    this.timers = [setInterval(() => this.look(), LOOK_INTERVAL), setInterval(wake, WAKE_INTERVAL)]
     this.look()
   }
 
   /** Stops watching, and waits until everything is safely in the library. */
   async shutDown(): Promise<void> {
-    clearInterval(this.timer)
+    for (const timer of this.timers) clearInterval(timer)
     await this.looking
     this.finish()
     await Promise.all(this.saving)
@@ -115,7 +134,7 @@ export class RecordingService {
 
   /** Makes a clip of the last seconds, and tells of which ones. There may be nothing to clip. */
   clipNow(): { game: GameId; window: GameWindow; seconds: number } | undefined {
-    if (!this.current) return undefined
+    if (!this.current || this.current.recording.isPaused) return undefined
     const { recording, window } = this.current
     const seconds = recording.clipLastSeconds(this.options.settings().clipHotkeySeconds)
     return { game: recording.game, window, seconds }
@@ -124,7 +143,8 @@ export class RecordingService {
   get status(): RecorderStatus {
     const { problem, current, launch } = this
     if (current) {
-      const { game, startedAt: since, clipCount: clips } = current.recording
+      const { game, since, isPaused, clipCount: clips } = current.recording
+      if (isPaused) return { state: 'paused', game, problem }
       const events = Object.fromEntries(countEvents(current.recording.events))
       return { state: 'recording', game, since, events, clips, problem }
     }
@@ -164,6 +184,7 @@ export class RecordingService {
       this.options.onStatus()
     }
     if (this.current && this.hasEnded(this.current, running)) this.finish()
+    if (this.current && running) await this.followPlayer(this.current, running)
     if (this.current && Date.now() >= this.storageCheckAt) await this.checkStorage()
     if (!this.current && running?.window && !running.window.isMinimized) {
       await this.record(running, running.window)
@@ -194,6 +215,34 @@ export class RecordingService {
     current.resized = isResized ? current.resized + 1 : 0
     if (current.isCropped && current.resized >= RESIZED_LOOKS) return true
     return !running || current.misses >= 2
+  }
+
+  /** Pauses the recording while the player is away, and goes on when they are back. */
+  private async followPlayer(
+    current: NonNullable<typeof this.current>,
+    { processId, window }: RunningGame,
+  ): Promise<void> {
+    const { chooseSound, idleTime, idleAfter = IDLE_AFTER } = this.options
+    const { recording } = current
+    // What the player does in other windows doesn't count.
+    if (window?.isActive) {
+      current.activeAt = Math.max(current.activeAt, Date.now() - idleTime() * 1000)
+    }
+    const activeAt = Math.max(current.activeAt, recording.lastEventAt)
+    const { pauseWhenIdle } = this.options.settings().games[recording.game] ?? {}
+    const isAway = pauseWhenIdle && Date.now() - activeAt >= idleAfter * 1000
+    if (isAway && !recording.isPaused) return recording.pause(activeAt)
+    if (isAway || !recording.isPaused || !window || window.isMinimized) return
+    // The game may not have its size back yet, see `hasEnded`.
+    if (current.isCropped && current.resized > 0) return
+
+    const { launch } = this
+    try {
+      await recording.resume(chooseSound(processId))
+    } catch (error) {
+      this.finish()
+      this.countFailure(launch, error)
+    }
   }
 
   private async record({ game, processId }: RunningGame, window: GameWindow): Promise<void> {
@@ -231,7 +280,9 @@ export class RecordingService {
           onProblem,
         },
       )
-      this.current = { recording, window, isCropped: rules.cropSides, misses: 0, resized: 0 }
+      const activeAt = Date.now()
+      const counts = { misses: 0, resized: 0 }
+      this.current = { recording, window, isCropped: rules.cropSides, activeAt, ...counts }
       this.problem = undefined
       if (!launch.hasStarted) onStarted(game, window)
       launch.hasStarted = true
@@ -277,7 +328,8 @@ export class RecordingService {
   private async checkStorage(): Promise<void> {
     this.storageCheckAt = Date.now() + STORAGE_INTERVAL
     const { library } = await this.options.tools()
-    if (this.current) await library.measure(this.current.recording.videoId)
+    const recording = this.current?.recording
+    if (recording) await library.measure(recording.videoId, recording.files)
     if ((await freeSpace(library.folder)) >= FREE_SPACE / 2) return
     this.stopRecording()
     this.warn('Recording stopped because your disk is almost full')

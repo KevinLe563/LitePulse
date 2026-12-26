@@ -138,6 +138,11 @@ export class Recorder {
     })
   }
 
+  /** When the video began, by the clock of `now()`. On a busy computer, this is too late at first. */
+  get startedAt(): number {
+    return this.startTime
+  }
+
   /** Seconds of video so far. */
   get time(): number {
     return Math.max(0, now() - this.startTime)

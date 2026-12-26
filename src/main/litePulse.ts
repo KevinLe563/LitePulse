@@ -63,6 +63,8 @@ const LEFTOVERS = ['montage.json', 'songs']
 
 export interface WindowsParts {
   findGames: FindGames
+  /** For how many seconds the player hasn't touched the mouse or the keyboard. */
+  idleTime: () => number
   installedGames: InstalledGames
   /** Puts a file on the clipboard. The window is the one that does it. */
   copyFile: (file: string, window: Buffer) => Promise<void>
@@ -109,7 +111,8 @@ export class LitePulse {
   private copying: AbortController | undefined
 
   constructor(parts: WindowsParts) {
-    const { findGames, installedGames, copyFile, soundDevices, readAppIcon, playChime } = parts
+    const { findGames, idleTime, installedGames, copyFile } = parts
+    const { soundDevices, readAppIcon, playChime } = parts
     this.soundDevices = soundDevices
     this.readAppIcon = readAppIcon
     this.playChime = playChime
@@ -135,6 +138,7 @@ export class LitePulse {
     })
     this.service = new RecordingService({
       findGames,
+      idleTime,
       chooseSource,
       ...testGame,
       settings: () => this.settings.get(),

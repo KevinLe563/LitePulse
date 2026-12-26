@@ -118,6 +118,25 @@ function joinFilters(parts: Segment[], hasAudio: boolean): string {
 /** Sound from any file, as a stereo track without gaps that starts at 0. */
 const EVEN_SOUND = 'aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo'
 
+/**
+ * Puts recordings behind each other without encoding them again. They have to be made in the
+ * same way. Of each one, only the first `length` seconds are used.
+ */
+export function joinFiles(
+  ffmpeg: Ffmpeg,
+  files: Array<{ path: string; length: number }>,
+  target: string,
+) {
+  const list = files.flatMap(({ path, length }) => [
+    `file 'file:${path.replaceAll("'", "'\\''")}'`,
+    ...['inpoint 0', `outpoint ${seconds(length)}`],
+  ])
+  const input = ['-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file,pipe', '-i', 'pipe:0']
+  return writeSafely(target, (file) =>
+    ffmpeg.run([...input, '-map', '0', '-c', 'copy', file], { input: list.join('\n') }),
+  )
+}
+
 /** Saves one frame of a video as a small picture. */
 export function savePicture(ffmpeg: Ffmpeg, source: string, time: number, target: string) {
   return writeSafely(target, (file) =>

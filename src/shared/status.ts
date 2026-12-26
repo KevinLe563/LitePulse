@@ -16,6 +16,8 @@ export type RecorderStatus = { problem?: string } & (
       events: Partial<Record<GameEventKind, number>>
       clips: number
     }
+  /** The player is away. The recording goes on once they are back. */
+  | { state: 'paused'; game: GameId }
   /** The game is over and the last clips are being made. */
   | { state: 'saving' }
 )

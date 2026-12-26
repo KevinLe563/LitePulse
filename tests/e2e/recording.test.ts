@@ -162,6 +162,22 @@ describe.skipIf(!hasFfmpeg)('recording a game', () => {
     await expect.poll(files).toEqual([])
   })
 
+  it('pauses while the player is away', async () => {
+    await app.open()
+    await openGame()
+    await recorder()
+      .getByText(/Kills\s*2/)
+      .waitFor()
+    await writeFile(app.gameFile, `${match}\nvalorant\nidle`)
+    await recorder().getByText("Paused while you're away").waitFor()
+    await openGame()
+    await recorder().getByRole('button', { name: 'Clip last 30s' }).waitFor()
+    await closeGame()
+    await recorder().getByText('Waiting for a game').waitFor()
+    const { videos } = await app.state()
+    expect(videos.filter((video) => video.kind === 'recording')).toHaveLength(1)
+  })
+
   it('counts rounds in Teamfight Tactics, and clips the end of the match', async () => {
     const rounds = join(app.folder, 'rounds.mp4')
     await makeRounds(rounds, 60, [

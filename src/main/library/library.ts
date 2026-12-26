@@ -152,10 +152,10 @@ export class Library {
     this.onChange()
   }
 
-  /** Measures a recording in progress, so that it counts towards the storage cap. */
-  async measure(id: string): Promise<void> {
-    const video = this.videos.get(id)
-    if (video) await this.update(id, { size: await this.sizeOf(video) })
+  /** Measures the files of a recording in progress, so that it counts towards the storage cap. */
+  async measure(id: string, files: string[]): Promise<void> {
+    const sizes = await Promise.all(files.map((file) => stat(join(this.folder, file))))
+    await this.update(id, { size: sizes.reduce((sum, { size }) => sum + size, 0) })
     await this.enforceCap()
   }
 

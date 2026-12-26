@@ -30,6 +30,7 @@ export class TrayIcon {
 
     const { open, clip, stop, resume, quit } = this.actions
     const isRecording = status.state === 'recording'
+    const isPaused = status.state === 'paused'
     const text = describeStatus(status)
     this.tray.setImage(loadIcon(isRecording ? recordingIcon : waitingIcon))
     this.tray.setToolTip(`LitePulse: ${text}`)
@@ -39,7 +40,7 @@ export class TrayIcon {
         { type: 'separator' },
         { label: 'Open LitePulse', click: open },
         { label: 'Clip now', click: clip, visible: isRecording },
-        { label: 'Stop recording', click: stop, visible: isRecording },
+        { label: 'Stop recording', click: stop, visible: isRecording || isPaused },
         { label: 'Start recording', click: resume, visible: status.state === 'stopped' },
         { type: 'separator' },
         { label: 'Quit', click: quit },
@@ -55,6 +56,8 @@ function describeStatus(status: RecorderStatus): string {
     case 'starting':
     case 'recording':
       return `Recording ${GAMES[status.game].name}`
+    case 'paused':
+      return "Paused while you're away"
     case 'stopped':
       return 'Recording stopped'
     case 'saving':

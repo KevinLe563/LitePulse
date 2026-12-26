@@ -18,6 +18,7 @@ import type { GameEvent } from '../src/shared/events.ts'
 import type { Video } from '../src/shared/library.ts'
 import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../src/shared/settings.ts'
 import { FFMPEG, hasFfmpeg, makeMatch, makeRaid, makeRounds } from './support/ffmpeg.ts'
+import { findSignals, playSignals } from './support/signals.ts'
 
 /** A quiet hum, delivered the way the sound capture does it. */
 const hum: SoundSource = (onSound) => {
@@ -209,6 +210,56 @@ describe.skipIf(!hasFfmpeg)('recording with FFmpeg', () => {
     // The auto-clip comes after the raid.
     const clips = videos.filter((video) => video.kind === 'clip')
     expect(clips.filter((clip) => clip.title === 'Double kill')).toHaveLength(2)
+  }, 60_000)
+
+  it.concurrent('leaves out a pause, with everything in step', async () => {
+    const all = await tools('pause', () => {})
+    const game = await playSignals(30)
+    const source: CaptureSource = {
+      ...{ method: 'input', args: game.args },
+      capture: { width: 640, height: 360 },
+    }
+    const times: number[] = []
+    // Finds something in every picture, but only at first and after the pause.
+    const look = (_: unknown, time: number): GameEvent[] => {
+      const isNew = times.length === 0 ? time > 2 : time > times[0] + 8 && times.length === 1
+      if (!isNew) return []
+      times.push(time)
+      return [{ kind: 'kill', time }]
+    }
+    const pack = { ...valorant, createDetector: () => ({ look, flush: () => [] }) }
+    const options = { ...all, pack, sound: game.sound, settings: { ...all.settings, fps: 30 } }
+    const recording = await LiveRecording.start('valorant', source, options as RecordingTools)
+    await sleep(8000)
+    // What comes more than 5 seconds after that isn't kept.
+    await recording.pause(recording.startedAt + 1500)
+    expect(recording.isPaused).toBe(true)
+    await sleep(3000)
+    await recording.resume(game.sound)
+    await sleep(5000)
+    recording.clipLastSeconds(20)
+    await sleep(3000)
+    const { duration } = await recording.finish()
+    game.stop()
+
+    expect(all.problems).toEqual([])
+    const [full] = all.library.list().filter((video) => video.kind === 'recording')
+    const file = all.library.pathOf(full)
+    expect((await ffmpeg.probe(file)).duration).toBeCloseTo(duration, 1)
+    expect(duration).toBeGreaterThan(14)
+    expect(duration).toBeLessThan(17)
+    const [first, second] = full.events
+    expect(first.time).toBeCloseTo(times[0], 1)
+    // The pause and the end of the first part are gone.
+    expect(times[1] - second.time).toBeGreaterThan(4)
+    // It happened right after that.
+    expect(second.time).toBeCloseTo(6.5, 1)
+    // It only goes back to the pause.
+    expect(all.saved[0].duration).toBeLessThan(7)
+    const signals = await findSignals(ffmpeg, file)
+    expect(signals.length).toBeGreaterThan(8)
+    for (const { delay } of signals) expect(Math.abs(delay)).toBeLessThan(0.025)
+    expect(await readdir(join(folder, 'pause', 'Recordings'))).toHaveLength(1)
   }, 60_000)
 
   it.concurrent('goes on when it can no longer tell what happens in the game', async () => {

@@ -48,13 +48,14 @@ async function loadWindowsParts(): Promise<WindowsParts> {
     const installedGames = { readIcon: async () => undefined, findFolder: () => undefined }
     // Files need Windows, but the tests can see from this which one it would be.
     const copyFile = (file: string) => clipboard.writeText(file)
-    return { findGames: () => [], installedGames, copyFile }
+    return { findGames: () => [], idleTime: () => 0, installedGames, copyFile }
   }
   const { loadAudioApi } = await import('./windows/audioApi.ts')
   const { createAppIcons } = await import('./windows/appIcons.ts')
   const { createChime } = await import('./windows/chime.ts')
   const { createFileCopier } = await import('./windows/copyFile.ts')
   const { createGameFinder } = await import('./windows/findGame.ts')
+  const { createIdleTimer } = await import('./windows/idleTime.ts')
   const { loadInstalledGames } = await import('./windows/installedGames.ts')
   const { createSoundDevices } = await import('./windows/soundDevices.ts')
   const { createProcessList } = await import('./windows/processes.ts')
@@ -63,6 +64,7 @@ async function loadWindowsParts(): Promise<WindowsParts> {
   const listProcesses = createProcessList()
   return {
     findGames: createGameFinder(listProcesses),
+    idleTime: createIdleTimer(),
     copyFile: createFileCopier(),
     installedGames: loadInstalledGames(),
     soundDevices: createSoundDevices(audio, listProcesses, () => startWorker({})),

@@ -66,6 +66,12 @@ export function GameSettings({ game, settings, onClose }: GameSettingsProps) {
           value={settings.keepRecording}
           onChange={(keepRecording) => set({ keepRecording })}
         />
+        <SwitchRow
+          title="Pause while you're away"
+          hint="Leaves out the time when you're not playing. Turn off to record everything."
+          value={settings.pauseWhenIdle}
+          onChange={(pauseWhenIdle) => set({ pauseWhenIdle })}
+        />
         {(hasWideScreen || settings.cropSides) && (
           <SwitchRow
             title="Remove black bars"

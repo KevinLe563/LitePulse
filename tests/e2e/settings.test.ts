@@ -116,7 +116,6 @@ describe.skipIf(!hasFfmpeg)('the settings', () => {
   })
 
   it('are saved before the app closes, even when the disk is slow', async () => {
-    await app.open()
     await app.evaluate(() => {
       const files = process.getBuiltinModule('node:fs/promises')
       const { syncBuiltinESMExports } = process.getBuiltinModule('node:module')

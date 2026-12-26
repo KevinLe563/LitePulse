@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { CaptureSource, Size } from '../src/main/ffmpeg/capture.ts'
+import { type CaptureSource, captureArgs, type Size } from '../src/main/ffmpeg/capture.ts'
 import { SOFTWARE_ENCODER } from '../src/main/ffmpeg/encoders.ts'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
 import valorant from '../src/main/games/valorant/index.ts'
@@ -49,6 +49,7 @@ describe('chooseSource', () => {
       method: 'window',
       handle: 42,
       sides: 0,
+      whole: { width: 1600, height: 900 },
       capture: { width: 1600, height: 900 },
     })
     expect(choose('auto', 19_045)).toEqual({
@@ -56,6 +57,7 @@ describe('chooseSource', () => {
       output: 1,
       screen: window.screen,
       sides: 0,
+      whole: { width: 1920, height: 1080 },
       capture: { width: 1920, height: 1080 },
     })
   })
@@ -97,6 +99,21 @@ describe('leaving out the sides', () => {
       expect(choose(method, { width: 1280, height: 1024 })).toEqual([0, 1280, 1024])
       expect(choose(method, wide, wide, { cropSides: false })).toEqual([0, 3840, 1080])
     }
+  })
+
+  it('gives the game as much space as with the sides', () => {
+    const bitrate = (cropSides: boolean) => {
+      const screen = { x: 0, y: 0, output: 0, ...wide }
+      const window = { handle: 1, isMinimized: false, size: wide, screen }
+      const settings = { captureMethod: 'window', maxHeight: 1080, fps: 120, cropSides } as const
+      const args = captureArgs({
+        source: chooseSource(window, settings, 0),
+        ...{ scaler: 'cpu', encoder: SOFTWARE_ENCODER, fps: 120, quality: 'balanced' },
+        ...{ view: valorant.view, looksPerSecond: 5, file: 'video.mp4' },
+      })
+      return args[args.indexOf('-b:v') + 1]
+    }
+    expect(bitrate(true)).toBe(bitrate(false))
   })
 
   it('records the whole screen if the game is only on a part of it', () => {

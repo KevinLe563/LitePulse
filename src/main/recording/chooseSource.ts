@@ -34,9 +34,11 @@ export function chooseSource(
   // The middle of the screen is only that of the game if the game is on all of it.
   const isFull = size.width === screen.width && size.height === screen.height
   const sides = settings.cropSides && (method === 'window' || isFull) ? sidesOf(size) : 0
-  const capture = ({ width, height }: Size) =>
-    captureSize({ width: width - 2 * sides, height }, settings.maxHeight)
+  const sizes = ({ width, height }: Size) => ({
+    whole: captureSize({ width, height }, settings.maxHeight),
+    capture: captureSize({ width: width - 2 * sides, height }, settings.maxHeight),
+  })
   return method === 'window'
-    ? { method, handle, sides, capture: capture(size) }
-    : { method, output: screen.output, screen, sides, capture: capture(screen) }
+    ? { method, handle, sides, ...sizes(size) }
+    : { method, output: screen.output, screen, sides, ...sizes(screen) }
 }

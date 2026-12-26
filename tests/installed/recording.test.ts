@@ -178,7 +178,7 @@ it('leaves out black bars, but nothing of the game', async () => {
   const middle = join(app.folder, 'middle.mp4')
   const capture = { width: 1440, height: 1080 }
   const args = captureArgs({
-    source: { method: 'screen', output: 0, screen, sides: 240, capture },
+    source: { method: 'screen', output: 0, screen, sides: 240, whole: screen, capture },
     ...{ scaler: 'cpu', encoder: SOFTWARE_ENCODER, fps: 30, quality: 'small', file: middle },
     ...{ view: { left: 0, top: 0, height: 0.1 }, looksPerSecond: 1 },
   })

@@ -9,12 +9,15 @@ export interface Size {
   height: number
 }
 
-/** Where the picture comes from. `sides` is how much of it is cut off, left and right each. */
+/**
+ * Where the picture comes from. `sides` is how much of it is cut off, left and right each, and
+ * `whole` is the size that its recording would have with them.
+ */
 export type CaptureSource =
   /** One window, even when others cover it. Needs Windows 11 to work without a yellow border. */
-  | { method: 'window'; handle: number; sides: number; capture: Size }
+  | { method: 'window'; handle: number; sides: number; whole: Size; capture: Size }
   /** Everything on one screen. */
-  | { method: 'screen'; output: number; screen: Size; sides: number; capture: Size }
+  | { method: 'screen'; output: number; screen: Size; sides: number; whole: Size; capture: Size }
   /** Any FFmpeg input, for trying the app without a game. */
   | { method: 'input'; args: string[]; capture: Size }
 
@@ -152,7 +155,12 @@ export function captureArgs(options: CaptureOptions): string[] {
     ...['-filter_complex', graph.join(';')],
     ...['-map', '[video]', '-fps_mode', 'vfr'],
     ...['-enc_time_base:v', isOnGrid ? `1/${fps}` : '1/90000'],
-    ...encoderArgs(encoder, { ...capture, fps, quality }),
+    // Black bars take next to no space. So without them, the game needs as much as before.
+    ...encoderArgs(encoder, {
+      ...(source.method === 'input' ? capture : source.whole),
+      fps,
+      quality,
+    }),
     ...(audioPort ? ['-map', '0:a', ...AUDIO_ARGS] : []),
     // This kind of MP4 can be read while it is still being written, and survives a crash.
     ...['-movflags', '+hybrid_fragmented', '-thread_queue_size', `${DISK_QUEUE}`, file],

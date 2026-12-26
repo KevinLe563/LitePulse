@@ -28,7 +28,7 @@ npm run dev
 
 To try the app without a game, set `LITEPULSE_TEST_GAME` to the path of a text file that holds the path of a gameplay video. The "game" is open for as long as that text file exists. It is VALORANT, unless the second line of the file says `cs2`, `tarkov`, `league`, `tft` or `aimlabs`. This also works on Linux, with `LITEPULSE_FFMPEG` set to an FFmpeg of version 9.1 or newer, but without the sound of the computer.
 
-The Windows workflow builds the installer and tries it out. To try changes that aren't released yet, open its latest run under **Actions** and download **LitePulse-Setup**. GitHub keeps it for a week. The app can only download games from a release. So start it, copy the files in `games` to `%APPDATA%\LitePulse\games`, and then add your games.
+The Windows workflow builds the installer and tries it out. It only runs the tests that a change needs, and `scripts/pickTests.ts` decides which. Once a week, it runs all of them. To try changes that aren't released yet, open its latest run under **Actions** and download **LitePulse-Setup**. GitHub keeps it for a week. The app can only download games from a release. So start it, copy the files in `games` to `%APPDATA%\LitePulse\games`, and then add your games.
 
 ## Where things are
 
@@ -54,7 +54,7 @@ The build turns each of these folders into one file in `dist/games`. The app dow
 
 ## Publishing a version
 
-Set its number in `package.json` and push that. Then create a release on the Releases page, with a new tag such as `v0.4.0`. It stays a pre-release for a few minutes, until all tests have passed on Windows, and the installer and the files for the games are there. After that, the app updates itself to it.
+Set its number in `package.json` and push that. Then create a release on the Releases page, with a new tag such as `v0.4.0`. It stays a pre-release for a few minutes, until all tests have passed on Windows, and the installer and the files for the games are there. If that exact version has already passed, it takes the installer from there. After that, the app updates itself to it.
 
 Updates and games come from the releases of the repository in `package.json`. If you publish a version of your own, change that, and register it with Riot first, for [VALORANT](https://developer.riotgames.com/docs/valorant), [League of Legends](https://developer.riotgames.com/docs/lol) and [Teamfight Tactics](https://developer.riotgames.com/docs/tft). Riot wants that for every product for its players.
 

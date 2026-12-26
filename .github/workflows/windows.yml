@@ -1,8 +1,11 @@
 name: Windows
 
-# Tests LitePulse on Windows and builds the installer.
+# Tests LitePulse on Windows and builds the installer. A change only gets the tests that it
+# needs, see scripts/pickTests.ts. Once a week, everything is tested.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
   release:
     types: [published]
   # The pictures and the texts for GitHub have nothing to do with the app.
@@ -33,7 +36,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
+  pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      recording: ${{ steps.pick.outputs.recording }}
+      groups: ${{ steps.pick.outputs.groups }}
+      # The run that has already tested this version, and has its installer.
+      installer: ${{ steps.pick.outputs.installer }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: pick
+        run: node scripts/pickTests.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   tests:
+    needs: pick
+    if: needs.pick.outputs.installer == ''
+    name: tests (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.pick.outputs.groups) }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -44,14 +77,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ffmpeg
-      - run: npm test
-      - run: npm run test:e2e
-        if: ${{ !cancelled() }}
+      - run: ${{ matrix.command }}
+        # PowerShell would keep the "--" for itself.
+        shell: bash
 
   # Compares the sound in recordings with what Windows really played. A version has been
   # through this before it is released.
   sound:
-    if: github.event_name != 'release'
+    needs: pick
+    if: github.event_name != 'release' && needs.pick.outputs.recording == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -74,6 +108,8 @@ jobs:
           retention-days: 7
 
   installer:
+    needs: pick
+    if: needs.pick.outputs.installer == ''
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -95,6 +131,10 @@ jobs:
           "LITEPULSE_APP=$folder/LitePulse.exe" >> $env:GITHUB_ENV
 
       - run: npm run test:installed
+        if: needs.pick.outputs.recording == 'true'
+      - run: npm run test:installed -- --exclude "**/recording.test.ts" --exclude "**/usage.test.ts"
+        if: needs.pick.outputs.recording != 'true'
+        shell: bash
       - run: npm run test:update
         if: ${{ !cancelled() }}
 
@@ -131,15 +171,23 @@ jobs:
           retention-days: 7
 
   release:
-    if: github.event_name == 'release'
-    needs: [hold, tests, installer]
+    # The tests and the installer are skipped if this version already has them.
+    if: >-
+      !cancelled() && !failure() && github.event_name == 'release' &&
+      needs.hold.result == 'success' && needs.pick.result == 'success' &&
+      (needs.pick.outputs.installer != '' ||
+      (needs.tests.result == 'success' && needs.installer.result == 'success'))
+    needs: [hold, pick, tests, installer]
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/download-artifact@v7
         with:
           name: LitePulse-Setup
+          run-id: ${{ needs.pick.outputs.installer || github.run_id }}
+          github-token: ${{ github.token }}
       - run: |
           installer="LitePulse-Setup-${GITHUB_REF_NAME#v}.exe"
           gh release upload "$GITHUB_REF_NAME" "$installer" "$installer.blockmap" latest.yml games/* --clobber

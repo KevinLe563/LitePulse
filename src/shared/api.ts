@@ -1,3 +1,4 @@
+import type { GameEvent } from './events.ts'
 import type { GameId } from './games.ts'
 import type { Segment, Video } from './library.ts'
 import type { Montage, MontageRequest, Song } from './montage.ts'
@@ -84,6 +85,8 @@ export interface Api {
   saveMontage(request: MontageRequest): string | undefined
   cancelSave(): void
 
+  /** Times the kills of clips to the picture, for cutting them to music. Returns their events. */
+  timeKills(ids: string[]): Record<string, GameEvent[]>
   /** Remembers what the player has done so far. */
   updateMontage(montage: Montage): void
   /** Lets the player pick a song. Returns where it is, or nothing. */

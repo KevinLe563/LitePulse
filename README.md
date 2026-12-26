@@ -15,7 +15,7 @@ Pick the games you play and forget about it. LitePulse starts recording when you
 
 If something else is worth keeping, press `F8` to save the last 30 seconds. And since your whole match is recorded too, you can always go back and clip it later.
 
-Copy a clip and paste it straight into Discord, or turn your favorites into a montage with some music. If you'd rather not have Spotify in your videos, you can leave it out.
+Copy a clip and paste it straight into Discord, or turn your favorites into a montage that's cut to your music. If you'd rather not have Spotify in your videos, you can leave it out.
 
 Old videos make room for new ones, so your drive won't fill up. Just star the ones you want to keep.
 

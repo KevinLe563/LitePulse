@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { type PointerEvent, useCallback, useMemo, useRef, useState } from 'react'
+import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Segment, Video } from '../../shared/library.ts'
 import { eventsInParts, type Montage, type MontagePart, type Song } from '../../shared/montage.ts'
 import { followPointer } from '../editor/followPointer.ts'
@@ -9,6 +9,7 @@ import { type Position, usePosition } from '../editor/position.ts'
 import { type Scale, TimeScale } from '../editor/TimeScale.tsx'
 import { usePageTurning } from '../editor/usePageTurning.ts'
 import { moveView, type View } from '../editor/view.ts'
+import { Beats } from './Beats.tsx'
 import styles from './MontageTimeline.module.css'
 import { movePart, placeFor, placeSong, shotAt, shotsOf } from './shots.ts'
 import type { Peek } from './useMontagePlayer.ts'
@@ -19,6 +20,8 @@ interface MontageTimelineProps {
   clips: Map<string, Video>
   music: Montage['music']
   song: Song | undefined
+  /** Set once the clips have been matched. */
+  pace: Montage['pace']
   position: Position
   isPlaying: boolean
   onSeek: (time: number) => void
@@ -26,6 +29,8 @@ interface MontageTimelineProps {
   onPeek: (peek: Peek | undefined) => void
   /** `isDone` is false for as long as something is being dragged. */
   onPartsChange: (parts: MontagePart[], isDone: boolean) => void
+  /** Called when a clip has been moved to another place. */
+  onArrange: (parts: MontagePart[]) => void
   onMusicChange: (music: Montage['music'], isDone: boolean) => void
 }
 
@@ -36,8 +41,8 @@ const SNAP = 8
 
 /** The clips of a montage next to each other, and the song below them. */
 export function MontageTimeline(props: MontageTimelineProps) {
-  const { parts, clips, music, song, position, isPlaying } = props
-  const { onSeek, onPeek, onPartsChange, onMusicChange } = props
+  const { parts, clips, music, song, pace, position, isPlaying } = props
+  const { onSeek, onPeek, onPartsChange, onArrange, onMusicChange } = props
   const duration = lengthOf(parts)
   const [zoomed, setZoomed] = useState<View>()
   /** The timeline stands still while an edge is being dragged, and grows or shrinks later. */
@@ -45,6 +50,18 @@ export function MontageTimeline(props: MontageTimelineProps) {
   const [move, setMove] = useState<{ index: number; left: number }>()
   const wasMoved = useRef(false)
   const shift = trim?.shift ?? 0
+  /** Clips glide to where the music wants them. */
+  const [isGliding, setIsGliding] = useState(false)
+  const [lastPace, setLastPace] = useState(pace)
+  if (pace !== lastPace) {
+    setLastPace(pace)
+    setIsGliding(true)
+  }
+  useEffect(() => {
+    if (!isGliding) return
+    const timer = setTimeout(() => setIsGliding(false), 400)
+    return () => clearTimeout(timer)
+  }, [isGliding])
   const whole = useMemo(() => ({ start: 0, end: duration }), [duration])
   const view = useMemo(
     () => trim?.view ?? (zoomed ? fitView(zoomed, duration) : whole),
@@ -81,7 +98,7 @@ export function MontageTimeline(props: MontageTimelineProps) {
       const left = timeAt(x) - offset
       setMove(isDone ? undefined : { index, left })
       const to = placeFor(shots, index, left)
-      if (isDone && to !== index) onPartsChange(movePart(parts, index, to), true)
+      if (isDone && to !== index) onArrange(movePart(parts, index, to))
     })
   }
   const dragEdge = (
@@ -117,7 +134,10 @@ export function MontageTimeline(props: MontageTimelineProps) {
       if (!wasMoved.current) return
       const start = music.start + timeAt(x) - from
       const snapped = Math.abs(start) < snap ? 0 : start
-      onMusicChange({ ...music, start: placeSong(snapped, song.duration, duration) }, isDone)
+      onMusicChange(
+        { ...music, start: placeSong(snapped, song.duration, duration), isPlaced: true },
+        isDone,
+      )
     })
   }
   const click = (clientX: number, { timeAt }: Scale) => {
@@ -134,7 +154,7 @@ export function MontageTimeline(props: MontageTimelineProps) {
     >
       {(scale) => (
         <>
-          <div className={styles.clips} data-moving={move !== undefined}>
+          <div className={styles.clips} data-moving={move !== undefined} data-gliding={isGliding}>
             {shots.map((shot, index) => {
               const length = shot.end - shot.start
               const isMoving = move?.index === index
@@ -143,8 +163,7 @@ export function MontageTimeline(props: MontageTimelineProps) {
                 // biome-ignore lint/a11y/noStaticElementInteractions: The keys work everywhere.
                 // biome-ignore lint/a11y/useKeyWithClickEvents: There are arrow keys for this.
                 <div
-                  // biome-ignore lint/suspicious/noArrayIndexKey: A part has no other identity.
-                  key={index}
+                  key={shot.videoId}
                   className={styles.clip}
                   data-moving={isMoving}
                   data-current={index === current}
@@ -199,6 +218,14 @@ export function MontageTimeline(props: MontageTimelineProps) {
                 />
               )}
               {song && <Waveform song={song} start={music.start + shift} view={view} />}
+              {song && (
+                <Beats
+                  song={song}
+                  start={music.start + shift}
+                  view={view}
+                  events={move || trim ? [] : events}
+                />
+              )}
               <span className={styles.name}>
                 {song ? nameOf(music.file) : `Loading ${nameOf(music.file)}…`}
               </span>

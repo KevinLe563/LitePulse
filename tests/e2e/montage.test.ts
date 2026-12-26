@@ -1,6 +1,8 @@
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hasFfmpeg } from '../support/ffmpeg.ts'
+import { makeSong, toWav } from '../support/song.ts'
 import { TestApp } from './testApp.ts'
 
 const HOUR = 3_600_000
@@ -158,6 +160,70 @@ describe.skipIf(!hasFfmpeg)('montages', () => {
     await page.getByRole('listitem').getByText('Best of today').waitFor()
     await button('New montage').click()
     await page.getByText('Pick the clips you want').waitFor()
+  })
+
+  it('matches the clips to the music', async () => {
+    const song = join(app.folder, 'My song.wav')
+    // The loud part begins after 16.4 seconds, and there are two beats per second.
+    await writeFile(song, toWav(makeSong({ tempo: 120, start: 0.4, bars: 16, dropBar: 8 })))
+    await app.open()
+    const { page } = app
+    await app.evaluate(
+      ({ dialog }, filePaths) => {
+        dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths })
+      },
+      [song],
+    )
+    await openTab('Montages')
+    await button('New montage').click()
+    await choice('Whiff').click()
+    await choice('Double kill').waitFor()
+    // There is nothing to trim to yet.
+    expect(await button('Trim to the action').count()).toBe(0)
+    await choice('Double kill').click()
+    await choice('Ace').click()
+    await button('Trim to the action').click()
+    await expect.poll(parts).toEqual(['Whiff 0-4', 'Double kill 0.1-3.9', 'Ace 3.1-4.9'])
+
+    // It could be matched to the music now.
+    await button('Add music').click()
+    await button('Match the music').click()
+    const onBeats = async () => {
+      const { montage, videos } = await app.state()
+      let time = -(montage.music?.start ?? 0)
+      const times = montage.parts.flatMap(({ videoId, start, end }) => {
+        const kill = videos.find(({ id }) => id === videoId)?.events.at(-1)?.time
+        const from = time
+        time += end - start
+        return kill === undefined ? [time] : [from + kill - start, time]
+      })
+      return times.every((at) => Math.abs((2 * (at - 0.4)) % 1) < 0.1 || (2 * (at - 0.4)) % 1 > 0.9)
+    }
+    await expect.poll(async () => (await app.state()).montage.pace).toBe('normal')
+    await expect.poll(onBeats).toBe(true)
+    // The double kill gets the drop, with one clip before it and one after it.
+    const order = async () => (await parts()).map((part) => part.split(' ')[0])
+    expect(await order()).toEqual(['Whiff', 'Double', 'Ace'])
+    // Two seconds are four beats, so both kills of the double kill are on one.
+    const lines = page.getByTestId('kills-on-beats')
+    await expect.poll(() => lines.getAttribute('data-amount')).toBe('3')
+
+    const normal = await length()
+    await button('Relaxed').click()
+    await expect.poll(length).toBeGreaterThan(normal)
+    expect(await onBeats()).toBe(true)
+    await button('Undo').click()
+    await expect.poll(length).toBe(normal)
+    expect(await button('Normal').getAttribute('aria-pressed')).toBe('true')
+
+    // Whatever the player changes stays that way, and the rest can be matched again.
+    await drag('clips', normal - 0.5, 0.2)
+    await expect.poll(order).toEqual(['Ace', 'Whiff', 'Double'])
+    await button('Match the music').click()
+    await button('Fast').click()
+    await expect.poll(async () => (await app.state()).montage.pace).toBe('fast')
+    expect(await order()).toEqual(['Ace', 'Whiff', 'Double'])
+    expect(await onBeats()).toBe(true)
   })
 
   it('goes on with an unfinished montage', async () => {

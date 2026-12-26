@@ -3,13 +3,15 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { LOUDNESS_RATE, type Song } from '../../shared/montage.ts'
 import type { Ffmpeg } from '../ffmpeg/ffmpeg.ts'
+import { BEAT_RATE, findRhythm } from './beats.ts'
 
 /** Nobody needs more of a song, in seconds. */
 const LONGEST = 30 * 60
 
-/** To measure how loud a song is, it doesn't have to sound good. */
-const SAMPLE_RATE = 4000
-const SAMPLES_PER_VALUE = SAMPLE_RATE / LOUDNESS_RATE
+/** Nor its beats after this many seconds, because it takes a moment to find them. */
+const LONGEST_RHYTHM = 10 * 60
+
+const SAMPLES_PER_VALUE = BEAT_RATE / LOUDNESS_RATE
 
 /**
  * Lets the window play the song of a montage. It gets a copy in which it can jump to any place
@@ -53,12 +55,17 @@ export class Songs {
       [
         ...['-t', `${LONGEST}`, '-i', file],
         ...['-map', '0:a:0', '-ac', '2', '-ar', '48000', join(this.folder, `${id}.wav`)],
-        ...['-map', '0:a:0', '-ac', '1', '-ar', `${SAMPLE_RATE}`, '-f', 's16le', 'pipe:1'],
+        ...['-map', '0:a:0', '-ac', '1', '-ar', `${BEAT_RATE}`, '-f', 's16le', 'pipe:1'],
       ],
       { onOutput: (data) => samples.push(data) },
     )
-    const loudness = measure(Buffer.concat(samples))
-    return { id, duration: loudness.length / LOUDNESS_RATE, loudness }
+    const sound = Buffer.concat(samples)
+    const loudness = measure(sound)
+    const length = Math.min(Math.floor(sound.length / 2), LONGEST_RHYTHM * BEAT_RATE)
+    const rhythm = await findRhythm(
+      Float32Array.from({ length }, (_, i) => sound.readInt16LE(2 * i) / 32_768),
+    )
+    return { id, duration: loudness.length / LOUDNESS_RATE, loudness, ...rhythm }
   }
 
   /** Windows can refuse to delete a file that is still open, but there is always a next time. */

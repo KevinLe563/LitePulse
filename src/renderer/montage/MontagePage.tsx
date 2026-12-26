@@ -1,8 +1,9 @@
-import { ArrowLeft, Music, Undo2 } from 'lucide-react'
+import { ArrowLeft, AudioLines, Music, Scissors, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GAMES } from '../../shared/games.ts'
 import type { Video } from '../../shared/library.ts'
-import { EMPTY_MONTAGE, MAX_PARTS, type Montage } from '../../shared/montage.ts'
+import { cutToAction, matchToMusic } from '../../shared/match.ts'
+import { EMPTY_MONTAGE, MAX_PARTS, type Montage, type Pace } from '../../shared/montage.ts'
 import { BetaTag } from '../components/BetaTag.tsx'
 import { showToast } from '../components/toasts.tsx'
 import layout from '../editor/EditorPage.module.css'
@@ -15,6 +16,7 @@ import { call, useAppState } from '../state.tsx'
 import { ClipPicker } from './ClipPicker.tsx'
 import styles from './MontagePage.module.css'
 import { MontageTimeline } from './MontageTimeline.tsx'
+import { PaceChoice } from './PaceChoice.tsx'
 import { placeSong, shotAt, shotsOf } from './shots.ts'
 import { type Peek, useMontagePlayer } from './useMontagePlayer.ts'
 import { useSong } from './useSong.ts'
@@ -50,7 +52,20 @@ export function MontagePage({ initial, onOpen, onClose }: MontagePageProps) {
   const file = edit.value.music?.file
   const song = useSong(file, () => change({ music: undefined }))
   const songStart = placeSong(edit.value.music?.start ?? 0, song?.duration ?? 0, length)
-  const music = file === undefined ? undefined : { file, start: songStart }
+  const music = file === undefined ? undefined : { ...edit.value.music, file, start: songStart }
+
+  /** Once the player changes something themselves, the clips can be matched again. */
+  const changeParts = useCallback(
+    (parts: Montage['parts'], isDone?: boolean) => change({ parts, pace: undefined }, isDone),
+    [change],
+  )
+  const hasBeat = song !== undefined && song.beats.length > 0
+  const hasKills = parts.some(({ videoId, start, end }) =>
+    byId.get(videoId)?.events.some(({ kind, time }) => {
+      return kind === 'kill' && time >= start && time <= end
+    }),
+  )
+  const canMatch = parts.length > 0 && (!file || song) && (hasBeat || hasKills)
 
   const [peek, setPeek] = useState<Peek>()
   const sound = { clipVolume, musicVolume, song, songStart }
@@ -67,19 +82,52 @@ export function MontagePage({ initial, onOpen, onClose }: MontagePageProps) {
   const toggle = useCallback(
     (clip: Video) => {
       const rest = parts.filter(({ videoId }) => videoId !== clip.id)
-      if (rest.length < parts.length) change({ parts: rest })
+      if (rest.length < parts.length) changeParts(rest)
       else if (parts.length === MAX_PARTS) showToast(TOO_MANY)
-      else change({ parts: [...parts, { videoId: clip.id, start: 0, end: clip.duration }] })
+      else changeParts([...parts, { videoId: clip.id, start: 0, end: clip.duration }])
     },
-    [parts, change],
+    [parts, changeParts],
   )
+  // It takes a moment to find out when the kills are exactly, so that begins right away.
+  useEffect(() => {
+    if (chosen.length > 0) void window.litepulse.call('timeKills', chosen).catch(() => {})
+  }, [chosen])
+  /** Cuts the clips to the music, or only to what happens in them. */
+  const [isMatching, setIsMatching] = useState(false)
+  const [lastPace, setLastPace] = useState<Pace>('normal')
+  const match = async (pace: Pace) => {
+    setIsMatching(true)
+    const known = await call('timeKills', chosen)
+    setIsMatching(false)
+    if (!known) return
+    setLastPace(pace)
+    player.pause()
+    seek(0)
+    edit.change((montage) => {
+      const scenes = existing(montage).flatMap((part) => {
+        const clip = byId.get(part.videoId)
+        const events = known[part.videoId] ?? clip?.events
+        return clip && events ? [{ part, duration: clip.duration, events }] : []
+      })
+      const { music, isArranged } = montage
+      // The player may have changed something in the meantime.
+      if (scenes.length === 0 || music?.file !== file) return montage
+      if (!music || !song || !hasBeat) return { ...montage, pace, parts: cutToAction(scenes, pace) }
+      const placed = music.isPlaced ? music.start : undefined
+      const matched = matchToMusic(scenes, pace, song, { isArranged, songStart: placed })
+      return {
+        ...montage,
+        ...{ pace, parts: matched.parts, music: { ...music, start: matched.songStart } },
+      }
+    })
+  }
   const addMusic = async () => {
     const file = await call('chooseSong')
-    if (file) change({ music: { file, start: 0 } })
+    if (file) change({ music: { file, start: 0 }, pace: undefined })
   }
   const removeCurrent = () => {
     const current = shotAt(shotsOf(parts), position.get())
-    if (parts.length > 0) change({ parts: parts.toSpliced(current, 1) })
+    if (parts.length > 0) changeParts(parts.toSpliced(current, 1))
   }
   const jump = (seconds: number) => seek(Math.max(0, Math.min(duration, position.get() + seconds)))
   useKeys({
@@ -155,8 +203,10 @@ export function MontagePage({ initial, onOpen, onClose }: MontagePageProps) {
           isPlaying={isPlaying}
           onSeek={seek}
           onPeek={setPeek}
-          onPartsChange={(parts, isDone) => change({ parts }, isDone)}
-          onMusicChange={(music, isDone) => change({ music }, isDone)}
+          pace={edit.value.pace}
+          onPartsChange={changeParts}
+          onArrange={(parts) => change({ parts, isArranged: true, pace: undefined })}
+          onMusicChange={(music, isDone) => change({ music, pace: undefined }, isDone)}
         />
       )}
 
@@ -181,6 +231,20 @@ export function MontagePage({ initial, onOpen, onClose }: MontagePageProps) {
                 onChange={(musicVolume, isDone) => change({ musicVolume }, isDone)}
               />
             </>
+          )}
+          {canMatch && !edit.value.pace && (
+            <button
+              type="button"
+              className="button"
+              disabled={isMatching}
+              onClick={() => match(lastPace)}
+            >
+              {hasBeat ? <AudioLines size={16} /> : <Scissors size={16} />}
+              {isMatching ? 'One moment…' : hasBeat ? 'Match the music' : 'Trim to the action'}
+            </button>
+          )}
+          {canMatch && edit.value.pace && (
+            <PaceChoice pace={edit.value.pace} isDisabled={isMatching} onChange={match} />
           )}
           {edit.undo && (
             <button

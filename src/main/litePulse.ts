@@ -16,6 +16,7 @@ import {
 } from 'electron'
 import icon from '../../resources/icon.png?asset'
 import type { ApiHandlers, AppState, Messages } from '../shared/api.ts'
+import type { GameEvent } from '../shared/events.ts'
 import { GAME_IDS, GAMES, type GameId } from '../shared/games.ts'
 import type { Video } from '../shared/library.ts'
 import { type Montage, montageSchema, type Song } from '../shared/montage.ts'
@@ -33,6 +34,7 @@ import { Library } from './library/library.ts'
 import { type SaveTools, saveClip } from './library/saveClip.ts'
 import { saveMontage } from './library/saveMontage.ts'
 import { Songs } from './library/songs.ts'
+import { timeKills } from './library/timeKills.ts'
 import { LOG_FILE, log } from './log.ts'
 import { serveMedia } from './media.ts'
 import { openMainWindow, openOverlay, paintWindow } from './pages.ts'
@@ -90,6 +92,9 @@ export class LitePulse {
   private readonly songs = new Songs(join(app.getPath('userData'), 'songs'), this.ffmpeg)
   private readonly copies = new Copies(join(app.getPath('userData'), 'copies'), this.ffmpeg)
   /** The window can't ask for any other files. */
+  /** Clips whose kills are being timed right now, and the last one of them. */
+  private readonly timing = new Map<string, Promise<GameEvent[]>>()
+  private lastTiming: Promise<unknown> = Promise.resolve()
   private readonly chosenSongs = new Set([this.montage.get().music?.file])
   private readonly service: RecordingService
   private readonly updater = new Updater(() => this.publish())
@@ -568,10 +573,12 @@ export class LitePulse {
         return this.save('montage', (tools) => saveMontage(request, tools))
       },
       cancelSave: () => this.saving?.abort(),
+      timeKills: (ids) => this.timeKills(ids),
 
       updateMontage: async (montage) => {
         this.checkSong(montage.music?.file)
-        await this.montage.update({ music: undefined, ...montage })
+        const nothing = { music: undefined, pace: undefined, isArranged: undefined }
+        await this.montage.update({ ...nothing, ...montage })
         this.publish()
       },
       chooseSong: () => this.chooseSong(),
@@ -606,6 +613,33 @@ export class LitePulse {
     } finally {
       if (this.saving === saving) this.saving = undefined
       this.publish()
+    }
+  }
+
+  /** One clip after the other, and none of them twice at once. */
+  private async timeKills(ids: string[]): Promise<Record<string, GameEvent[]>> {
+    const times = ids.map(async (id) => {
+      const time = this.timing.get(id) ?? this.lastTiming.then(() => this.timeKillsOf(id))
+      this.timing.set(id, time)
+      this.lastTiming = time
+      const events = await time
+      this.timing.delete(id)
+      return [id, events] as const
+    })
+    return Object.fromEntries(await Promise.all(times))
+  }
+
+  /** Without the exact times, a clip can still be cut. */
+  private async timeKillsOf(id: string): Promise<GameEvent[]> {
+    const { ffmpeg, library } = this
+    const { games } = this.settings.get()
+    // Nothing is downloaded for games that the player doesn't have.
+    const loadPack = async (game: GameId) => (games[game] ? this.packs.load(game) : EMPTY_PACK)
+    try {
+      return await timeKills(id, { ffmpeg, library, loadPack })
+    } catch (error) {
+      log("Couldn't time the kills of a clip.", error)
+      return library.get(id)?.events ?? []
     }
   }
 

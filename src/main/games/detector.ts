@@ -48,6 +48,8 @@ export interface GamePack {
    * that. What comes later still gets its clip, and is added to the clips that already show it.
    */
   reportDelay: number
+  /** Whether its detector only needs pictures, and so can look at a finished video again. */
+  isVisual?: boolean
   /**
    * For games that only tell what happens in them after somebody has asked for that in a file.
    * Gets the folder of the game, and returns whether the game has to be restarted if it is open.

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Ffmpeg } from '../src/main/ffmpeg/ffmpeg.ts'
 import { Songs } from '../src/main/library/songs.ts'
 import { FFMPEG, hasFfmpeg } from './support/ffmpeg.ts'
+import { makeSong as makeMusic, toWav } from './support/song.ts'
 
 describe.skipIf(!hasFfmpeg)('songs', () => {
   const ffmpeg = new Ffmpeg(FFMPEG)
@@ -30,6 +31,16 @@ describe.skipIf(!hasFfmpeg)('songs', () => {
     expect(loudness[50]).toBe(0)
     expect(loudness[150] / 255).toBeCloseTo(0.5, 1)
     expect(loudness[250] / 255).toBeCloseTo(1, 1)
+  })
+
+  it('finds its beats', async () => {
+    const file = join(folder, 'song.wav')
+    await writeFile(file, toWav(makeMusic({ tempo: 120, start: 0.4, bars: 16, dropBar: 8 })))
+    const { beats, drop } = await songs.load(file)
+    expect(beats[11] - beats[10]).toBeCloseTo(0.5, 2)
+    expect(drop).toBeCloseTo(16.4, 1)
+    // A tone has none.
+    expect((await songs.load(await makeSong('tone.wav'))).beats).toEqual([])
   })
 
   it('only keeps a copy of the current one', async () => {

@@ -117,6 +117,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .clips[data-gliding="true"] .clip {
+    transition:
+      left 0.35s,
+      width 0.35s;
+  }
+
   .clips[data-moving="true"] .clip:not([data-moving="true"]) {
     transition: left 0.15s;
   }

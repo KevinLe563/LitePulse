@@ -31,6 +31,8 @@ export const videoSchema = z.object({
   size: z.number(),
   starred: z.boolean(),
   events: z.array(eventSchema),
+  /** Whether the kills are timed to the picture. Otherwise they can be off by a tenth of a second. */
+  isExact: z.boolean().optional(),
   /** Set while recording, so that a recording cut short can be repaired later. */
   unfinished: z.boolean().optional(),
 })
